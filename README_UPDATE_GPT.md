@@ -4,7 +4,7 @@ This branch contains a multi-monitor CC:Tweaked interface for the Mekanism Fissi
 
 ## First launch
 
-Run `scada.lua`. If `setupComplete` is false, the first-run wizard starts automatically. It detects connected monitors and lets you assign each one a role. Existing reactor limits, PIN hash, and card hash are preserved. You can run `setup.lua` again at any time to change monitor assignments.
+The first-run wizard uses the existing `setup_scenario/welcome.lua` and `setup_scenario/monitor_setup.lua` screens, styled through `ui.lua`. Run `scada.lua`; when `setupComplete` is false, SCADA opens the welcome screen and then the monitor assignment screen. The same wizard can be run again to reconfigure displays. Existing reactor limits, PIN hash, and card hash are preserved.
 
 ## Monitor roles
 
