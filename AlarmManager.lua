@@ -6,37 +6,61 @@ function AlarmManager:new(path, repeats)
         path = path or "SCADA/alarm2.dfpwm",
         repeats = repeats or 2,
         speaker = peripheral.find("speaker"),
-        decoder = nil,
-        queued = false
+        queued = false,
+        playing = false,
+        lastError = nil,
     }, self)
 end
 
+function AlarmManager:isPlaying()
+    return self.playing == true
+end
+
 function AlarmManager:trigger(reason)
-    if self.queued then return end
+    if self.queued then return false end
     self.queued = true
     os.queueEvent("scada_alarm", tostring(reason or "EMERGENCY"))
+    return true
 end
 
 function AlarmManager:run()
     while true do
-        os.pullEvent("scada_alarm")
-        if self.speaker and fs.exists(self.path) then
+        local _, reason = os.pullEvent("scada_alarm")
+        self.lastReason = reason
+        self.speaker = self.speaker or peripheral.find("speaker")
+        if not self.speaker then
+            self.lastError = "SPEAKER NOT FOUND"
+        elseif not fs.exists(self.path) then
+            self.lastError = "ALARM FILE NOT FOUND"
+        else
             local ok, decoderLib = pcall(require, "cc.audio.dfpwm")
-            if ok then
-                local decoder = decoderLib.make_decoder()
-                for _ = 1, self.repeats do
-                    local file = fs.open(self.path, "rb")
-                    if not file then break end
-                    while true do
-                        local chunk = file.read(16 * 1024)
-                        if not chunk then break end
-                        local audio = decoder(chunk)
-                        while not self.speaker.playAudio(audio) do
-                            os.pullEvent("speaker_audio_empty")
+            if not ok then
+                self.lastError = tostring(decoderLib)
+            else
+                self.playing = true
+                self.lastError = nil
+                local success, err = pcall(function()
+                    for _ = 1, self.repeats do
+                        local file = fs.open(self.path, "rb")
+                        if not file then error("Cannot open alarm file") end
+                        local decoder = decoderLib.make_decoder()
+                        while true do
+                            local chunk = file.read(16 * 1024)
+                            if not chunk then break end
+                            local audio = decoder(chunk)
+                            while not self.speaker.playAudio(audio) do
+                                os.pullEvent("speaker_audio_empty")
+                            end
                         end
+                        file.close()
                     end
-                    file.close()
-                end
+                    while self.speaker and self.speaker.playAudio do
+                        if self.speaker.playAudio({}) then break end
+                        os.pullEvent("speaker_audio_empty")
+                    end
+                end)
+                if not success then self.lastError = tostring(err) end
+                self.playing = false
             end
         end
         self.queued = false
