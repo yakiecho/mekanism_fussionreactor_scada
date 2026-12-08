@@ -61,7 +61,8 @@ function FissionReactor:getData()
     end
     data.temperature = data.temperature - 273.15
     local formedOk, formed = call(self.device, "isFormed")
-    data.formed = formedOk and formed == true
+    if not formedOk then return nil, formed end
+    data.formed = formed == true
     self.lastGoodData = data
     return data
 end
@@ -77,6 +78,7 @@ function FissionReactor:getInfoData()
 end
 
 function FissionReactor:scram(reason)
+    if self.emergency then return true end
     local ok, err = call(self.device, "scram")
     self.emergency = true
     self.alarm = tostring(reason or err or "UNKNOWN EMERGENCY")
