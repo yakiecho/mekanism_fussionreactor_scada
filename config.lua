@@ -13,6 +13,11 @@ return {
     textScale = 1,
     burnStep = 0.1,
 
+    autoTargetTemperature = 650,
+    autoDeadband = 15,
+    autoBurnStep = 0.1,
+    autoInterval = 1.0,
+
     maxPinAttempts = 5,
     pinLockoutSeconds = 30,
 
