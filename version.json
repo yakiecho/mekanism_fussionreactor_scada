@@ -1,7 +1,11 @@
 {
-    "version": "1.0.0",
-    "build": 12, 
-    "date": "2026-07-19",
+    "version": "1.1.0",
+    "build": 13,
+    "date": "2026-12-09",
     "changelog": [
+        "Redesigned main reactor display",
+        "Added configurable multi-monitor graph displays",
+        "Added sensor polling and alarm LED panel",
+        "Added first-run monitor setup wizard"
     ]
 }
