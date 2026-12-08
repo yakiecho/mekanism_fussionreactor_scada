@@ -26,11 +26,11 @@ return {
     alarmFile = "SCADA/alarm2.dfpwm",
     alarmRepeats = 2,
 
-    -- Setup wizard is shown once after this update.
+    -- Existing setup_scenario wizard handles first-run display assignment.
     first_start = false,
     setupComplete = false,
 
-    -- Assign roles in setup.lua. Supported: mainscada, graph, sensors, reactor.
+    -- Assign roles in setup_scenario. Supported: mainscada, graph, sensors, reactor.
     displays = {
         monitor_0 = "mainscada",
         top = "graph",
