@@ -3,11 +3,13 @@ local Logger = require("Logger")
 local AlarmManager = require("AlarmManager")
 local ReactorClass = require("FissionReactor")
 local SafetyController = require("SafetyController")
+local AutoController = require("AutoController")
 
 local logger = Logger:new(config.logFile, config.maxLogBytes)
 local alarm = AlarmManager:new(config.alarmFile, config.alarmRepeats)
 local reactor = ReactorClass:new(config, logger, alarm)
 local safety = SafetyController:new(reactor, logger)
+local auto = AutoController:new(config, reactor, logger)
 
 local shaFile = fs.exists("/SCADA/sha256.lua") and "/SCADA/sha256.lua" or "sha256.lua"
 dofile(shaFile)
@@ -165,6 +167,7 @@ local function render(entry, data)
             data.status and colors.red or colors.green})
         table.insert(actions, {"-","-",colors.orange})
         table.insert(actions, {"+","+",colors.green})
+        table.insert(actions, {auto.enabled and "AUTO ON" or "AUTO", "AUTO", auto.enabled and colors.lime or colors.blue})
         table.insert(actions, {"LOCK","LOCK",colors.orange})
         if reactor.emergency then table.insert(actions, {"RESET","RESET",colors.red}) end
         local gap = 1
@@ -193,10 +196,11 @@ local function touchHandler()
                 else
                     if action == "LOCK" then lockPanel()
                     elseif action == "START" then local ok,msg=reactor:start(); logResult(ok,msg,"START")
-                    elseif action == "STOP" then local ok,msg=reactor:stop(); logResult(ok,msg,"STOP")
-                    elseif action == "+" then local ok,msg=reactor:changeBurnRate(config.burnStep or 0.1); logResult(ok,msg,"BURN RATE")
-                    elseif action == "-" then local ok,msg=reactor:changeBurnRate(-(config.burnStep or 0.1)); logResult(ok,msg,"BURN RATE")
-                    elseif action == "RESET" then local ok,msg=reactor:resetAlarm(); logResult(ok,msg,"ALARM RESET") end
+                    elseif action == "STOP" then auto:setEnabled(false); local ok,msg=reactor:stop(); logResult(ok,msg,"STOP")
+                    elseif action == "+" then auto:setEnabled(false); local ok,msg=reactor:changeBurnRate(config.burnStep or 0.1); logResult(ok,msg,"BURN RATE")
+                    elseif action == "-" then auto:setEnabled(false); local ok,msg=reactor:changeBurnRate(-(config.burnStep or 0.1)); logResult(ok,msg,"BURN RATE")
+                    elseif action == "RESET" then auto:setEnabled(false); local ok,msg=reactor:resetAlarm(); logResult(ok,msg,"ALARM RESET")
+                    elseif action == "AUTO" then auto:setEnabled(not auto.enabled) end
                 end
                 break
             end
@@ -220,6 +224,16 @@ local function safetyLoop()
     end
 end
 
+local function autoLoop()
+    while true do
+        if latestData and auto.enabled then
+            local ok, err = auto:step(latestData)
+            if not ok and err ~= "AUTO DISABLED" then logger:warn("AUTO: " .. tostring(err)) end
+        end
+        sleep(config.autoInterval or 1)
+    end
+end
+
 local function displayLoop()
     while true do
         if latestData and os.clock()-lastTelemetry > (config.telemetryTimeout or 1) then
@@ -235,4 +249,4 @@ local function displayLoop()
 end
 
 logger:info("SCADA started")
-parallel.waitForAll(safetyLoop, displayLoop, touchHandler, cardHandler, function() alarm:run() end)
+parallel.waitForAll(safetyLoop, autoLoop, displayLoop, touchHandler, cardHandler, function() alarm:run() end)
