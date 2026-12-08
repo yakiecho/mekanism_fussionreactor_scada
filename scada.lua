@@ -294,7 +294,7 @@ local function renderGraph(entry)
 end
 
 local function led(m,x,y,label,state,color,blink)
-    local on=state and (not blink or pollBeat or alarmActive)
+    local on=state and (not blink or pollBeat)
     writeAt(m,x,y,on and "[*]" or "[ ]",on and color or colors.gray,nil,3)
     writeAt(m,x+4,y,label,colors.white,nil,math.max(1,m.getSize()-x-3))
 end
