@@ -129,11 +129,12 @@ config.graphs=config.graphs or {}
 if #names==0 then
     ui.clear()
     ui.title("DISPLAY CONFIGURATION")
-    ui.infoBox(2,4,math.max(20,term.getSize()-2),"NO MONITORS FOUND",{
+    local w,h=term.getSize()
+    ui.infoBox(2,4,math.max(20,w-2),"NO MONITORS FOUND",{
         "Connect at least one monitor to use the SCADA display.",
         "You can run this setup again after connecting monitors."
     })
-    ui.button(math.max(2,term.getSize()-14),term.getSize and select(2,term.getSize())-2 or 17,12,"FINISH",ui.theme.green,true)
+    ui.button(math.max(2,w-14),h-2,12,"FINISH",ui.theme.green,true)
     while true do
         local _,_,x,y=os.pullEvent("mouse_click")
         if ui.getButton(x,y)=="FINISH" then break end
