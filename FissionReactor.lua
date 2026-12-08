@@ -150,6 +150,10 @@ function FissionReactor:setLimits(data)
     for key, value in pairs(data) do
         if self.config[key] ~= nil then
             if not finite(value) then return false, "INVALID LIMIT: " .. key end
+            if key == "maxTemperature" and value <= 0 then return false, "INVALID LIMIT: " .. key end
+            if key ~= "maxTemperature" and (value < 0 or value > 1) then
+                return false, "LIMIT OUT OF RANGE: " .. key
+            end
             self.config[key] = value
         end
     end
