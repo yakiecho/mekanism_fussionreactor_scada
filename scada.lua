@@ -131,7 +131,7 @@ local function render(entry, data)
     line(4,string.format("Temperature: %.1f C / %.1f C",data.temperature,reactor.config.maxTemperature))
     line(5,string.format("Damage: %.2f%%",data.damage*100))
     line(6,string.format("Burn: %.2f / %.2f",data.actualBurnRate,data.maxBurnRate))
-    local bw = math.max(5, math.min(24,w-12))
+    local bw = math.max(1, math.min(24,w-14))
     local metrics = {
         {"Fuel",data.fuelPercent,7},{"Coolant",data.coolantPercent,9},
         {"Waste",data.wastePercent,11},{"Heated",data.heatedCoolantPercent,13}
@@ -149,21 +149,30 @@ local function render(entry, data)
         line(math.max(2,h-10),"PANEL LOCKED. Enter PIN",colors.orange)
         line(math.max(3,h-9),string.rep("*",#pinBuffer))
         local labels = {"1","2","3","4","5","6","7","8","9","CLR","0","OK"}
-        local startX = math.max(1,math.floor((w-17)/2)+1)
+        local keyWidth = math.max(3, math.min(5, math.floor((w-4)/3)))
+        local gap = 1
+        local total = keyWidth*3 + gap*2
+        local startX = math.max(1, math.floor((w-total)/2)+1)
         local startY = math.max(1,h-7)
         for i,label in ipairs(labels) do
             local col,row = (i-1)%3,math.floor((i-1)/3)
-            drawButton(m,side,startX+col*6,startY+row*2,5,label,label,colors.gray,true)
+            drawButton(m,side,startX+col*(keyWidth+gap),startY+row*2,keyWidth,label,label,colors.gray,true)
         end
     else
         local y = math.max(1,bottom-1)
-        drawButton(m,side,2,y,9,data.status and "STOP" or "START",data.status and "STOP" or "START",
-            data.status and colors.red or colors.green,true)
-        drawButton(m,side,13,y,9,"-","-",colors.orange,true)
-        drawButton(m,side,24,y,9,"+","+",colors.green,true)
-        drawButton(m,side,math.max(1,w-12),y,11,"LOCK","LOCK",colors.orange,true)
-        if reactor.emergency then
-            drawButton(m,side,math.max(1,w-24),y,11,"RESET","RESET",colors.red,true)
+        local actions = {}
+        table.insert(actions, {data.status and "STOP" or "START", data.status and "STOP" or "START",
+            data.status and colors.red or colors.green})
+        table.insert(actions, {"-","-",colors.orange})
+        table.insert(actions, {"+","+",colors.green})
+        table.insert(actions, {"LOCK","LOCK",colors.orange})
+        if reactor.emergency then table.insert(actions, {"RESET","RESET",colors.red}) end
+        local gap = 1
+        local buttonWidth = math.max(3, math.floor((w-gap*(#actions+1))/#actions))
+        local x = 1 + gap
+        for _, action in ipairs(actions) do
+            drawButton(m,side,x,y,buttonWidth,action[1],action[2],action[3],true)
+            x = x + buttonWidth + gap
         end
     end
     m.setBackgroundColor(colors.black); m.setTextColor(colors.white)
