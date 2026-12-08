@@ -1,434 +1,181 @@
 local ui = dofile("/SCADA/ui.lua")
 local config = dofile("/SCADA/config.lua")
 
-local monitorSetup = {}
+local roles = {
+    {id="mainscada", label="Main SCADA", description="Reactor metrics and operator controls"},
+    {id="graph", label="Telemetry graph", description="Configurable live history charts"},
+    {id="sensors", label="Sensor panel", description="Polling, safety, peripheral and alarm LEDs"},
+    {id="reactor", label="Reactor status", description="Compact reactor state and diagnostics"},
+    {id="unused", label="Unused", description="Do not render a SCADA screen here"},
+}
 
-local modes = {
-        "Main SCADA",
-        "Reactor",
-        "Pipes",
-        "Cables",
-        "Energy",
-        "Statistics",
-        "Alarm panel",
-        "abcdef",
-        "abcdef1",
-        "abcdef2",
-        "abcdef3",
-        "abcdef4",
-        "abcdef5",
-        "abcdef6",
-        "abcdef7",
-        "abcdef8",
+local selectedMonitor, selectedRole = 1, 1
+local monitorScroll, roleScroll = 0, 0
+local graphFields = {
+    "temperature", "burnRate", "actualBurnRate", "fuelPercent",
+    "coolantPercent", "wastePercent", "heatedCoolantPercent", "damage"
+}
 
-    }
-
-    local modes_keynames = {
-        "mainscada",
-        "reactor",
-        "pipes",
-        "cables",
-        "energy",
-        "statistics",
-        "alarmpanel",
-        "abcdef",
-        "abcdef1",
-        "abcdef2",
-        "abcdef3",
-        "abcdef4",
-        "abcdef5",
-        "abcdef6",
-        "abcdef7",
-        "abcdef8",
-    }
-
-local modeNames = {}
-
-local monitorSelected = 1
-local modeSelected = 1
-
-local monitorScroll = 0
-local modeScroll = 0
-
-local startMonitorY = 5
-local startModeY = 5
-
-for i, key in ipairs(modes_keynames) do
-    modeNames[key] = modes[i]
-end
-
-local function saveDisplays(state)
-
-    config.displays = {}
-
-    for _, monitor in ipairs(state.monitors) do
-        config.displays[monitor.name] = monitor.mode
-    end
-
-    local file = fs.open("/SCADA/config.lua", "w")
-
-    file.write("return ")
-    file.write(textutils.serialize(config))
-
-    file.close()
-
-end
-
-function monitorSetup.run(state)
-
-    state = state or {}
-    state.monitors = state.monitors or {}
-
-    if next(state.monitors) == nil and config.displays then
-
-        for monitor_id, mode_id in pairs(config.displays) do
-
-            table.insert(
-                state.monitors,
-                {
-                    name = monitor_id,
-                    mode = mode_id
-                }
-            )
-
-        end
-
-    end
-
+local function detectMonitors()
     local names = {}
-
     for _,name in ipairs(peripheral.getNames()) do
         if peripheral.getType(name) == "monitor" then
-            table.insert(names,name)
+            names[#names+1] = name
         end
     end
-
     table.sort(names)
-
-    while true do
-
-        ui.clear()
-
-        local w,h = term.getSize()
-
-        local listHeight = h - 2
-
-        ui.title("DISPLAY CONFIGURATION")
-
-        -------------------------------------------------
-        -- Мониторы
-        -------------------------------------------------
-
-        ui.panel(
-            1,
-            3,
-            25,
-            h-5,
-            "Monitors"
-        )
-
-        local visibleMonitors = h - 8
-        local start = monitorScroll + 1
-        local finish = math.min(
-            #names,
-            start + visibleMonitors - 1
-        )
-
-        for i = start, finish do
-
-            local name = names[i]
-            local y = startMonitorY + (i - start)
-
-
-
-
-            local bg
-
-            if i == monitorSelected then
-                bg = colors.blue
-            else
-                bg = ui.theme.panelDark
-            end
-
-            ui.label(
-                3,
-                y,
-                name,
-                colors.white,
-                bg
-            )
-
-            local assigned = nil
-
-            for _, v in ipairs(state.monitors) do
-
-                if v.name == name then
-
-                    assigned = modeNames[v.mode]
-                    break
-
-                end
-
-            end
-
-            if assigned then
-
-                ui.label(
-                    string.len(name) + 3,
-                    y,
-                    "->",
-                    colors.white,
-                    colors.green
-                )
-
-                ui.label(
-                    string.len(name) + 5,
-                    y,
-                    assigned,
-                    colors.white,
-                    colors.green
-                )
-            end
-
-        end
-
-        -------------------------------------------------
-        -- Роли
-        -------------------------------------------------
-
-        ui.panel(
-            28,
-            3,
-            24,
-            h-5,
-            "Display role"
-        )
-
-
-
-        local visibleModes = h - 8
-        local start = modeScroll + 1
-        local finish = math.min(
-            #modes,
-            start + visibleModes - 1
-        )
-
-        for i = start, finish do
-            local mode = modes[i]
-            local y = startModeY + (i - start)
-
-
-
-            if  i==modeSelected then
-                selectionitemcolor = colors.blue
-            else
-                selectionitemcolor = ui.theme.panelDark
-            end
-
-            ui.label(
-                30,
-                y,
-                mode,
-                colors.white,
-                selectionitemcolor
-            )
-
-        end
-
-        -------------------------------------------------
-        -- Кнопки
-        -------------------------------------------------
-
-        ui.button(
-            w-44,
-            h-3,
-            12,
-            "ASSIGN",
-            colors.green,
-            #names>0
-        )
-
-        ui.button(
-            w-30,
-            h-3,
-            12,
-            "REMOVE",
-            colors.red,
-            #names>0
-        )
-
-        ui.button(
-            w-16,
-            h-3,
-            14,
-            "CONTINUE",
-            colors.green,
-            true
-        )
-
-        ui.button(
-            13,
-            h-2,
-            6,
-            "D>",
-            colors.gray,
-            monitorScroll > 0
-        )
-
-        ui.button(
-            20,
-            h-2,
-            6,
-            "<D",
-            colors.gray,
-            monitorScroll + visibleMonitors < #names
-        )
-
-
-        ui.button(
-            39,
-            h-2,
-            6,
-            "M>",
-            colors.gray,
-            modeScroll > 0
-        )
-
-        ui.button(
-            46,
-            h-2,
-            6,
-            "<M",
-            colors.gray,
-            modeScroll + visibleModes < #modes
-        )
-
-        ui.status(
-            ("%d monitor(s) detected"):format(#names),
-            colors.blue
-        )
-
-        -------------------------------------------------
-        -- Обработка
-        -------------------------------------------------
-
-        local _,_,mx,my=os.pullEvent("mouse_click")
-
-        local button=ui.getButton(mx,my)
-
-        if button == "D>" then
-
-            monitorScroll = math.max(
-                0,
-                monitorScroll - 1
-            )
-
-
-        elseif button == "<D" then
-
-            monitorScroll = math.min(
-                #names - visibleMonitors,
-                monitorScroll + 1
-            )
-
-
-        elseif button == "M>" then
-
-            modeScroll = math.max(
-                0,
-                modeScroll - 1
-            )
-
-
-        elseif button == "<M" then
-
-            modeScroll = math.min(
-                #modes - visibleModes,
-                modeScroll + 1
-            )
-
-        elseif button=="ASSIGN" then
-
-            if names[monitorSelected] then
-
-                local current=names[monitorSelected]
-                local role = modes_keynames[modeSelected]
-
-                local found=false
-
-                for _,v in ipairs(state.monitors) do
-
-                    if v.name==current then
-                        v.mode=role
-                        found=true
-                        break
-                    end
-
-                end
-
-                if not found then
-
-                    table.insert(
-                        state.monitors,
-                        {
-                            name=current,
-                            mode=role
-                        }
-                    )
-
-                end
-
-            end
-
-        elseif button=="REMOVE" then
-
-            local current=names[monitorSelected]
-
-            for i,v in ipairs(state.monitors) do
-
-                if v.name==current then
-                    table.remove(state.monitors,i)
-                    break
-                end
-
-            end
-
-        elseif button=="CONTINUE" then
-
-            saveDisplays(state)
-
-            return True
-
-        else
-
-            if mx>=4 and mx<=24 then
-
-                local id=my-4
-                id = id + monitorScroll
-
-                if names[id] then
-                    monitorSelected=id
-                end
-
-            end
-
-            if mx>=30 and mx<=50 then
-
-                local id=my-4
-                id = id + modeScroll
-
-                if modes[id] then
-                    modeSelected=id
-                end
-
-            end
-
-        end
-
-    end
-
+    return names
 end
 
--- return monitorSetup
+local function assignedRole(name)
+    return config.displays and config.displays[name] or "unused"
+end
 
-monitorSetup.run()
+local function roleIndex(id)
+    for i,role in ipairs(roles) do if role.id == id then return i end end
+    return #roles
+end
+
+local function saveConfig()
+    local file = fs.open("/SCADA/config.lua","w")
+    if not file then error("Cannot write /SCADA/config.lua") end
+    file.write("return "..textutils.serialize(config))
+    file.close()
+end
+
+local function configureGraph(name)
+    config.graphs = config.graphs or {}
+    local current = config.graphs[name] or {}
+    local selected = {}
+    local old = {}
+    for _,field in ipairs(current.fields or {"temperature","burnRate"}) do old[field]=true end
+    for i,field in ipairs(graphFields) do selected[i]=old[field] == true end
+
+    local cursor = 1
+    while true do
+        ui.clear()
+        local w,h=term.getSize()
+        ui.title("DISPLAY CONFIGURATION  /  GRAPH FIELDS")
+        ui.panel(2,3,w-2,h-5,"SELECT TELEMETRY SERIES  :  "..name)
+        local visible=math.max(1,h-11)
+        for i=1,math.min(#graphFields,visible) do
+            local index=i
+            local y=4+i
+            local mark=selected[index] and "[X]" or "[ ]"
+            local bg=cursor==index and colors.blue or ui.theme.panelDark
+            ui.label(5,y,mark.."  "..graphFields[index],colors.white,bg)
+        end
+        ui.button(4,h-2,12,"TOGGLE",ui.theme.blue,true)
+        ui.button(w-31,h-2,13,"SAVE FIELDS",ui.theme.green,true)
+        ui.button(w-16,h-2,14,"CANCEL",ui.theme.gray,true)
+        ui.status("Choose fields for this graph monitor",ui.theme.blue)
+        local _,_,x,y=os.pullEvent("mouse_click")
+        local b=ui.getButton(x,y)
+        if b=="TOGGLE" then selected[cursor]=not selected[cursor]
+        elseif b=="SAVE FIELDS" then
+            local fields={}
+            for i,field in ipairs(graphFields) do if selected[i] then fields[#fields+1]=field end end
+            if #fields==0 then fields={"temperature"} end
+            local history=current.history or 120
+            local interval=current.sampleInterval or 1
+            config.graphs[name]={fields=fields,history=history,sampleInterval=interval}
+            return
+        elseif b=="CANCEL" then return
+        else
+            local index=y-5
+            if index>=1 and index<=#graphFields then cursor=index end
+        end
+    end
+end
+
+local function draw(names)
+    ui.clear()
+    local w,h=term.getSize()
+    ui.title("MEKANISM FISSION SCADA  /  DISPLAY CONFIGURATION")
+    ui.panel(1,3,math.floor(w*0.48),h-5,"DETECTED MONITORS")
+    ui.panel(math.floor(w*0.48)+2,3,w-math.floor(w*0.48)-2,h-5,"DISPLAY ROLE")
+
+    local leftX=3
+    local rightX=math.floor(w*0.48)+4
+    local visible=math.max(1,h-9)
+    for i=1,math.min(visible,#names-monitorScroll) do
+        local index=i+monitorScroll
+        local name=names[index]
+        local current=assignedRole(name)
+        local label=name.."  ["..current.."]"
+        ui.label(leftX,4+i,label,colors.white,index==selectedMonitor and colors.blue or ui.theme.panelDark)
+    end
+    for i=1,math.min(visible,#roles-roleScroll) do
+        local index=i+roleScroll
+        local role=roles[index]
+        ui.label(rightX,4+i,role.label,colors.white,index==selectedRole and colors.blue or ui.theme.panelDark)
+    end
+
+    local desc=roles[selectedRole].description
+    ui.label(3,h-4,desc,ui.theme.textDark,nil)
+    ui.button(2,h-2,8,"ASSIGN",ui.theme.green,#names>0)
+    ui.button(11,h-2,8,"GRAPH",ui.theme.cyan,#names>0 and roles[selectedRole].id=="graph")
+    ui.button(20,h-2,8,"REMOVE",ui.theme.red,#names>0)
+    ui.button(w-34,h-2,10,"< MON",ui.theme.gray,monitorScroll>0)
+    ui.button(w-23,h-2,10,"MON >",ui.theme.gray,monitorScroll+visible<#names)
+    ui.button(w-12,h-2,10,"FINISH",ui.theme.green,true)
+    ui.status(tostring(#names).." monitor(s) detected  |  "..tostring(selectedMonitor).."/"..tostring(math.max(1,#names)).." selected",ui.theme.blue)
+end
+
+local names=detectMonitors()
+config.displays=config.displays or {}
+config.graphs=config.graphs or {}
+
+if #names==0 then
+    ui.clear()
+    ui.title("DISPLAY CONFIGURATION")
+    ui.infoBox(2,4,math.max(20,term.getSize()-2),"NO MONITORS FOUND",{
+        "Connect at least one monitor to use the SCADA display.",
+        "You can run this setup again after connecting monitors."
+    })
+    ui.button(math.max(2,term.getSize()-14),term.getSize and select(2,term.getSize())-2 or 17,12,"FINISH",ui.theme.green,true)
+    while true do
+        local _,_,x,y=os.pullEvent("mouse_click")
+        if ui.getButton(x,y)=="FINISH" then break end
+    end
+else
+    while true do
+        selectedMonitor=math.max(1,math.min(selectedMonitor,#names))
+        selectedRole=math.max(1,math.min(selectedRole,#roles))
+        draw(names)
+        local _,_,x,y=os.pullEvent("mouse_click")
+        local b=ui.getButton(x,y)
+        local visible=math.max(1,select(2,term.getSize())-9)
+        if b=="ASSIGN" then
+            local name=names[selectedMonitor]
+            local role=roles[selectedRole].id
+            if role=="unused" then config.displays[name]=nil else config.displays[name]=role end
+        elseif b=="GRAPH" then
+            configureGraph(names[selectedMonitor])
+        elseif b=="REMOVE" then
+            config.displays[names[selectedMonitor]]=nil
+        elseif b=="< MON" then monitorScroll=math.max(0,monitorScroll-1)
+        elseif b=="MON >" then monitorScroll=math.min(math.max(0,#names-visible),monitorScroll+1)
+        elseif b=="FINISH" then break
+        else
+            if x<math.floor(select(1,term.getSize())*0.48) and y>=5 and y<5+visible then
+                selectedMonitor=math.max(1,math.min(#names,y-4+monitorScroll))
+            elseif x>=math.floor(select(1,term.getSize())*0.48)+2 and y>=5 and y<5+visible then
+                selectedRole=math.max(1,math.min(#roles,y-4+roleScroll))
+            end
+        end
+    end
+end
+
+config.setupComplete=true
+config.first_start=true
+saveConfig()
+ui.clear()
+ui.title("MEKANISM FISSION SCADA  /  CONFIGURATION SAVED")
+ui.infoBox(2,4,math.max(20,select(1,term.getSize())-2),"DISPLAY ASSIGNMENTS",{
+    "Monitor roles and graph fields have been saved.",
+    "Reactor limits and access credentials were preserved.",
+    "Start SCADA again to apply the new layout."
+})
+ui.status("SETUP COMPLETE",ui.theme.green)
+sleep(2)
