@@ -8,6 +8,7 @@ This branch introduces a fail-closed safety loop and separates reactor access, s
 - `SafetyController.lua`: telemetry validation, trip limits, start interlocks, and alarm-reset interlocks.
 - `AlarmManager.lua`: asynchronous DFPWM alarm playback.
 - `Logger.lua`: bounded event log with a rotated previous log.
+- `AutoController.lua`: optional temperature-based burn-rate control. AUTO is disabled by default; manual burn-rate changes disable it.
 - `config.lua`: thresholds and polling intervals.
 
 ## Timing
