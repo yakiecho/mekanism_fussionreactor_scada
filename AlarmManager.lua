@@ -54,10 +54,7 @@ function AlarmManager:run()
                         end
                         file.close()
                     end
-                    while self.speaker and self.speaker.playAudio do
-                        if self.speaker.playAudio({}) then break end
-                        os.pullEvent("speaker_audio_empty")
-                    end
+                    os.pullEvent("speaker_audio_empty")
                 end)
                 if not success then self.lastError = tostring(err) end
                 self.playing = false
