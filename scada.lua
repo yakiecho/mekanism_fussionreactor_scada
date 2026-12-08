@@ -1,8 +1,8 @@
-local config = dofile("config.lua")
+local config = dofile("/SCADA/config.lua")
 
 if config.setupComplete ~= true then
-    shell.run("setup.lua")
-    config = dofile("config.lua")
+    shell.run("/SCADA/setup_scenario/welcome.lua")
+    config = dofile("/SCADA/config.lua")
 end
 
 local Logger = require("Logger")
