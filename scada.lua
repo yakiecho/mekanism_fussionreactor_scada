@@ -1,506 +1,229 @@
-local ReactorClass = require("FissionReactor") 
 local config = require("config")
-local reactor = ReactorClass:new(config)
-local infoData = reactor:getInfoData()
-local reader = peripheral.find("magnetic_card_manipulator")
-dofile("/SCADA/sha256.lua")
+local Logger = require("Logger")
+local AlarmManager = require("AlarmManager")
+local ReactorClass = require("FissionReactor")
+local SafetyController = require("SafetyController")
 
+local logger = Logger:new(config.logFile, config.maxLogBytes)
+local alarm = AlarmManager:new(config.alarmFile, config.alarmRepeats)
+local reactor = ReactorClass:new(config, logger, alarm)
+local safety = SafetyController:new(reactor, logger)
 
-local burnStep = 0.1
-local panelLocked = true
-local pinBuffer = ""
-local buttons = {}
+local shaFile = fs.exists("/SCADA/sha256.lua") and "/SCADA/sha256.lua" or "sha256.lua"
+dofile(shaFile)
 
-local currentMonitorSide = nil
-local monitors = {}
+local panelLocked, pinBuffer = true, ""
+local failedPins, lockoutUntil = 0, 0
+local buttons, monitors = {}, {}
 
-for name, role in pairs(config.displays) do
-
+for name, role in pairs(config.displays or {}) do
     if role == "mainscada" then
-
-        local m = peripheral.wrap(name)
-
-        if m then
-
-            table.insert(
-                monitors,
-                {
-                    name = name,
-                    object = m
-                }
-            )
-
-        end
-
+        local monitor = peripheral.wrap(name)
+        if monitor then table.insert(monitors, {name=name, object=monitor}) end
     end
-
 end
-
-
 if #monitors == 0 then
-
-    local fallback = peripheral.find("monitor")
-
-    if fallback then
-        table.insert(
-            monitors,
-            fallback
-        )
+    local monitor = peripheral.find("monitor")
+    if monitor then
+        local name = peripheral.getName(monitor) or "monitor"
+        table.insert(monitors, {name=name, object=monitor})
     end
-
 end
+if #monitors == 0 then error("No SCADA monitors found") end
+for _, entry in ipairs(monitors) do pcall(entry.object.setTextScale, config.textScale or 1) end
 
-
-if #monitors == 0 then
-    error("No SCADA monitors found")
-end
-
-
-for _,m in ipairs(monitors) do
-    m.object.setTextScale(1)
-end
-
-local mw, mh = monitors[1].object.getSize()
-
-local function progress(value, width)
-
-    local filled = math.floor(value * width)
-
-    for i = 1, width do
-
-        if i <= filled then
-            term.setBackgroundColor(colors.green)
-        else
-            term.setBackgroundColor(colors.gray)
-        end
-
-        write(" ")
-
-    end
-
-    term.setBackgroundColor(colors.black)
-
-end
-
-local function drawButton(x, y, w, text, color, enabled)
-
-    local side = peripheral.getName(term.current())
-
-    buttons[side] = buttons[side] or {}
-
-    term.setCursorPos(x,y)
-
-    term.setBackgroundColor(color)
-
-    write(
-        string.rep(" ", w)
-    )
-
-
-    term.setCursorPos(
-        x + 1,
-        y
-    )
-
-
-    if enabled then
-        term.setTextColor(colors.white)
-    else
-        term.setTextColor(colors.lightGray)
-    end
-
-
-    write(text)
-
-
-    term.setBackgroundColor(colors.black)
-    term.setTextColor(colors.white)
-
-    table.insert(
-    buttons[side],
-    {
-        x=x,
-        y=y,
-        w=w,
-        h=1,
-        action=text,
-        enabled=enabled
-    }
-)
-
+local function logResult(ok, value, action)
+    if ok then logger:info(action .. ": " .. tostring(value or "OK"))
+    else logger:warn(action .. " rejected: " .. tostring(value)) end
 end
 
 local function unlockPanel()
-    panelLocked = false
-    pinBuffer = ""
+    panelLocked, pinBuffer, failedPins = false, "", 0
+    logger:info("Operator panel unlocked")
+end
+local function lockPanel()
+    panelLocked, pinBuffer = true, ""
+    logger:info("Operator panel locked")
 end
 
-local function lockPanel()
-    panelLocked = true
-    pinBuffer = ""
+local function authenticatePin()
+    if os.clock() < lockoutUntil then return false end
+    if sha256(pinBuffer) == config.pin then unlockPanel(); return true end
+    failedPins, pinBuffer = failedPins + 1, ""
+    logger:warn("Invalid PIN attempt")
+    if failedPins >= (config.maxPinAttempts or 5) then
+        lockoutUntil = os.clock() + (config.pinLockoutSeconds or 30)
+        failedPins = 0
+        logger:warn("PIN lockout activated")
+    end
+    return false
 end
 
 local function cardHandler()
     while true do
-        if reader.hasCard() then
-
-            local key = reader.readCard()
-            if key then 
-                if sha256(key) == config.cardKey then 
+        local reader = peripheral.find("magnetic_card_manipulator")
+        if reader then
+            local ok, hasCard = pcall(reader.hasCard)
+            if ok and hasCard then
+                local readOk, key = pcall(reader.readCard)
+                if readOk and key and config.cardKey and sha256(key) == config.cardKey then
                     unlockPanel()
                 end
-            end
-            -- reader.ejectCard()
-
-            while reader.hasCard() do
-                sleep(0.1)
+                while true do
+                    local presentOk, present = pcall(reader.hasCard)
+                    if not presentOk or not present then break end
+                    sleep(0.1)
+                end
             end
         end
-
         sleep(0.1)
     end
 end
 
-local function touchHandler()
-
-    while true do
-
-        local event, side, x, y =
-            os.pullEvent("monitor_touch")
-
-        if side then
-
-            if not buttons[side] then
-                buttons[side] = {}
-            end
-
-            for _, button in ipairs(buttons[side]) do
-
-                if button.enabled
-                and x >= button.x
-                and x <= button.x + button.w
-                and y == button.y then
-
-
-                    if not panelLocked then
-
-                        if button.action == "START" then
-                            reactor:start()
-
-                        elseif button.action == "UNLOCK" then
-                            local data = reactor:getData()
-                            reactor:safetyCheck(data)
-                            reactor:resetAlarm()
-
-                        elseif button.action == "STOP" then
-                            reactor:stop()
-
-                        elseif button.action == "+" then
-                            reactor:changeBurnRate(burnStep)
-
-                        elseif button.action == "-" then
-                            reactor:changeBurnRate(-burnStep)
-
-                        elseif button.action == "PIN LOCK" then
-                            lockPanel()
-
-                        end
-
-
-                    else
-
-                        if button.action == "CLR" then
-                            pinBuffer = ""
-
-                        elseif button.action == "OK" then
-
-                            if sha256(pinBuffer) == config.pin then
-                                unlockPanel()
-                            else
-                                pinBuffer = ""
-                            end
-
-                        elseif tonumber(button.action) then
-
-                            if #pinBuffer < 8 then
-                                pinBuffer = pinBuffer .. button.action
-                            end
-
-                        end
-
-                    end
-
-                    break
-
-                end
-
-            end
-
-        end
-
-    end
-
+local function addButton(side, x, y, w, label, action, enabled)
+    buttons[side] = buttons[side] or {}
+    table.insert(buttons[side], {x=x, y=y, w=w, label=label, action=action, enabled=enabled ~= false})
 end
 
-
-local function drawStatus(data)
-
-    if reactor.emergency then
-
-        term.setTextColor(colors.red)
-        print("STATUS : SCRAM")
-
-    elseif tostring(data.status) == "true" then
-
-        term.setTextColor(colors.lime)
-        print("STATUS : ONLINE")
-
-    else
-
-        term.setTextColor(colors.orange)
-        print("STATUS : OFFLINE")
-
-    end
-
-    term.setTextColor(colors.white)
-
+local function drawButton(m, side, x, y, w, label, action, color, enabled)
+    if y < 1 then return end
+    m.setCursorPos(x,y)
+    m.setBackgroundColor(enabled == false and colors.gray or color)
+    m.write(string.rep(" ", w))
+    local tx = x + math.max(0, math.floor((w - #label) / 2))
+    m.setCursorPos(tx,y)
+    m.setTextColor(colors.white)
+    m.write(label)
+    addButton(side,x,y,w,label,action,enabled)
 end
 
-local function drawOverlayLockpanel()
-
-    term.setBackgroundColor(colors.gray)
-    term.setTextColor(colors.gray)
-
-    for y = 1, mh do
-        term.setCursorPos(1, y)
-        write(string.rep(" ", mw))
+local function bar(m, x, y, width, value)
+    value = math.max(0, math.min(1, value or 0))
+    local filled = math.floor(width * value)
+    m.setCursorPos(x,y)
+    for i=1,width do
+        m.setBackgroundColor(i <= filled and colors.lime or colors.gray)
+        m.write(" ")
     end
-
-    term.setBackgroundColor(colors.black)
-    term.setTextColor(colors.white)
-
+    m.setBackgroundColor(colors.black)
 end
 
-
-local function drawSCADA()
-    local data = reactor:getData()
-    local side = peripheral.getName(term.current())
-
+local function render(entry, data)
+    local m, side = entry.object, entry.name
+    local w,h = m.getSize()
     buttons[side] = {}
-    reactor:safetyCheck(data)
-
-    term.clear()
-    term.setCursorPos(1,1)
-
-    print("========== FISSION SCADA ==========")
-
-    drawStatus(data)
-
-    print()
-
-    print(string.format("Temperature : %7.1f C", data.temperature))
-    print(string.format("Damage      : %7.2f %%", data.damage))
-    print(string.format("Burn Rate   : %7.1f / %.1f", data.actualBurnRate, data.maxBurnRate))
-
-    print()
-
-    print("Fuel")
-    progress(data.fuelPercent, 30)
-    print((" %5.1f%%"):format(data.fuelPercent * 100))
-
-    print("Waste")
-    progress(data.wastePercent, 30)
-    print((" %5.1f%%"):format(data.wastePercent * 100))
-
-    print("Coolant")
-    progress(data.coolantPercent, 30)
-    print((" %5.1f%%"):format(data.coolantPercent * 100))
-
-    print("Steam")
-    progress(data.heatedCoolantPercent, 30)
-    print((" %5.1f%%"):format(data.heatedCoolantPercent * 100))
-
-    print()
-
-    print(string.format("Fuel Assemblies : %d",infoData.fuelAssemblies))
-    print(string.format("Boil Efficiency : %.2f%%",infoData.boilEfficiency*100))
-    print(string.format("Size            : %dx%dx%d",
-        infoData.length,
-        infoData.width,
-        infoData.height))
-
-    if reactor.emergency then
-
-        print()
-
-        term.setTextColor(colors.red)
-
-        print("EMERGENCY")
-        print(reactor.alarm)
-
-        term.setTextColor(colors.white)
-
+    m.setBackgroundColor(colors.black); m.setTextColor(colors.white); m.clear()
+    local function line(y, text, color)
+        if y >= 1 and y <= h then
+            m.setCursorPos(2,y); m.setTextColor(color or colors.white)
+            m.write(tostring(text):sub(1, math.max(0,w-2)))
+        end
     end
-
+    line(1,"FISSION REACTOR SCADA",colors.cyan)
+    if not data then
+        line(3,"TELEMETRY FAILURE",colors.red)
+        line(4,reactor.alarm or "Waiting for adapter...")
+        line(h,"Safety system: SCRAM",colors.red)
+        return
+    end
+    line(2,"STATUS: " .. (reactor.emergency and "SCRAM" or (data.status and "ONLINE" or "OFFLINE")),
+        reactor.emergency and colors.red or (data.status and colors.lime or colors.orange))
+    line(4,string.format("Temperature: %.1f C / %.1f C",data.temperature,reactor.config.maxTemperature))
+    line(5,string.format("Damage: %.2f%%",data.damage*100))
+    line(6,string.format("Burn: %.2f / %.2f",data.actualBurnRate,data.maxBurnRate))
+    local bw = math.max(5, math.min(24,w-12))
+    local metrics = {
+        {"Fuel",data.fuelPercent,7},{"Coolant",data.coolantPercent,9},
+        {"Waste",data.wastePercent,11},{"Heated",data.heatedCoolantPercent,13}
+    }
+    for _, item in ipairs(metrics) do
+        if item[3] <= h-4 then
+            line(item[3],item[1])
+            bar(m,10,item[3],bw,item[2])
+            m.setCursorPos(11+bw,item[3]); m.setTextColor(colors.white)
+            m.write(string.format("%3.0f%%",item[2]*100))
+        end
+    end
+    local bottom = h
     if panelLocked then
-
-        drawOverlayLockpanel()
-
-        print(pinBuffer)
-
-        local startX = math.floor((mw - 17) / 2) + 1
-        local startY = math.floor((mh - 7) / 2) + 1
-
-        drawButton(startX + 0,  startY + 0, 5, "1",   colors.gray, true)
-        drawButton(startX + 6,  startY + 0, 5, "2",   colors.gray, true)
-        drawButton(startX + 12, startY + 0, 5, "3",   colors.gray, true)
-
-        drawButton(startX + 0,  startY + 2, 5, "4",   colors.gray, true)
-        drawButton(startX + 6,  startY + 2, 5, "5",   colors.gray, true)
-        drawButton(startX + 12, startY + 2, 5, "6",   colors.gray, true)
-
-        drawButton(startX + 0,  startY + 4, 5, "7",   colors.gray, true)
-        drawButton(startX + 6,  startY + 4, 5, "8",   colors.gray, true)
-        drawButton(startX + 12, startY + 4, 5, "9",   colors.gray, true)
-
-        drawButton(startX + 0,  startY + 6, 5, "CLR", colors.red,   true)
-        drawButton(startX + 6,  startY + 6, 5, "0",   colors.gray,  true)
-        drawButton(startX + 12, startY + 6, 5, "OK",  colors.green, true)
-
+        line(math.max(2,h-10),"PANEL LOCKED. Enter PIN",colors.orange)
+        line(math.max(3,h-9),string.rep("*",#pinBuffer))
+        local labels = {"1","2","3","4","5","6","7","8","9","CLR","0","OK"}
+        local startX = math.max(1,math.floor((w-17)/2)+1)
+        local startY = math.max(1,h-7)
+        for i,label in ipairs(labels) do
+            local col,row = (i-1)%3,math.floor((i-1)/3)
+            drawButton(m,side,startX+col*6,startY+row*2,5,label,label,colors.gray,true)
+        end
     else
-
-        drawButton(
-            30,
-            mh - 2,
-            10,
-            "PIN LOCK",
-            colors.orange,
-            true
-        )
+        local y = math.max(1,bottom-1)
+        drawButton(m,side,2,y,9,data.status and "STOP" or "START",data.status and "STOP" or "START",
+            data.status and colors.red or colors.green,true)
+        drawButton(m,side,13,y,9,"-","-",colors.orange,true)
+        drawButton(m,side,24,y,9,"+","+",colors.green,true)
+        drawButton(m,side,math.max(1,w-12),y,11,"LOCK","LOCK",colors.orange,true)
         if reactor.emergency then
-
-            drawButton(
-                30,
-                6,
-                5,
-                "-",
-                colors.gray,
-                false
-            )
-
-            drawButton(
-                36,
-                6,
-                5,
-                "+",
-                colors.gray,
-                false
-            )
-
-            drawButton(
-                2,
-                mh - 2,
-                10,
-                "START",
-                colors.gray,
-                false
-            )
-
-            drawButton(
-                15,
-                mh - 2,
-                10,
-                "UNLOCK",
-                colors.red,
-                true
-            )
-
-
-        else
-            drawButton(
-                30,
-                6,
-                5,
-                "-",
-                colors.red,
-                true
-            )
-
-            drawButton(
-                36,
-                6,
-                5,
-                "+",
-                colors.green,
-                true
-            )
-
-            if data.status == "true" then
-                drawButton(
-                    2,
-                    mh - 2,
-                    10,
-                    "STOP",
-                    colors.red,
-                    true
-                )
-            else
-                drawButton(
-                    2,
-                    mh - 2,
-                    10,
-                    "START",
-                    colors.green,
-                    true
-                )
-            end
-
-            drawButton(
-                15,
-                mh - 2,
-                10,
-                "UNLOCK",
-                colors.gray,
-                false
-            )
+            drawButton(m,side,math.max(1,w-24),y,11,"RESET","RESET",colors.red,true)
         end
     end
-
-    sleep(config.refreshRate)
-
+    m.setBackgroundColor(colors.black); m.setTextColor(colors.white)
 end
 
-
-local function scadaLoop()
-
+local function touchHandler()
     while true do
-
-        for _,monitor in ipairs(monitors) do
-
-            currentMonitorSide = monitor.name
-
-            term.redirect(
-                monitor.object
-            )
-
-            drawSCADA(
-                monitor.name
-            )
-
+        local _, side, x, y = os.pullEvent("monitor_touch")
+        for _, b in ipairs(buttons[side] or {}) do
+            if b.enabled and x >= b.x and x < b.x+b.w and y == b.y then
+                local action = b.action
+                if panelLocked then
+                    if action == "CLR" then pinBuffer = ""
+                    elseif action == "OK" then authenticatePin()
+                    elseif tonumber(action) and #pinBuffer < 8 and os.clock() >= lockoutUntil then
+                        pinBuffer = pinBuffer .. action
+                    end
+                else
+                    if action == "LOCK" then lockPanel()
+                    elseif action == "START" then local ok,msg=reactor:start(); logResult(ok,msg,"START")
+                    elseif action == "STOP" then local ok,msg=reactor:stop(); logResult(ok,msg,"STOP")
+                    elseif action == "+" then local ok,msg=reactor:changeBurnRate(config.burnStep or 0.1); logResult(ok,msg,"BURN RATE")
+                    elseif action == "-" then local ok,msg=reactor:changeBurnRate(-(config.burnStep or 0.1)); logResult(ok,msg,"BURN RATE")
+                    elseif action == "RESET" then local ok,msg=reactor:resetAlarm(); logResult(ok,msg,"ALARM RESET") end
+                end
+                break
+            end
         end
-
-        sleep(config.refreshRate)
-
     end
-
 end
 
-parallel.waitForAny(
+local latestData, lastTelemetry = nil, 0
+local function safetyLoop()
+    while true do
+        local data, err = reactor:getData()
+        if not data then
+            latestData = nil
+            reactor:scram(err or "TELEMETRY FAILURE")
+        else
+            latestData, lastTelemetry = data, os.clock()
+            local ok, reason = safety:check(data)
+            if not ok then reactor:scram(reason) end
+        end
+        sleep(config.safetyInterval or 0.2)
+    end
+end
 
-    scadaLoop,
+local function displayLoop()
+    while true do
+        if latestData and os.clock()-lastTelemetry > (config.telemetryTimeout or 1) then
+            latestData = nil
+            reactor:scram("TELEMETRY TIMEOUT")
+        end
+        for _, entry in ipairs(monitors) do
+            local ok, err = pcall(render,entry,latestData)
+            if not ok then logger:error("Monitor render failed: "..tostring(err)) end
+        end
+        sleep(config.uiRefreshRate or 0.5)
+    end
+end
 
-    touchHandler,
-
-    cardHandler
-
-)
+logger:info("SCADA started")
+parallel.waitForAll(safetyLoop, displayLoop, touchHandler, cardHandler, function() alarm:run() end)
