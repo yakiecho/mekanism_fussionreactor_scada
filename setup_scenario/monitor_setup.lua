@@ -60,7 +60,7 @@ local function configureGraph(name)
         local w,h=term.getSize()
         ui.title("DISPLAY CONFIGURATION  /  GRAPH FIELDS")
         ui.panel(2,3,w-2,h-5,"SELECT TELEMETRY SERIES  :  "..name)
-        local visible=math.max(1,math.min(#graphFields,h-12))
+        local visible=math.max(1,math.min(#graphFields,h-11))
         for i=1,visible do
             local index=i
             local y=4+i
