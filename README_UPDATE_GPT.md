@@ -1,26 +1,44 @@
 # SCADA update_gpt
 
-This branch introduces a fail-closed safety loop and separates reactor access, safety checks, event logging, and alarm playback.
+This branch contains a multi-monitor CC:Tweaked interface for the Mekanism Fission Reactor.
 
-## Files
-- `scada.lua`: UI, operator input, and independent safety polling.
-- `FissionReactor.lua`: guarded adapter calls and reactor commands.
-- `SafetyController.lua`: telemetry validation, trip limits, start interlocks, and alarm-reset interlocks.
-- `AlarmManager.lua`: asynchronous DFPWM alarm playback.
-- `Logger.lua`: bounded event log with a rotated previous log.
-- `AutoController.lua`: optional temperature-based burn-rate control. AUTO is disabled by default; manual burn-rate changes disable it.
-- `config.lua`: thresholds and polling intervals.
+## First launch
+
+Run `scada.lua`. If `setupComplete` is false, the first-run wizard starts automatically. It detects connected monitors and lets you assign each one a role. Existing reactor limits, PIN hash, and card hash are preserved. You can run `setup.lua` again at any time to change monitor assignments.
+
+## Monitor roles
+
+- `mainscada`: reactor metrics, PIN keypad, START/STOP, burn-rate controls, AUTO, LOCK and emergency RESET.
+- `graph`: live history charts. Configure each monitor in `config.lua` under `graphs[monitorName]`.
+- `sensors`: heartbeat indicators for adapter, telemetry polling, safety interlocks, alarm playback, speaker, and card reader.
+- `reactor`: compact reactor and controller state overview.
+
+Example graph configuration:
+
+```lua
+graphs = {
+    top = {
+        fields = {"temperature", "burnRate", "fuelPercent", "coolantPercent"},
+        history = 180,
+        sampleInterval = 1,
+    },
+},
+```
+
+Supported graph fields: `temperature`, `burnRate`, `actualBurnRate`, `fuelPercent`, `coolantPercent`, `wastePercent`, `heatedCoolantPercent`, and `damage`. Values are scaled automatically from the retained samples. Each graph monitor has its own fields, sample interval, and history length.
+
+The sensor panel heartbeat changes state after each adapter polling cycle. A failed telemetry poll is shown as a fault rather than a healthy heartbeat. The alarm indicator flashes while DFPWM playback is active.
 
 ## Timing
-Defaults are 200 ms safety polling, 500 ms UI refresh, and a 1 s telemetry timeout. The safety loop does not wait for monitor rendering. A failed adapter call, missing telemetry method, invalid numeric value, or unformed reactor trips SCRAM.
 
-## Deployment
-Keep the existing `sha256.lua` and `SCADA/alarm2.dfpwm` assets in place. The code accepts the legacy `/SCADA/sha256.lua` path and a local `sha256.lua` fallback. Configure monitor names in `displays`.
+Defaults: 200 ms safety polling, 250 ms display refresh, and 1 s telemetry timeout. Graph sample intervals are configured per graph monitor. The safety loop does not wait for monitor rendering.
 
-The PIN and card values in `config.lua` are legacy SHA-256 digests and remain publicly visible in this repository. Replace both credentials before using this branch on a shared or public computer. SHA-256 alone is not a password hashing scheme; this implementation adds attempt throttling but does not make a public verifier secret.
+## Deployment and credentials
 
-## Important limits
-This is a CC:Tweaked automation script, not a certified safety instrumented system. Mekanism's reactor adapter and the Minecraft server remain dependencies. Validate method names and behavior against the exact Mekanism/CC:Tweaked versions in the world before operating a live reactor. Do not treat software SCRAM as a substitute for independent in-game safeguards.
+Keep `sha256.lua` and `alarm2.dfpwm` in the SCADA directory. The PIN and card values in `config.lua` are legacy SHA-256 digests and remain publicly visible in this repository. Replace both credentials before using this branch on a shared or public computer. SHA-256 alone is not a password hashing scheme; attempt throttling does not make a public verifier secret.
 
-## Tests
-Run `lua tests/safety_controller_test.lua` in a Lua 5.2+ environment. Hardware integration still requires a CC:Tweaked world.
+## Validation
+
+The new UI and monitor roles require validation in the target CC:Tweaked world. Run `lua tests/safety_controller_test.lua` for the standalone safety-controller test. Hardware integration, monitor dimensions, speaker playback, and peripheral event behavior are not validated by that test.
+
+This is an in-game automation interface, not a certified safety instrumented system. Validate method names and behavior against the exact Mekanism/CC:Tweaked versions in the world before operating a live reactor.
