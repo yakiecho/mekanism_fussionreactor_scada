@@ -52,38 +52,50 @@ local function configureGraph(name)
     for i,field in ipairs(graphFields) do selected[i]=old[field] == true end
 
     local cursor = 1
+    local history = math.max(30, math.min(600, tonumber(current.history) or 120))
+    local interval = math.max(0.2, math.min(60, tonumber(current.sampleInterval) or 1))
+
     while true do
         ui.clear()
         local w,h=term.getSize()
         ui.title("DISPLAY CONFIGURATION  /  GRAPH FIELDS")
         ui.panel(2,3,w-2,h-5,"SELECT TELEMETRY SERIES  :  "..name)
-        local visible=math.max(1,h-11)
-        for i=1,math.min(#graphFields,visible) do
+        local visible=math.max(1,math.min(#graphFields,h-12))
+        for i=1,visible do
             local index=i
             local y=4+i
             local mark=selected[index] and "[X]" or "[ ]"
             local bg=cursor==index and colors.blue or ui.theme.panelDark
             ui.label(5,y,mark.."  "..graphFields[index],colors.white,bg)
         end
-        ui.button(4,h-2,12,"TOGGLE",ui.theme.blue,true)
-        ui.button(w-31,h-2,13,"SAVE FIELDS",ui.theme.green,true)
-        ui.button(w-16,h-2,14,"CANCEL",ui.theme.gray,true)
-        ui.status("Choose fields for this graph monitor",ui.theme.blue)
+        ui.label(4,h-4,"History: "..history.." samples",ui.theme.cyan)
+        ui.label(27,h-4,"Interval: "..string.format("%.1fs",interval),ui.theme.cyan)
+        ui.button(2,h-2,7,"HIST -",ui.theme.gray,true)
+        ui.button(10,h-2,7,"HIST +",ui.theme.gray,true)
+        ui.button(18,h-2,7,"RATE -",ui.theme.gray,true)
+        ui.button(26,h-2,7,"RATE +",ui.theme.gray,true)
+        ui.button(w-17,h-2,8,"SAVE",ui.theme.green,true)
+        ui.button(w-9,h-2,8,"CANCEL",ui.theme.red,true)
+        ui.status("Select series and tune history depth / sample interval",ui.theme.blue)
         local _,_,x,y=os.pullEvent("mouse_click")
         local b=ui.getButton(x,y)
-        if b=="TOGGLE" then selected[cursor]=not selected[cursor]
-        elseif b=="SAVE FIELDS" then
+        if b=="HIST -" then history=math.max(30,history-30)
+        elseif b=="HIST +" then history=math.min(600,history+30)
+        elseif b=="RATE -" then interval=math.max(0.2,math.floor((interval-0.2)*10+0.5)/10)
+        elseif b=="RATE +" then interval=math.min(60,math.floor((interval+0.2)*10+0.5)/10)
+        elseif b=="SAVE" then
             local fields={}
             for i,field in ipairs(graphFields) do if selected[i] then fields[#fields+1]=field end end
             if #fields==0 then fields={"temperature"} end
-            local history=current.history or 120
-            local interval=current.sampleInterval or 1
             config.graphs[name]={fields=fields,history=history,sampleInterval=interval}
             return
         elseif b=="CANCEL" then return
         else
             local index=y-5
-            if index>=1 and index<=#graphFields then cursor=index end
+            if index>=1 and index<=visible then
+                cursor=index
+                selected[index]=not selected[index]
+            end
         end
     end
 end
