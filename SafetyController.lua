@@ -8,6 +8,7 @@ end
 function SafetyController:check(data)
     local cfg = self.reactor.config
     if type(data) ~= "table" then return false, "NO TELEMETRY" end
+    if data.formed ~= true then return false, "REACTOR NOT FORMED" end
 
     local required = {
         "temperature", "damage", "fuelPercent", "coolantPercent",
