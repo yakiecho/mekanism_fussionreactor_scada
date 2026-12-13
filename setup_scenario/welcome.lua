@@ -1,88 +1,44 @@
 local ui = dofile("/SCADA/ui.lua")
 local config = dofile("/SCADA/config.lua")
 
-local welcome = {}
-
-function welcome.run()
-
+local function waitClick()
     while true do
-
-        ui.clear()
-
-        local w, h = term.getSize()
-        ui.title("MEKANISM FISSION SCADA SETUP")
-
-        local x = 2
-        local y = 3
-        local pw = w - 2
-        local ph = h - 6
-
-        ui.panel(
-            x,
-            y,
-            pw,
-            ph,
-            ""
-        )
-
-        ui.label(x + 2, y + 7,  "Version")
-        ui.label(x + 20, y + 7, config.version or "1.0.0")
-
-        ui.label(x + 2, y + 8,  "Build")
-        ui.label(x + 20, y + 8, config.build or "2026.07.19")
-
-        ui.label(x + 2, y + 9,  "Developer")
-        ui.label(x + 20, y + 9, "yakiecho")
-
-        ui.label(x + 2, y + 10, "Repository")
-        ui.label(x + 20, y + 10, "github.com/yakiecho/")
-        ui.label(x + 2, y + 11, "mekanism_fussionreactor_scada")
-
-        ui.label(
-            x + 2,
-            y + 2,
-            "This setup wizard will prepare the SCADA"
-        )
-
-        ui.label(
-            x + 2,
-            y + 3,
-            "system for first operation."
-        )
-
-        ui.button(
-            w - 16,
-            h - 2,
-            14,
-            "START",
-            colors.green,
-            true
-        )
-
-        if config.first_start then
-            ui.status(
-                "Ready for commissioning",
-                colors.green
-            )
-        else 
-            ui.status(
-                "You're already configured!\nOld configuration settings will be deleted!",
-                colors.orange
-            )
-        end
-
-        local _, _, bx, by = os.pullEvent("mouse_click")
-
-        local button = ui.getButton(bx, by)
-
-        if button == "START" then
-           shell.run("/SCADA/setup_scenario/monitor_setup.lua")
-        end
-
+        local _,_,x,y = os.pullEvent("mouse_click")
+        local button = ui.getButton(x,y)
+        if button then return button end
     end
-
 end
 
--- return welcome
+local function draw()
+    ui.clear()
+    local w,h = term.getSize()
+    ui.title("MEKANISM FISSION SCADA  /  COMMISSIONING")
 
-welcome.run()
+    local px,py = 2,3
+    ui.panel(px,py,w-2,h-5,"FIRST START WIZARD")
+
+    ui.label(px+3,py+2,"Welcome to Mekanism Fission Reactor SCADA",ui.theme.cyan)
+    ui.label(px+3,py+4,"This wizard configures the displays connected to this computer.")
+    ui.label(px+3,py+5,"You can assign a main panel, telemetry graphs and diagnostics.")
+    ui.separator(py+7)
+
+    ui.label(px+3,py+9,"Version",ui.theme.textDark)
+    ui.label(px+20,py+9,tostring(config.version or "1.1.0"),ui.theme.cyan)
+    ui.label(px+3,py+10,"Build",ui.theme.textDark)
+    ui.label(px+20,py+10,tostring(config.build or "13"),ui.theme.cyan)
+    ui.label(px+3,py+11,"Developer",ui.theme.textDark)
+    ui.label(px+20,py+11,"yakiecho",ui.theme.cyan)
+
+    local status = config.setupComplete and "Existing display configuration will be edited." or "Initial configuration is required."
+    ui.infoBox(px+3,py+13,w-10,"CONFIGURATION",{
+        status,
+        "Reactor limits and access credentials will be preserved."
+    })
+
+    ui.button(w-19,h-2,16,config.setupComplete and "EDIT DISPLAYS" or "CONTINUE",ui.theme.green,true)
+    ui.status("SCADA SETUP  |  "..(config.setupComplete and "RECONFIGURATION" or "FIRST RUN"),ui.theme.blue)
+end
+
+draw()
+while waitClick() ~= (config.setupComplete and "EDIT DISPLAYS" or "CONTINUE") do end
+shell.run("/SCADA/setup_scenario/monitor_setup.lua")

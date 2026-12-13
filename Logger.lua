@@ -1,0 +1,39 @@
+local Logger = {}
+Logger.__index = Logger
+
+function Logger:new(path, maxBytes)
+    return setmetatable({ path = path or "SCADA/events.log", maxBytes = maxBytes or 32768 }, self)
+end
+
+local function timestamp()
+    if os.date then return os.date("%Y-%m-%d %H:%M:%S") end
+    return tostring(os.epoch and os.epoch("utc") or 0)
+end
+
+function Logger:write(level, message)
+    local line = string.format("[%s] [%s] %s\n", timestamp(), tostring(level), tostring(message))
+    local ok, err = pcall(function()
+        if fs.exists(self.path) and fs.getSize(self.path) > self.maxBytes then
+            local old = fs.open(self.path, "r")
+            local content = old.readAll()
+            old.close()
+            local keep = math.floor(self.maxBytes * 0.65)
+            content = content:sub(math.max(1, #content - keep + 1))
+            local rotated = fs.open(self.path .. ".1", "w")
+            rotated.write(content)
+            rotated.close()
+        end
+        local file = fs.open(self.path, "a")
+        if not file then error("cannot open log") end
+        file.write(line)
+        file.close()
+    end)
+    return ok, err
+end
+
+function Logger:info(message) return self:write("INFO", message) end
+function Logger:warn(message) return self:write("WARN", message) end
+function Logger:error(message) return self:write("ERROR", message) end
+function Logger:alarm(message) return self:write("ALARM", message) end
+
+return Logger
