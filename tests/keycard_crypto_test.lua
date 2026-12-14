@@ -21,6 +21,17 @@ if not os.day then
     end
 end
 
+-- Deterministic entropy is used only by this test process.
+package.preload["ccryptolib.random"] = function()
+    return {
+        isInit = function() return true end,
+        initAuto = function() return true end,
+        random = function(length)
+            return string.rep(string.char(0x5a), length)
+        end
+    }
+end
+
 local Crypto = require("KeycardCrypto")
 local ed25519 = require("ccryptolib.ed25519")
 
@@ -39,6 +50,14 @@ local signature = assert(Crypto.fromHex(
 assert(ed25519.publicKey(secret) == public)
 assert(Crypto.verify("", Crypto.toHex(signature), public))
 assert(not Crypto.verify("tampered", Crypto.toHex(signature), public))
+
+local generatedSignature = Crypto.sign("SCADA test message", {
+    privateKey = secret,
+    publicKey = public
+})
+assert(type(generatedSignature) == "string" and #generatedSignature == 128)
+assert(Crypto.verify("SCADA test message", generatedSignature, public))
+assert(not Crypto.verify("SCADA test message modified", generatedSignature, public))
 
 local record = {
     version=1, id="42", physicalId="42", holder="TestPlayer",
