@@ -111,6 +111,22 @@ local function cardFields(data)
 end
 
 local function recordFields(record)
+    if tonumber(record.schemaVersion) == 2 then
+        return {
+            integer(record.schemaVersion),
+            integer(record.version),
+            tostring(record.id or ""),
+            tostring(record.physicalId or ""),
+            tostring(record.holder or ""),
+            tostring(record.name or ""),
+            tostring(record.role or ""),
+            integer(record.issuedAt),
+            record.active == true and "1" or "0",
+            integer(record.revokedAt),
+        }
+    end
+
+    -- V1 compatibility: the original DB format duplicated the card signature.
     local fields = cardFields(record)
     fields[#fields + 1] = record.active == true and "1" or "0"
     fields[#fields + 1] = integer(record.revokedAt)
@@ -133,6 +149,13 @@ end
 
 function Crypto.recordMessage(record)
     assert(type(record) == "table", "database record must be a table")
+    local schemaVersion = tonumber(record.schemaVersion) or 1
+    if schemaVersion == 2 then
+        return "MEKANISM-SCADA-DATABASE-RECORD-V2|" .. joinFields(recordFields(record))
+    end
+    if schemaVersion ~= 1 then
+        error("Unsupported keycard database record version: " .. tostring(schemaVersion))
+    end
     return "MEKANISM-SCADA-DATABASE-RECORD-V1|" .. joinFields(recordFields(record))
 end
 
