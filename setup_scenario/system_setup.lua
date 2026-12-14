@@ -75,6 +75,7 @@ local pages = {
             {label="PIN lockout duration (s)", path={"pinLockoutSeconds"}, kind="number", min=1, max=3600, step=5},
         }
     },
+    {
         id = "REACTOR",
         title = "REACTOR SAFETY",
         description = "Logic adapter and automatic SCRAM thresholds.",
