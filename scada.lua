@@ -19,7 +19,7 @@ local AutoController = require("AutoController")
 local KeycardAuth = require("KeycardAuth")
 
 local logger = Logger:new(config.logFile, config.maxLogBytes)
-local alarm = AlarmManager:new(config.alarmFile, config.alarmRepeats)
+local alarm = AlarmManager:new(config.alarmFile, config.alarmRepeats, config.speaker)
 local reactor = ReactorClass:new(config, logger, alarm)
 local safety = SafetyController:new(reactor, logger)
 local auto = AutoController:new(config, reactor, logger)
