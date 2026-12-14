@@ -274,7 +274,7 @@ local function renderMain(entry,data)
         drawMetric(m,"COOLANT",data.coolantPercent,10,colors.cyan,true)
         drawMetric(m,"WASTE",data.wastePercent,11,colors.orange,true)
         drawMetric(m,"HEATED",data.heatedCoolantPercent,12,colors.blue,true)
-        drawMetric(m,"DAMAGE",string.format("%.2f%%",data.damage*100),13)
+        drawMetric(m,"DAMAGE",data.damage,13, colors.red, true)
     else
         writeAt(m,2,6,"TELEMETRY UNAVAILABLE",colors.red)
         writeAt(m,2,7,pollReason,colors.orange)

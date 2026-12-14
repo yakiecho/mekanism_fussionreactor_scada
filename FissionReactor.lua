@@ -84,6 +84,10 @@ function FissionReactor:getData()
         data.temperature = data.temperature - 273.15
     end
 
+    if data.damage ~= 0 then
+        data.damage = data.damage / 100
+        end
+
     local formedOk, formed = call(self.device, "isFormed")
     if not formedOk then
         telemetryErrors.formed = tostring(formed)

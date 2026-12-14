@@ -1,6 +1,6 @@
 {
-    "version": "1.4.1",
-    "build": 7,
+    "version": "1.4.2",
+    "build": 8,
     "date": "2026-12-15",
     "changelog": [
         "Keep Ed25519 card signatures only in RFID card data",
