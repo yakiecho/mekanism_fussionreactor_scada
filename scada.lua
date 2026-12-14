@@ -30,15 +30,17 @@ local history, graphLastSample = {}, {}
 local alarmActive = false
 
 local FIELD_INFO = {
-    temperature = {label="Temperature", unit="C"},
-    burnRate = {label="Burn rate", unit="mB/t"},
-    actualBurnRate = {label="Actual burn", unit="mB/t"},
-    fuelPercent = {label="Fuel", unit="%"},
-    coolantPercent = {label="Coolant", unit="%"},
-    wastePercent = {label="Waste", unit="%"},
-    heatedCoolantPercent = {label="Heated coolant", unit="%"},
-    damage = {label="Damage", unit="%"},
+    temperature = {label="Temperature", unit="C", min=0, max="reactor"},
+    burnRate = {label="Burn rate", unit="mB/t", min=0},
+    actualBurnRate = {label="Actual burn", unit="mB/t", min=0},
+    fuelPercent = {label="Fuel", unit="%", min=0, max=1, multiplier=100},
+    coolantPercent = {label="Coolant", unit="%", min=0, max=1, multiplier=100},
+    wastePercent = {label="Waste", unit="%", min=0, max=1, multiplier=100},
+    heatedCoolantPercent = {label="Heated coolant", unit="%", min=0, max=1, multiplier=100},
+    damage = {label="Damage", unit="%", min=0, max=1, multiplier=100},
 }
+
+
 
 local function addMonitor(name, role, object)
     if object then
@@ -253,44 +255,143 @@ local function appendHistory(data)
     end
 end
 
-local function renderGraph(entry)
-    local m,side=entry.object,entry.name
-    local w,h=m.getSize()
-    buttons[side]={}
-    m.setBackgroundColor(colors.black);m.setTextColor(colors.white);m.clear()
-    drawHeader(m,"TELEMETRY TREND  /  "..side,"LIVE HISTORY  |  AUTO SCALE")
-    local cfg=config.graphs and config.graphs[side] or {}
-    local fields=cfg.fields or {"temperature","burnRate"}
-    local top=4
-    local bottom=h-1
-    local available=math.max(1,bottom-top+1)
-    local slot=math.max(3,math.floor(available/#fields))
-    for index,field in ipairs(fields) do
-        local info=FIELD_INFO[field]
-        local values=history[side] and history[side][field] or {}
-        local y0=top+(index-1)*slot
-        local plotTop=y0+1
-        local plotBottom=math.min(bottom,y0+slot-1)
-        local plotHeight=math.max(1,plotBottom-plotTop)
-        writeAt(m,2,y0,(info and info.label or field).."  "..(values[#values] and string.format("%.2f",values[#values]) or "--").." "..(info and info.unit or ""),colors.cyan,nil,w-2)
-        if #values>1 and w>8 then
-            local minV,maxV=values[1],values[1]
-            for _,v in ipairs(values) do minV=math.min(minV,v);maxV=math.max(maxV,v) end
-            if maxV==minV then maxV=minV+1 end
-            local start=math.max(1,#values-(w-4)+1)
-            for i=start,#values do
-                local x=2+(i-start)
-                local ratio=(values[i]-minV)/(maxV-minV)
-                local y=plotBottom-math.floor(ratio*plotHeight+0.5)
-                writeAt(m,x,y,"*",colors.lime,nil,1)
-            end
-            writeAt(m,math.max(2,w-15),plotBottom,string.format("min %.1f",minV),colors.gray,nil,15)
-            writeAt(m,math.max(2,w-15),plotTop,string.format("max %.1f",maxV),colors.gray,nil,15)
-        else
-            writeAt(m,2,plotTop,"Collecting samples...",colors.gray)
+local function drawGraphLine(m, x0, y0, x1, y1)
+    local dx = math.abs(x1 - x0)
+    local sx = x0 < x1 and 1 or -1
+    local dy = -math.abs(y1 - y0)
+    local sy = y0 < y1 and 1 or -1
+    local err = dx + dy
+
+    while true do
+        writeAt(m, x0, y0, "*", colors.lime, nil, 1)
+        if x0 == x1 and y0 == y1 then break end
+
+        local e2 = 2 * err
+        if e2 >= dy then
+            err = err + dy
+            x0 = x0 + sx
+        end
+        if e2 <= dx then
+            err = err + dx
+            y0 = y0 + sy
         end
     end
-    writeAt(m,2,h,"Samples: "..tostring(cfg.history or 120).."  Interval: "..tostring(cfg.sampleInterval or 1).."s",colors.lightGray,nil,w-2)
+end
+
+local function getGraphRange(field, values, cfg)
+    local custom = cfg.ranges and cfg.ranges[field]
+    local info = FIELD_INFO[field] or {}
+    local minValue = custom and tonumber(custom.min) or info.min
+    local maxValue = custom and tonumber(custom.max) or info.max
+
+    if maxValue == "reactor" then
+        maxValue = tonumber(reactor.config.maxTemperature) or 950
+    elseif maxValue == nil and (field == "burnRate" or field == "actualBurnRate") then
+        maxValue = latestData and tonumber(latestData.maxBurnRate) or nil
+    end
+
+    if type(minValue) == "number" and type(maxValue) == "number" and maxValue > minValue then
+        return minValue, maxValue
+    end
+
+    local low = values[1] or 0
+    local high = low
+    for _, value in ipairs(values) do
+        low = math.min(low, value)
+        high = math.max(high, value)
+    end
+
+    local span = high - low
+    local padding = math.max(span * 0.08, math.abs(high) * 0.05, 0.5)
+    return math.max(0, low - padding), high + padding
+end
+
+local function renderGraph(entry)
+    local m, side = entry.object, entry.name
+    local w, h = m.getSize()
+    buttons[side] = {}
+    m.setBackgroundColor(colors.black)
+    m.setTextColor(colors.white)
+    m.clear()
+
+    drawHeader(m, "TELEMETRY TREND  /  " .. side, "LIVE HISTORY  |  LINEAR / INTERPOLATED")
+    local cfg = config.graphs and config.graphs[side] or {}
+    local fields = cfg.fields or {"temperature", "burnRate"}
+    if #fields == 0 then fields = {"temperature"} end
+
+    local top, bottom = 4, h - 1
+    local available = math.max(1, bottom - top + 1)
+    local slot = math.max(3, math.floor(available / #fields))
+
+    for index, field in ipairs(fields) do
+        local info = FIELD_INFO[field] or {label=field, unit=""}
+        local values = history[side] and history[side][field] or {}
+        local y0 = top + (index - 1) * slot
+        local plotTop = y0 + 1
+        local plotBottom = math.min(bottom, y0 + slot - 1)
+        local plotHeight = math.max(1, plotBottom - plotTop)
+        local multiplier = info.multiplier or 1
+        local current = values[#values]
+        local currentText = current and string.format("%.1f %s", current * multiplier, info.unit or "") or "--"
+
+        writeAt(m, 2, y0, (info.label or field) .. "  " .. currentText, colors.cyan, nil, w - 2)
+
+        local showAxis = w >= 28
+        local plotLeft = 2
+        local plotRight = showAxis and (w - 12) or (w - 1)
+        local plotWidth = math.max(2, plotRight - plotLeft + 1)
+
+        if #values > 1 and plotHeight >= 1 and plotWidth > 1 then
+            local minValue, maxValue = getGraphRange(field, values, cfg)
+            local range = math.max(0.000001, maxValue - minValue)
+
+            -- Horizontal guide lines make small movements easier to read.
+            if plotHeight >= 4 then
+                for level = 1, 3 do
+                    local gridY = plotBottom - math.floor(plotHeight * level / 4 + 0.5)
+                    for x = plotLeft, plotRight do
+                        writeAt(m, x, gridY, ".", colors.gray, nil, 1)
+                    end
+                end
+            end
+
+            local previousX, previousY
+            for column = 0, plotWidth - 1 do
+                -- Resample the history linearly to the available monitor width.
+                local position = 1 + (column / (plotWidth - 1)) * (#values - 1)
+                local leftIndex = math.floor(position)
+                local rightIndex = math.min(#values, leftIndex + 1)
+                local fraction = position - leftIndex
+                local value = values[leftIndex] + (values[rightIndex] - values[leftIndex]) * fraction
+                local ratio = math.max(0, math.min(1, (value - minValue) / range))
+                local y = plotBottom - math.floor(ratio * plotHeight + 0.5)
+                local x = plotLeft + column
+
+                if previousX then
+                    drawGraphLine(m, previousX, previousY, x, y)
+                else
+                    writeAt(m, x, y, "*", colors.lime, nil, 1)
+                end
+                previousX, previousY = x, y
+            end
+
+            if showAxis then
+                writeAt(m, plotRight + 2, plotTop,
+                    string.format("%g", maxValue * multiplier), colors.gray, nil, w - plotRight - 1)
+                writeAt(m, plotRight + 2, plotBottom,
+                    string.format("%g", minValue * multiplier), colors.gray, nil, w - plotRight - 1)
+            end
+        else
+            writeAt(m, 2, plotTop, "Collecting samples...", colors.gray, nil, math.max(1, plotRight - 1))
+            if current then
+                writeAt(m, 2, plotBottom, string.format("Current: %.1f %s", current * multiplier, info.unit or ""),
+                    colors.lightGray, nil, w - 2)
+            end
+        end
+    end
+
+    writeAt(m, 2, h, "Samples: " .. tostring(cfg.history or 120) ..
+        "  Interval: " .. tostring(cfg.sampleInterval or 1) .. "s", colors.lightGray, nil, w - 2)
 end
 
 local function led(m,x,y,label,state,color,blink)
@@ -318,28 +419,116 @@ local function renderSensors(entry)
     elseif alarm.lastError then writeAt(m,2,math.max(17,h-1),"ALARM: "..alarm.lastError,colors.red,nil,w-2) end
 end
 
-local function renderReactor(entry,data)
-    local m,side=entry.object,entry.name
-    local w,h=m.getSize()
-    buttons[side]={}
-    m.setBackgroundColor(colors.black);m.setTextColor(colors.white);m.clear()
-    drawHeader(m,"REACTOR STATUS","ADAPTER: "..tostring(config.reactor))
-    local rows={
-        {"FORMED",data and data.formed},
-        {"RUNNING",data and data.status},
-        {"EMERGENCY LATCH",reactor.emergency},
-        {"AUTO CONTROL",auto.enabled},
-        {"TELEMETRY",pollHealthy},
-        {"SAFETY",safetyHealthy},
-    }
-    for i,row in ipairs(rows) do
-        local y=4+(i-1)*2
-        writeAt(m,2,y,row[1],colors.lightGray,nil,math.max(1,w-18))
-        local value=row[2]==nil and "UNKNOWN" or (row[2] and "YES" or "NO")
-        local c=row[2]==true and colors.lime or (row[2]==false and colors.red or colors.orange)
-        writeAt(m,math.max(16,w-10),y,value,c,nil,10)
+local cachedLogEntries, cachedLogKey, cachedLogReadAt = {}, nil, 0
+
+local function readRecentLogs(limit)
+    local currentSize = fs.exists(logger.path) and fs.getSize(logger.path) or 0
+    local rotatedPath = logger.path .. ".1"
+    local rotatedSize = fs.exists(rotatedPath) and fs.getSize(rotatedPath) or 0
+    local cacheKey = tostring(currentSize) .. ":" .. tostring(rotatedSize)
+
+    if cacheKey ~= cachedLogKey or os.clock() - cachedLogReadAt >= 1 then
+        local entries = {}
+
+        local function readFile(path)
+            if not fs.exists(path) then return end
+            local ok, handle = pcall(fs.open, path, "r")
+            if not ok or not handle then return end
+
+            local readOk, content = pcall(handle.readAll)
+            pcall(handle.close)
+            if not readOk or type(content) ~= "string" then return end
+
+            for line in content:gmatch("[^\r\n]+") do
+                local timestamp, level, message =
+                    line:match("^%[([^%]]+)%]%s*%[([^%]]+)%]%s*(.*)$")
+                if timestamp then
+                    entries[#entries + 1] = {
+                        timestamp = timestamp,
+                        level = string.upper(level),
+                        message = message
+                    }
+                end
+            end
+        end
+
+        -- The rotated file contains older entries, so load it before the active log.
+        readFile(rotatedPath)
+        readFile(logger.path)
+
+        while #entries > 100 do table.remove(entries, 1) end
+        cachedLogEntries = entries
+        cachedLogKey = cacheKey
+        cachedLogReadAt = os.clock()
     end
-    writeAt(m,2,h-1,"ALARM: "..tostring(reactor.alarm or "NONE"),reactor.emergency and colors.red or colors.gray,nil,w-2)
+
+    local first = math.max(1, #cachedLogEntries - limit + 1)
+    local result = {}
+    for i = first, #cachedLogEntries do
+        result[#result + 1] = cachedLogEntries[i]
+    end
+    return result
+end
+
+local function renderReactor(entry, data)
+    local m, side = entry.object, entry.name
+    local w, h = m.getSize()
+    buttons[side] = {}
+    m.setBackgroundColor(colors.black)
+    m.setTextColor(colors.white)
+    m.clear()
+
+    drawHeader(m, "REACTOR STATUS", "ADAPTER: " .. tostring(config.reactor))
+
+    local state = not data and "NO TELEMETRY" or
+        (reactor.emergency and "SCRAM" or (data.status and "RUNNING" or "STANDBY"))
+    local stateColor = (reactor.emergency or not data) and colors.red or
+        (data and data.status and colors.lime or colors.orange)
+    writeAt(m, 2, 4, "REACTOR: " .. state ..
+        "  |  " .. (data and data.formed and "FORMED" or "NOT FORMED"),
+        stateColor, nil, w - 2)
+
+    local entries = readRecentLogs(30)
+    local counts = {INFO=0, WARN=0, ERROR=0, ALARM=0}
+    for _, logEntry in ipairs(entries) do
+        if counts[logEntry.level] ~= nil then
+            counts[logEntry.level] = counts[logEntry.level] + 1
+        end
+    end
+
+    writeAt(m, 2, 5, string.format(
+        "LOG SUMMARY: INFO %d  WARN %d  ERROR %d  ALARM %d",
+        counts.INFO, counts.WARN, counts.ERROR, counts.ALARM
+    ), colors.lightGray, nil, w - 2)
+    writeAt(m, 2, 6, "RECENT EVENTS", colors.cyan, nil, w - 2)
+
+    local firstY = 7
+    local visible = math.max(1, math.min(8, h - 9))
+    local firstIndex = math.max(1, #entries - visible + 1)
+    local shown = 0
+
+    for i = firstIndex, #entries do
+        local logEntry = entries[i]
+        local y = firstY + shown
+        if y >= h - 1 then break end
+
+        local time = logEntry.timestamp:match("(%d%d:%d%d:%d%d)$") or logEntry.timestamp
+        local color = colors.lightGray
+        if logEntry.level == "WARN" then color = colors.orange
+        elseif logEntry.level == "ERROR" or logEntry.level == "ALARM" then color = colors.red
+        elseif logEntry.level == "INFO" then color = colors.lime end
+
+        local line = time .. " [" .. logEntry.level .. "] " .. logEntry.message
+        writeAt(m, 2, y, line, color, nil, w - 2)
+        shown = shown + 1
+    end
+
+    if #entries == 0 then
+        writeAt(m, 2, firstY, "No log entries yet", colors.gray, nil, w - 2)
+    end
+
+    writeAt(m, 2, h - 1, "ALARM: " .. tostring(reactor.alarm or "NONE"),
+        reactor.emergency and colors.red or colors.gray, nil, w - 2)
 end
 
 local function render(entry,data)

@@ -20,8 +20,14 @@ function Logger:write(level, message)
             local keep = math.floor(self.maxBytes * 0.65)
             content = content:sub(math.max(1, #content - keep + 1))
             local rotated = fs.open(self.path .. ".1", "w")
+            if not rotated then error("cannot rotate log") end
             rotated.write(content)
             rotated.close()
+
+            -- Start a fresh active log; otherwise the original file keeps growing forever.
+            local reset = fs.open(self.path, "w")
+            if not reset then error("cannot reset active log") end
+            reset.close()
         end
         local file = fs.open(self.path, "a")
         if not file then error("cannot open log") end
