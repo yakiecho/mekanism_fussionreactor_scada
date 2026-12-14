@@ -162,6 +162,13 @@ local function configureKeycards()
     local roleText = ask("Allowed roles (comma-separated)", table.concat(kc.allowedRoles, ","))
     kc.allowedRoles = splitList(roleText)
     if #kc.allowedRoles == 0 then kc.allowedRoles = {kc.defaultRole} end
+    local defaultRoleAllowed = false
+    for _, allowedRole in ipairs(kc.allowedRoles) do
+        if allowedRole == kc.defaultRole then defaultRoleAllowed = true break end
+    end
+    if not defaultRoleAllowed then
+        kc.allowedRoles[#kc.allowedRoles + 1] = kc.defaultRole
+    end
     kc.bindToPlayer = askBool("Bind newly issued cards to a player by default", kc.bindToPlayer == true)
     kc.accessSeconds = askNumber("Reader redstone pulse duration (1-10 seconds)", kc.accessSeconds, 1, 10)
 
@@ -200,6 +207,7 @@ end
 local function configureReactor()
     print()
     print("=== REACTOR SAFETY LIMITS ===")
+    config.reactor = tostring(ask("Reactor logic adapter peripheral name", config.reactor or "fissionReactorLogicAdapter_0"))
     config.maxTemperature = askNumber("Maximum reactor temperature (C)", config.maxTemperature or 950, 100, 100000)
     config.minFuel = askNumber("Minimum fuel fraction (0-1)", config.minFuel or 0.1, 0, 1)
     config.minCoolant = askNumber("Minimum coolant fraction (0-1)", config.minCoolant or 0.2, 0, 1)
@@ -232,6 +240,7 @@ local function configureAudioAndRuntime()
     config.autoInterval = askNumber("Automatic controller interval (seconds)", config.autoInterval or 1, 0.1, 60)
     config.uiRefreshRate = askNumber("Monitor refresh interval (seconds)", config.uiRefreshRate or 0.25, 0.05, 10)
     config.telemetryTimeout = askNumber("Telemetry timeout (seconds)", config.telemetryTimeout or 1, 0.2, 60)
+    config.logFile = tostring(ask("Log file path", config.logFile or "SCADA/events.log"))
     config.textScale = askNumber("Monitor text scale", config.textScale or 0.5, 0.5, 5)
     config.maxLogBytes = askNumber("Maximum active log size (bytes)", config.maxLogBytes or 32768, 4096, 1048576)
 end

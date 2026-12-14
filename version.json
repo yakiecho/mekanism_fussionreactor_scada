@@ -1,10 +1,11 @@
 {
     "version": "1.2.0",
-    "build": 2,
+    "build": 3,
     "date": "2026-12-14",
     "changelog": [
         "Added CC: Keycards RFID authentication",
         "Added optional first-start system configuration wizard",
-        "Added card encoder management utility"
+        "Added card encoder management utility",
+        "Added configuration and setup guidance"
     ]
 }

@@ -1,5 +1,6 @@
 local config = dofile("/SCADA/config.lua")
-local keycards = config.keycards or {}
+config.keycards = config.keycards or {}
+local keycards = config.keycards
 
 local function call(device, method, ...)
     if not device or type(device[method]) ~= "function" then
@@ -33,6 +34,12 @@ end
 local encoder, encoderName = findByNameOrType(keycards.encoder, "card_encoder")
 if not encoder then
     error("CC: Keycards card_encoder not found. Connect an encoder and configure keycards.encoder.")
+end
+
+local issuerOk, issuerValue = call(encoder, "getIssuer")
+if issuerOk and issuerValue ~= nil then
+    keycards.issuer = tostring(issuerValue)
+    saveConfig()
 end
 
 local function clear()
