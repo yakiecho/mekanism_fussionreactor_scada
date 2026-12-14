@@ -746,8 +746,10 @@ end
 local function touchHandler()
     while true do
         local _,side,x,y=os.pullEvent("monitor_touch")
+        -- Match the touch row to the rendered button row.
+        local hitY = y + 1
         for _,b in ipairs(buttons[side] or {}) do
-            if x>=b.x and x<b.x+b.w and y==b.y then
+            if x>=b.x and x<b.x+b.w and hitY==b.y then
                 local action=b.action
                 if action=="LOG_OLDER" then
                     local _, total = readRecentLogs(1, 0)
