@@ -439,7 +439,12 @@ local function renderSensors(entry)
     led(m,2,6,"TELEMETRY POLL",pollHealthy,colors.lime,true)
     led(m,2,8,"SAFETY INTERLOCKS",safetyHealthy,colors.lime,false)
     led(m,2,10,"ALARM PLAYBACK",alarm:isPlaying(),colors.orange,true)
-    local speaker=peripheral.find("speaker")~=nil
+    local speaker
+    if config.speaker and config.speaker ~= "" then
+        speaker = peripheral.isPresent(config.speaker)
+    else
+        speaker = peripheral.find("speaker") ~= nil
+    end
     led(m,2,12,"SPEAKER DEVICE",speaker,colors.lime,false)
     led(m,2,14,"RFID CARD READER",peripheral.find("rfid_reader")~=nil,colors.lime,false)
     led(m,2,15,"CARD ENCODER",peripheral.find("card_encoder")~=nil,colors.lime,false)
