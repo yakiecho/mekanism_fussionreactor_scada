@@ -1,63 +1,70 @@
-# CC: Keycards integration
+# SCADA control center and CC: Keycards
 
-The SCADA accepts RFID cards from the CC: Keycards `rfid_reader` peripheral and manages cards through `card_encoder`.
+All configuration and card operations are available through click-driven screens. No console prompts are used in the setup flow or keycard manager.
 
-## First start
+## Control center
 
-When SCADA starts after this update, it offers the optional system setup wizard. Enter `Y` to configure the installation, or press Enter to skip it.
+Open the main setup interface:
 
-Run the wizard later with:
+```lua
+shell.run("/SCADA/setup_scenario/welcome.lua")
+```
+
+The control center contains:
+- **Display Setup**: assign monitors and configure graph fields.
+- **System Settings**: configure access, reactor safety, automation, alarms, updates and runtime.
+- **Keycard Manager**: issue, update, inspect and revoke cards.
+- **Start SCADA**: leave the setup screens and continue startup.
+
+## System settings
+
+Run the system settings screen directly:
 
 ```lua
 shell.run("/SCADA/setup_scenario/system_setup.lua")
 ```
 
-The wizard can configure:
-- Card encoder and reader peripheral names.
-- Trusted issuer ID, read from `card_encoder.getIssuer()`.
-- Issuer and encoder display names.
-- Card application tag and allowed roles.
-- PIN, failed-attempt limit and lockout duration.
-- Reactor safety thresholds and automatic target temperature.
-- Alarm DFPWM file and repeat count.
-- Automatic update setting and timing intervals.
+The first-start screen is optional. Choose Configure Now or Skip Setup. Settings are staged until Save.
 
-## Issue operator cards
+The screens include:
+- CC: Keycards reader and encoder selection, trusted issuer, application fields, allowed roles, player binding and access pulse duration.
+- Operator PIN, attempt limit and lockout duration.
+- Reactor adapter, maximum temperature, minimum fuel/coolant and maximum waste/damage.
+- Automatic target temperature, deadband and burn-rate steps.
+- DFPWM alarm file, speaker peripheral and repeat count.
+- Automatic update policy, polling intervals, UI refresh, telemetry timeout and log limits.
 
-Connect a blank card to the card encoder and run:
+Text fields use an on-screen keyboard. Peripheral fields use detected-device lists. Boolean settings use clickable toggles and roles use a multi-select list.
+
+## CC: Keycards manager
+
+Open the visual card manager:
 
 ```lua
 shell.run("/SCADA/cardConfigurator.lua")
 ```
 
-Choose `1` to issue a card. By default, the tool writes the application tag `application = "mekanism_scada"` and role `role = "operator"`. The card is accepted only when:
-1. The server reports `card.valid == true`.
+Connect an RFID card to the `card_encoder` block. Use the interface to:
+- Issue a blank card with a name, description, role and optional player binding.
+- Update the inserted card without changing its identity.
+- Inspect validity, issuer, card ID and custom data.
+- Revoke a card by its exact ID.
+- Set issuer name, encoder device name and description.
+- Inspect pending scans from the configured `rfid_reader`.
+- Select or refresh the connected encoder and reader.
+
+By default, cards receive these data values:
+- `application = "mekanism_scada"`
+- `role = "operator"`
+
+## Authentication
+
+The SCADA accepts a scan only when:
+1. `card.valid == true`.
 2. `card.issuer` matches the configured trusted issuer.
-3. `card.data.application` matches `keycards.applicationValue`.
-4. `card.data.role` is present in `keycards.allowedRoles`.
+3. The card application data matches the configured application key and value.
+4. The card role is in the allowed-role list.
 
-The scan handler answers every event with `reader.respond(scanId, allow, seconds)`. Accepted cards unlock the operator panel. The PIN remains available as a fallback.
+Every scan is answered using `reader.respond(scanId, allow, seconds)`. The PIN remains available as a fallback login method.
 
-Set `keycards.bindToPlayer = true` in the wizard to request player binding when issuing new cards. CC: Keycards verifies the binding as part of card validity.
-
-## Manual configuration
-
-The relevant settings live under `config.keycards` in `/SCADA/config.lua`:
-
-```lua
-keycards = {
-    enabled = true,
-    encoder = "", -- blank: auto-detect
-    reader = "",  -- blank: accept scans from any reader
-    issuer = "<issuer ID from getIssuer>",
-    applicationKey = "application",
-    applicationValue = "mekanism_scada",
-    roleKey = "role",
-    defaultRole = "operator",
-    allowedRoles = {"operator"},
-    bindToPlayer = false,
-    accessSeconds = 3,
-}
-```
-
-Use the reader's `keycard_scan` event. Do not approve scans by trusting the card name alone.
+For the mod's peripheral methods and scan event, see the <https://www.curseforge.com/minecraft/mc-mods/cc-keycards> project page.

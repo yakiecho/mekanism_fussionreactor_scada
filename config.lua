@@ -1,5 +1,6 @@
 return {
   reactor = "fissionReactorLogicAdapter_0",
+  autoEnabled = false,
   autoTargetTemperature = 650,
   setupComplete = true,
   systemSetupPrompted = false,
