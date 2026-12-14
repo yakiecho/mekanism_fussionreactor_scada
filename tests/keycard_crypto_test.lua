@@ -15,6 +15,12 @@ if not os.epoch then
     end
 end
 
+if not os.day then
+    os.day = function()
+        return 20000
+    end
+end
+
 local Crypto = require("KeycardCrypto")
 local ed25519 = require("ccryptolib.ed25519")
 
