@@ -1,0 +1,26 @@
+name: Lua checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  syntax-and-auth:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Lua 5.2
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.2
+
+      - name: Check Lua syntax
+        run: |
+          find . -name '*.lua' -print0 | xargs -0 -n1 luac5.2 -p
+
+      - name: Run keycard authorization tests
+        run: lua5.2 tests/keycard_auth_test.lua
