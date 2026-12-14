@@ -27,6 +27,7 @@ local latestData, lastTelemetry = nil, 0
 local pollHealthy, pollReason, safetyHealthy = false, "WAITING FOR FIRST POLL", false
 local pollBeat, pollCount = false, 0
 local history, graphLastSample = {}, {}
+local logOffsets, logPageSizes = {}, {}
 local alarmActive = false
 
 local FIELD_INFO = {
@@ -421,7 +422,7 @@ end
 
 local cachedLogEntries, cachedLogKey, cachedLogReadAt = {}, nil, 0
 
-local function readRecentLogs(limit)
+local function readRecentLogs(limit, offset)
     local currentSize = fs.exists(logger.path) and fs.getSize(logger.path) or 0
     local rotatedPath = logger.path .. ".1"
     local rotatedSize = fs.exists(rotatedPath) and fs.getSize(rotatedPath) or 0
@@ -462,12 +463,16 @@ local function readRecentLogs(limit)
         cachedLogReadAt = os.clock()
     end
 
-    local first = math.max(1, #cachedLogEntries - limit + 1)
+    local total = #cachedLogEntries
+    local last = math.max(0, total - math.max(0, tonumber(offset) or 0))
+    local first = math.max(1, last - math.max(1, tonumber(limit) or 1) + 1)
     local result = {}
-    for i = first, #cachedLogEntries do
+
+    for i = first, last do
         result[#result + 1] = cachedLogEntries[i]
     end
-    return result
+
+    return result, total
 end
 
 local function renderReactor(entry, data)
@@ -488,9 +493,9 @@ local function renderReactor(entry, data)
         "  |  " .. (data and data.formed and "FORMED" or "NOT FORMED"),
         stateColor, nil, w - 2)
 
-    local entries = readRecentLogs(30)
+    local summaryEntries = readRecentLogs(100, 0)
     local counts = {INFO=0, WARN=0, ERROR=0, ALARM=0}
-    for _, logEntry in ipairs(entries) do
+    for _, logEntry in ipairs(summaryEntries) do
         if counts[logEntry.level] ~= nil then
             counts[logEntry.level] = counts[logEntry.level] + 1
         end
@@ -502,13 +507,20 @@ local function renderReactor(entry, data)
     ), colors.lightGray, nil, w - 2)
     writeAt(m, 2, 6, "RECENT EVENTS", colors.cyan, nil, w - 2)
 
+    -- Use all available monitor rows instead of imposing an arbitrary 8-line limit.
     local firstY = 7
-    local visible = math.max(1, math.min(8, h - 9))
-    local firstIndex = math.max(1, #entries - visible + 1)
+    local visible = math.max(1, h - 8)
+    logPageSizes[side] = visible
+
+    local _, totalEntries = readRecentLogs(1, 0)
+    local maxOffset = math.max(0, totalEntries - visible)
+    local offset = math.max(0, math.min(maxOffset, tonumber(logOffsets[side]) or 0))
+    logOffsets[side] = offset
+
+    local entries = readRecentLogs(visible, offset)
     local shown = 0
 
-    for i = firstIndex, #entries do
-        local logEntry = entries[i]
+    for _, logEntry in ipairs(entries) do
         local y = firstY + shown
         if y >= h - 1 then break end
 
@@ -529,6 +541,24 @@ local function renderReactor(entry, data)
 
     writeAt(m, 2, h - 1, "ALARM: " .. tostring(reactor.alarm or "NONE"),
         reactor.emergency and colors.red or colors.gray, nil, w - 2)
+
+    -- Navigation stays available even while the operator panel is PIN-locked.
+    if totalEntries > visible and w >= 28 then
+        if offset > 0 then
+            drawButton(m, side, 2, h, 9, "NEWER", "LOG_NEWER", colors.blue)
+        end
+        if offset < maxOffset then
+            drawButton(m, side, w - 8, h, 9, "OLDER", "LOG_OLDER", colors.blue)
+        end
+
+        local firstShown = totalEntries - offset - #entries + 1
+        local lastShown = totalEntries - offset
+        local pageText = string.format("%d-%d / %d", firstShown, lastShown, totalEntries)
+        writeAt(m, 13, h, pageText, colors.lightGray, nil, math.max(1, w - 22))
+    elseif totalEntries > 0 then
+        writeAt(m, 2, h, string.format("LOGS %d / %d", #entries, totalEntries),
+            colors.lightGray, nil, w - 2)
+    end
 end
 
 local function render(entry,data)
@@ -544,7 +574,15 @@ local function touchHandler()
         for _,b in ipairs(buttons[side] or {}) do
             if x>=b.x and x<b.x+b.w and y==b.y then
                 local action=b.action
-                if panelLocked then
+                if action=="LOG_OLDER" then
+                    local _, total = readRecentLogs(1, 0)
+                    local pageSize = logPageSizes[side] or 1
+                    local maxOffset = math.max(0, total - pageSize)
+                    logOffsets[side] = math.min(maxOffset, (logOffsets[side] or 0) + pageSize)
+                elseif action=="LOG_NEWER" then
+                    local pageSize = logPageSizes[side] or 1
+                    logOffsets[side] = math.max(0, (logOffsets[side] or 0) - pageSize)
+                elseif panelLocked then
                     if action=="CLR" then pinBuffer=""
                     elseif action=="OK" then authenticatePin()
                     elseif tonumber(action) and #pinBuffer<8 and os.clock()>=lockoutUntil then pinBuffer=pinBuffer..action end
