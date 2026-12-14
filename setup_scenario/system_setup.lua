@@ -439,8 +439,12 @@ local function editSettings()
             scroll = math.min(maxScroll, scroll + visible)
         elseif action == "CARD_TOOL" then
             shell.run("/SCADA/cardConfigurator.lua")
+            config = dofile(CONFIG_PATH)
+            normalizeConfig()
         elseif action == "DISPLAYS" then
             shell.run("/SCADA/setup_scenario/monitor_setup.lua")
+            config = dofile(CONFIG_PATH)
+            normalizeConfig()
         elseif action == "CANCEL" then
             return false
         elseif action == "SAVE" then
