@@ -125,7 +125,7 @@ local function configureKeycards()
     if encoder then
         local ok, issuer = pcall(encoder.getIssuer)
         if ok and issuer ~= nil then
-            kc.issuer = tostring(issuer)
+            kc.issuer = textutils.serialize(issuer)
             print("Issuer ID: " .. kc.issuer)
         else
             print("Could not read issuer ID: " .. tostring(issuer))

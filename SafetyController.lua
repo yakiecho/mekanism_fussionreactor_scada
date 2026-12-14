@@ -11,7 +11,7 @@ function SafetyController:check(data)
     if data.formed ~= true then return false, "REACTOR NOT FORMED" end
 
     local required = {
-        "temperature", "damage", "fuelPercent", "coolantPercent",
+        "temperature", "damage", "coolantPercent",
         "wastePercent", "maxBurnRate", "burnRate"
     }
     for _, key in ipairs(required) do
@@ -23,7 +23,6 @@ function SafetyController:check(data)
 
     if data.temperature >= cfg.maxTemperature then return false, "HIGH TEMPERATURE" end
     if data.damage > cfg.maxDamage then return false, "REACTOR DAMAGE" end
-    if data.fuelPercent <= cfg.minFuel then return false, "LOW FUEL" end
     if data.coolantPercent <= cfg.minCoolant then return false, "LOW COOLANT" end
     if data.wastePercent >= cfg.maxWaste then return false, "WASTE FULL" end
     return true

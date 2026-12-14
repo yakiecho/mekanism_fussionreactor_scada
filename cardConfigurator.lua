@@ -231,7 +231,7 @@ while true do
     print("       CC: KEYCARDS  /  SCADA CARD TOOL")
     print("==============================================")
     print("Encoder: " .. tostring(encoderName))
-    print("Issuer : " .. tostring(keycards.issuer or "(not saved)"))
+    print("Issuer : " .. tostring( keycards.issuer or "(not saved)"))
     print()
     print("1. Issue new operator card")
     print("2. Update inserted card")

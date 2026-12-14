@@ -99,7 +99,7 @@ end
 
 local function cardHandler()
     while true do
-        local _, readerName, scanId, card = os.pullEvent("keycard_scan")
+        eventName, readerName, scanId, card = os.pullEvent("keycard_scan")
         local keycardConfig = config.keycards or {}
         local reader = type(readerName) == "string" and peripheral.wrap(readerName) or nil
 
@@ -113,13 +113,13 @@ local function cardHandler()
             logger:error("Keycard scan could not be answered: reader unavailable [" ..
                 tostring(readerName) .. "]")
         else
-            local accessSeconds = math.max(1, math.min(10,
+            local accessSeconds = math.max(3, math.min(10,
                 tonumber(keycardConfig.accessSeconds) or 3))
             local responseOk, responseResult = pcall(
                 reader.respond,
                 scanId,
                 allowed == true,
-                allowed and accessSeconds or 0
+                allowed and accessSeconds or 3
             )
 
             if not responseOk or responseResult == false then
