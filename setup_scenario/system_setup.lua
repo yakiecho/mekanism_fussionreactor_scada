@@ -450,6 +450,8 @@ local function editSettings()
             config = dofile(CONFIG_PATH)
             normalizeConfig()
         elseif action == "CANCEL" then
+            config = dofile(CONFIG_PATH)
+            normalizeConfig()
             return false
         elseif action == "SAVE" then
             local roles = config.keycards.allowedRoles or {}
