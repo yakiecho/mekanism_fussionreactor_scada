@@ -78,7 +78,6 @@ local function configureGraph(name)
         ui.button(w-9,h-2,8,"CANCEL",ui.theme.red,true)
         ui.status("Select series and tune history depth / sample interval",ui.theme.blue)
         local _,_,x,y=os.pullEvent("mouse_click")
-        local hitY=y+1
         local b=ui.getButton(x,y)
         if b=="HIST -" then history=math.max(30,history-30)
         elseif b=="HIST +" then history=math.min(600,history+30)
@@ -92,7 +91,7 @@ local function configureGraph(name)
             return
         elseif b=="CANCEL" then return
         else
-            local index=hitY-5
+            local index=y-4
             if index>=1 and index<=visible then
                 cursor=index
                 selected[index]=not selected[index]
@@ -156,7 +155,6 @@ else
         selectedRole=math.max(1,math.min(selectedRole,#roles))
         draw(names)
         local _,_,x,y=os.pullEvent("mouse_click")
-        local hitY=y+1
         local b=ui.getButton(x,y)
         local visible=math.max(1,select(2,term.getSize())-9)
         if b=="ASSIGN" then
@@ -171,10 +169,10 @@ else
         elseif b=="MON >" then monitorScroll=math.min(math.max(0,#names-visible),monitorScroll+1)
         elseif b=="FINISH" then break
         else
-            if x<math.floor(select(1,term.getSize())*0.48) and hitY>=5 and hitY<5+visible then
-                selectedMonitor=math.max(1,math.min(#names,hitY-4+monitorScroll))
-            elseif x>=math.floor(select(1,term.getSize())*0.48)+2 and hitY>=5 and hitY<5+visible then
-                selectedRole=math.max(1,math.min(#roles,hitY-4+roleScroll))
+            if x<math.floor(select(1,term.getSize())*0.48) and y>=5 and y<5+visible then
+                selectedMonitor=math.max(1,math.min(#names,y-4+monitorScroll))
+            elseif x>=math.floor(select(1,term.getSize())*0.48)+2 and y>=5 and y<5+visible then
+                selectedRole=math.max(1,math.min(#roles,y-4+roleScroll))
             end
         end
     end
