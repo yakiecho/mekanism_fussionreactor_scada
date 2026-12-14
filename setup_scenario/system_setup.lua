@@ -301,10 +301,14 @@ local function editField(field)
 
     local current = getPath(field.path)
     local numeric = field.kind == "number"
+    local maximum = field.max
+    if field.path and field.path[1] == "autoTargetTemperature" then
+        maximum = math.min(maximum, tonumber(config.maxTemperature) or maximum)
+    end
     local value, accepted = ui.textInput(
         "EDIT SETTING",
         field.label .. "  |  allowed: " .. tostring(field.min or "any") ..
-            " .. " .. tostring(field.max or "any"),
+            " .. " .. tostring(maximum or "any"),
         tostring(current or ""),
         {
             numeric = numeric,
@@ -315,9 +319,9 @@ local function editField(field)
 
     if numeric then
         local number = tonumber(value)
-        if not number or number < field.min or number > field.max then
+        if not number or number < field.min or number > maximum then
             ui.message("INVALID VALUE", "Value must be between " ..
-                tostring(field.min) .. " and " .. tostring(field.max) .. ".", ui.theme.red)
+                tostring(field.min) .. " and " .. tostring(maximum) .. ".", ui.theme.red)
             return
         end
         setPath(field.path, number)
@@ -460,6 +464,9 @@ local function editSettings()
                     ui.theme.orange)
             end
 
+            if config.autoTargetTemperature > config.maxTemperature then
+                config.autoTargetTemperature = config.maxTemperature
+            end
             applyEncoderSettings()
             config.systemSetupPrompted = true
             saveConfig()
