@@ -1,11 +1,11 @@
 {
     "version": "1.2.0",
-    "build": 4,
+    "build": 3,
     "date": "2026-12-14",
     "changelog": [
-        "Moved system setup to a full click-driven interface",
-        "Replaced console keycard configurator with a visual card manager",
-        "Added virtual keyboard, device selectors and role multi-select",
-        "Added configurable alarm speaker"
+        "Added CC: Keycards RFID authentication",
+        "Added optional first-start system configuration wizard",
+        "Added card encoder management utility",
+        "Added configuration and setup guidance"
     ]
 }

@@ -6,7 +6,7 @@ function AutoController:new(config, reactor, logger)
         config = config,
         reactor = reactor,
         logger = logger,
-        enabled = false,
+        enabled = config.autoEnabled == true,
         lastAction = 0
     }, self)
 end
