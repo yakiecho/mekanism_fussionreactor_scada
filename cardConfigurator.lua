@@ -153,8 +153,8 @@ local function issueCard()
         ui.message("NO CARD INSERTED", "Insert a blank RFID card into the encoder first.", ui.theme.orange)
         return
     end
-    if getCardId(insertedCard) or (insertedCard and insertedCard.valid == true) then
-        ui.message("CARD ALREADY ISSUED", "This card already has an identity. Insert a blank card or revoke and clear the old one.", ui.theme.orange)
+    if insertedCard and insertedCard.valid == true then
+        ui.message("CARD ALREADY ISSUED", "This RFID card already contains a valid CC: Keycards credential. Insert a blank card.", ui.theme.orange)
         return
     end
 
