@@ -7,7 +7,7 @@ function AlarmManager:new(path, repeats, speakerName)
         path = path or "SCADA/alarm2.dfpwm",
         repeats = repeats or 2,
         speakerName = speakerName,
-        speaker = selectedSpeaker or (not speakerName or speakerName == "" and peripheral.find("speaker")) or nil,
+        speaker = selectedSpeaker or ((not speakerName or speakerName == "") and peripheral.find("speaker")) or nil,
         queued = false,
         playing = false,
         lastError = nil,

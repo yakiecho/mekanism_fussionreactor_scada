@@ -27,6 +27,7 @@ return {
   },
   autoBurnStep = 0.1,
   burnStep = 0.1,
+  speaker = "",
   alarmRepeats = 2,
   logFile = "SCADA/events.log",
   maxLogBytes = 32768,
