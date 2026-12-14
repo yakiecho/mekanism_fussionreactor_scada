@@ -1,6 +1,6 @@
 # SCADA keycard system
 
-SCADA uses CC: Keycards for the physical RFID card and reader, and CCryptoLib 1.3.1 for its own Ed25519 signatures.
+SCADA uses CC: Keycards for the physical RFID card and reader, and CCryptoLib 1.3.1 for Ed25519 signatures.
 
 ## Database
 
@@ -12,8 +12,9 @@ Every SCADA keycard has a record in `/SCADA/keycards.db`. The physical card ID i
 - `id` and `physicalId`: the physical CC: Keycards ID.
 - `active`: whether SCADA accepts the credential.
 - `issuedAt`: UTC Unix timestamp in milliseconds.
-- `cardSignature`: Ed25519 signature stored on the card.
-- `signature`: Ed25519 signature over the full database record, including its active state.
+- `recordSignature`: Ed25519 signature over the local database record, including its active state.
+
+The RFID credential's Ed25519 signature is stored only in the card's custom data. It is not copied into new database records. The separate `recordSignature` protects the local holder/role/active record from undetected edits.
 
 The database is serialized separately from `config.lua`. Do not edit it manually. A missing, malformed, or incorrectly signed record is rejected.
 
@@ -38,9 +39,9 @@ CCryptoLib's `random.initAuto()` selects an available entropy source and falls b
 3. Insert a blank RFID card into the configured encoder.
 4. Select `ISSUE CARD`.
 5. Enter the holder and display name, then choose a role.
-6. SCADA issues the physical card, reads its physical ID, signs the credential, writes the signed payload, verifies the write, signs the database record, and saves it.
+6. SCADA issues the physical card, reads its physical ID, signs the credential, writes the signed payload to the card, verifies the write, signs the separate database record, and saves it.
 
-The signed card payload is stored under `card.data.mekanism_scada`. It contains the version, physical ID, holder, name, role, issue time, and card signature.
+The signed card payload is stored under `card.data.mekanism_scada`. It contains the version, physical ID, holder, name, role, issue time, and card signature. The card signature is verified directly from this payload during every scan.
 
 ## Roles
 
@@ -54,7 +55,9 @@ The local operator PIN is treated as an administrator credential.
 
 Open `DATABASE` in the keycard manager and select a record. `REVOKE CARD` sets `active=false` and signs the updated database record. The physical card does not need to be rewritten. A revoked credential is denied even when CC: Keycards still reports the physical card as valid.
 
-An administrator can reactivate a record from the same screen. Reactivation also creates a new database signature.
+An administrator can reactivate a record from the same screen. Reactivation also creates a new database-record signature.
+
+When the updated keycard manager first opens an older database, it validates legacy database and card signatures, removes the duplicated card-signature value from each old row, and writes the new V2 database-record signature. If a legacy signature fails validation, the manager leaves the database unchanged.
 
 Do not use the encoder's own revoke operation for routine SCADA revocation. SCADA maintains its own active state so reactivation remains possible.
 
@@ -65,8 +68,8 @@ A scan is accepted only when all checks pass:
 1. CC: Keycards reports `card.valid == true`.
 2. The card contains a SCADA credential.
 3. Its physical ID and signed fields match the database record.
-4. The card's Ed25519 signature is valid.
-5. The database record signature is valid.
+4. The Ed25519 signature read from the physical card is valid.
+5. The local database-record signature is valid.
 6. The record is active and contains a known role.
 
 Old cards issued before this system have no SCADA signature and are rejected. Issue new cards for those users.
