@@ -39,11 +39,11 @@ end
 local function drawProgress(stage, detail, current, total, indeterminate, message)
     local screenW, screenH = term.getSize()
     local panelW = math.max(1, math.min(46, screenW - 2))
-    local panelH = math.max(6, math.min(11, screenH - 2))
+    local panelH = math.max(7, math.min(11, screenH - 2))
     local x = math.max(1, math.floor((screenW - panelW) / 2) + 1)
     local y = math.max(1, math.floor((screenH - panelH) / 2) + 1)
     local barW = math.max(1, panelW - 4)
-    local barY = y + math.min(6, panelH - 2)
+    local barY = y + math.min(6, math.max(4, panelH - 3))
 
     term.setBackgroundColor(colors.black)
     term.setTextColor(colors.white)
@@ -69,6 +69,10 @@ local function drawProgress(stage, detail, current, total, indeterminate, messag
         colors.white, colors.gray, panelW - 4)
     writeAt(x + 2, y + 3, tostring(detail or ""),
         colors.lightGray, colors.gray, panelW - 4)
+    if panelH >= 9 then
+        writeAt(x + 2, y + panelH - 3, "GITHUB  /  " .. USER .. "/" .. REPO,
+            colors.lightGray, colors.gray, panelW - 4)
+    end
 
     -- Progress bar: determinate during download, moving segment while indexing.
     writeAt(x + 2, barY, string.rep(" ", barW), colors.white, colors.gray, barW)
