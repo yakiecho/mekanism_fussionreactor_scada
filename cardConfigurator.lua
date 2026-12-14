@@ -1,6 +1,12 @@
 local ui = dofile("/SCADA/ui.lua")
+local codec = require("cc.base64")
+
 package.path = "/SCADA/?.lua;" .. package.path
 local CONFIG_PATH = "/SCADA/config.lua"
+
+local Base64 = require("Base64")
+
+local encoder_lib = Base64:new(codec)
 
 local config = dofile(CONFIG_PATH)
 config.keycards = config.keycards or {}
@@ -196,7 +202,7 @@ local function issueCard()
     local bind = kc.bindToPlayer == true
     local description = "Mekanism SCADA " .. tostring(role) .. " access for " .. holder
 
-    local issueOk, issueResult = call(encoder, "issue", name, description, bind, {})
+    local issueOk, issueResult = call(encoder, "issue", name, description, bind)
     if not issueOk or issueResult == false then
         showResult("CARD ISSUE FAILED", issueOk, issueResult)
         return
@@ -252,7 +258,7 @@ local function issueCard()
         "write",
         name,
         description,
-        {mekanism_scada = cardData}
+        encoder_lib:encodeBase64(cardData)
     )
     if not writeOk or writeResult == false then
         rollbackIssuedCard(physicalId)
