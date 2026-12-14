@@ -5,11 +5,18 @@ if config.setupComplete ~= true then
     config = dofile("/SCADA/config.lua")
 end
 
+-- Run the optional commissioning wizard once. It can also be started manually later.
+if config.systemSetupPrompted ~= true then
+    shell.run("/SCADA/setup_scenario/system_setup.lua")
+    config = dofile("/SCADA/config.lua")
+end
+
 local Logger = require("Logger")
 local AlarmManager = require("AlarmManager")
 local ReactorClass = require("FissionReactor")
 local SafetyController = require("SafetyController")
 local AutoController = require("AutoController")
+local KeycardAuth = require("KeycardAuth")
 
 local logger = Logger:new(config.logFile, config.maxLogBytes)
 local alarm = AlarmManager:new(config.alarmFile, config.alarmRepeats)
@@ -92,20 +99,40 @@ end
 
 local function cardHandler()
     while true do
-        local reader = peripheral.find("magnetic_card_manipulator")
-        if reader then
-            local ok, hasCard = pcall(reader.hasCard)
-            if ok and hasCard then
-                local readOk, key = pcall(reader.readCard)
-                if readOk and key and config.cardKey and sha256(key) == config.cardKey then unlockPanel() end
-                while true do
-                    local presentOk, present = pcall(reader.hasCard)
-                    if not presentOk or not present then break end
-                    sleep(0.1)
-                end
+        local _, readerName, scanId, card = os.pullEvent("keycard_scan")
+        local keycardConfig = config.keycards or {}
+        local reader = type(readerName) == "string" and peripheral.wrap(readerName) or nil
+
+        local allowed, reason = KeycardAuth.authorize(card, keycardConfig)
+        local configuredReader = tostring(keycardConfig.reader or "")
+        if configuredReader ~= "" and configuredReader ~= tostring(readerName or "") then
+            allowed, reason = false, "UNAUTHORIZED READER"
+        end
+
+        if not reader or type(reader.respond) ~= "function" then
+            logger:error("Keycard scan could not be answered: reader unavailable [" ..
+                tostring(readerName) .. "]")
+        else
+            local accessSeconds = math.max(1, math.min(10,
+                tonumber(keycardConfig.accessSeconds) or 3))
+            local responseOk, responseResult = pcall(
+                reader.respond,
+                scanId,
+                allowed == true,
+                allowed and accessSeconds or 0
+            )
+
+            if not responseOk or responseResult == false then
+                logger:error("Keycard response failed: " .. tostring(responseResult))
+            elseif allowed then
+                unlockPanel()
+                logger:info("Keycard accepted from " .. tostring(readerName) ..
+                    " (role: " .. tostring(reason) .. ")")
+            else
+                logger:warn("Keycard denied from " .. tostring(readerName) ..
+                    ": " .. tostring(reason))
             end
         end
-        sleep(0.2)
     end
 end
 
@@ -414,7 +441,8 @@ local function renderSensors(entry)
     led(m,2,10,"ALARM PLAYBACK",alarm:isPlaying(),colors.orange,true)
     local speaker=peripheral.find("speaker")~=nil
     led(m,2,12,"SPEAKER DEVICE",speaker,colors.lime,false)
-    led(m,2,14,"CARD READER",peripheral.find("magnetic_card_manipulator")~=nil,colors.lime,false)
+    led(m,2,14,"RFID CARD READER",peripheral.find("rfid_reader")~=nil,colors.lime,false)
+    led(m,2,15,"CARD ENCODER",peripheral.find("card_encoder")~=nil,colors.lime,false)
     writeAt(m,2,math.max(16,h-2),"LAST POLL: "..(pollHealthy and "OK" or pollReason),pollHealthy and colors.lime or colors.red,nil,w-2)
     if alarm:isPlaying() then writeAt(m,2,math.max(17,h-1),"AUDIBLE ALARM ACTIVE",colors.orange,nil,w-2)
     elseif alarm.lastError then writeAt(m,2,math.max(17,h-1),"ALARM: "..alarm.lastError,colors.red,nil,w-2) end

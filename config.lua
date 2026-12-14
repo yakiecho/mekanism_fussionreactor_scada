@@ -2,6 +2,7 @@ return {
   reactor = "fissionReactorLogicAdapter_0",
   autoTargetTemperature = 650,
   setupComplete = true,
+  systemSetupPrompted = false,
   update = true,
   minFuel = 0.1,
   textScale = 0.5,
@@ -25,14 +26,32 @@ return {
     },
   },
   autoBurnStep = 0.1,
-  cardKey = "",
   burnStep = 0.1,
   alarmRepeats = 2,
   logFile = "SCADA/events.log",
   maxLogBytes = 32768,
   autoInterval = 1,
   alarmFile = "SCADA/alarm2.dfpwm",
-  pin = "0ffe1abd1a08215353c233d6e009613e95eec4253832a761af28ff37ac5a150c", -- 1111
+  pin = "0ffe1abd1a08215353c233d6e009613e95eec4253832a761af28ff37ac5a150c", -- default PIN: 1111
+  pinLockoutSeconds = 30,
+
+  keycards = {
+    enabled = false,
+    encoder = "",
+    reader = "",
+    issuer = "",
+    issuerName = "Mekanism SCADA",
+    deviceName = "SCADA Keycard Encoder",
+    deviceDescription = "Operator access card encoder",
+    applicationKey = "application",
+    applicationValue = "mekanism_scada",
+    roleKey = "role",
+    defaultRole = "operator",
+    allowedRoles = {"operator"},
+    bindToPlayer = false,
+    accessSeconds = 3,
+  },
+
   displays = {
     top = "graph",
     monitor_0 = "mainscada",
@@ -41,5 +60,4 @@ return {
     right = "sensors",
     monitor_2 = "reactor",
   },
-  pinLockoutSeconds = 30,
 }
