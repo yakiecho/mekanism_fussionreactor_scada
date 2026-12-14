@@ -419,7 +419,7 @@ local function renderSensors(entry)
     elseif alarm.lastError then writeAt(m,2,math.max(17,h-1),"ALARM: "..alarm.lastError,colors.red,nil,w-2) end
 end
 
-local cachedLogEntries, cachedLogKey = {}, nil
+local cachedLogEntries, cachedLogKey, cachedLogReadAt = {}, nil, 0
 
 local function readRecentLogs(limit)
     local currentSize = fs.exists(logger.path) and fs.getSize(logger.path) or 0
@@ -427,7 +427,7 @@ local function readRecentLogs(limit)
     local rotatedSize = fs.exists(rotatedPath) and fs.getSize(rotatedPath) or 0
     local cacheKey = tostring(currentSize) .. ":" .. tostring(rotatedSize)
 
-    if cacheKey ~= cachedLogKey then
+    if cacheKey ~= cachedLogKey or os.clock() - cachedLogReadAt >= 1 then
         local entries = {}
 
         local function readFile(path)
@@ -459,6 +459,7 @@ local function readRecentLogs(limit)
         while #entries > 100 do table.remove(entries, 1) end
         cachedLogEntries = entries
         cachedLogKey = cacheKey
+        cachedLogReadAt = os.clock()
     end
 
     local first = math.max(1, #cachedLogEntries - limit + 1)
