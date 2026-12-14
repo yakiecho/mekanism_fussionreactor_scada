@@ -1,45 +1,122 @@
 local SafetyController = {}
 SafetyController.__index = SafetyController
 
-function SafetyController:new(reactor, logger)
-    return setmetatable({ reactor = reactor, logger = logger }, self)
+local function isFinite(value)
+    return type(value) == "number"
+        and value == value
+        and value ~= math.huge
+        and value ~= -math.huge
 end
 
-function SafetyController:check(data)
-    local cfg = self.reactor.config
-    if type(data) ~= "table" then return false, "NO TELEMETRY" end
-    if data.formed ~= true then return false, "REACTOR NOT FORMED" end
+local function addIssue(issues, message)
+    for _, existing in ipairs(issues) do
+        if existing == message then return end
+    end
+    issues[#issues + 1] = message
+end
 
-    local required = {
-        "temperature", "damage", "coolantPercent",
-        "wastePercent", "maxBurnRate", "burnRate"
-    }
-    for _, key in ipairs(required) do
-        local value = data[key]
-        if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then
-            return false, "INVALID TELEMETRY: " .. key
+function SafetyController:new(reactor, logger)
+    return setmetatable({
+        reactor = reactor,
+        logger = logger,
+        lastFailure = nil
+    }, self)
+end
+
+-- Returns: ok, one combined message, and the complete issue list.
+function SafetyController:precheck(data, mode)
+    local issues = {}
+    local cfg = self.reactor.config or {}
+
+    if type(data) ~= "table" then
+        addIssue(issues, "NO TELEMETRY")
+    else
+        local telemetryErrors = type(data.telemetryErrors) == "table" and data.telemetryErrors or {}
+
+        if data.formed == false then
+            addIssue(issues, "REACTOR NOT FORMED")
+        elseif data.formed ~= true then
+            local detail = telemetryErrors.formed
+            addIssue(issues, "INVALID TELEMETRY: formed" ..
+                (detail and (" (" .. tostring(detail) .. ")") or ""))
+        end
+
+        if type(data.status) ~= "boolean" then
+            local detail = telemetryErrors.status
+            addIssue(issues, "INVALID TELEMETRY: status" ..
+                (detail and (" (" .. tostring(detail) .. ")") or ""))
+        end
+
+        local required = {
+            "temperature", "damage", "fuelPercent", "coolantPercent",
+            "wastePercent", "maxBurnRate", "burnRate"
+        }
+
+        local valid = {}
+        for _, key in ipairs(required) do
+            if not isFinite(data[key]) then
+                local detail = telemetryErrors[key]
+                addIssue(issues, "INVALID TELEMETRY: " .. key ..
+                    (detail and (" (" .. tostring(detail) .. ")") or ""))
+                valid[key] = false
+            else
+                valid[key] = true
+            end
+        end
+
+        if valid.temperature and isFinite(cfg.maxTemperature)
+            and data.temperature >= cfg.maxTemperature then
+            addIssue(issues, "HIGH TEMPERATURE")
+        end
+        if valid.damage and isFinite(cfg.maxDamage)
+            and data.damage > cfg.maxDamage then
+            addIssue(issues, "REACTOR DAMAGE")
+        end
+        if valid.fuelPercent and isFinite(cfg.minFuel)
+            and data.fuelPercent <= cfg.minFuel then
+            addIssue(issues, "LOW FUEL")
+        end
+        if valid.coolantPercent and isFinite(cfg.minCoolant)
+            and data.coolantPercent <= cfg.minCoolant then
+            addIssue(issues, "LOW COOLANT")
+        end
+        if valid.wastePercent and isFinite(cfg.maxWaste)
+            and data.wastePercent >= cfg.maxWaste then
+            addIssue(issues, "WASTE FULL")
+        end
+        if mode == "reset" and data.status == true then
+            addIssue(issues, "STOP REACTOR BEFORE RESET")
         end
     end
 
-    if data.temperature >= cfg.maxTemperature then return false, "HIGH TEMPERATURE" end
-    if data.damage > cfg.maxDamage then return false, "REACTOR DAMAGE" end
-    if data.coolantPercent <= cfg.minCoolant then return false, "LOW COOLANT" end
-    if data.wastePercent >= cfg.maxWaste then return false, "WASTE FULL" end
-    return true
+    local ok = #issues == 0
+    local message = ok and nil or table.concat(issues, "; ")
+
+    if not ok then
+        if message ~= self.lastFailure and self.logger then
+            self.logger:warn("Safety precheck failed: " .. message)
+        end
+        self.lastFailure = message
+    else
+        if self.lastFailure and self.logger then
+            self.logger:info("Safety checks recovered")
+        end
+        self.lastFailure = nil
+    end
+
+    return ok, message, issues
+end
+
+function SafetyController:check(data)
+    return self:precheck(data, "runtime")
 end
 
 function SafetyController:preStart(data)
-    local ok, reason = self:check(data)
-    if not ok then return false, reason end
-    if data.formed == false then return false, "REACTOR NOT FORMED" end
-    return true
+    return self:precheck(data, "start")
 end
 
 function SafetyController:canReset(data)
-    local ok, reason = self:check(data)
-    if not ok then return false, reason end
-    if data.status == true then return false, "STOP REACTOR BEFORE RESET" end
-    return true
+    return self:precheck(data, "reset")
 end
 
 return SafetyController

@@ -1,11 +1,13 @@
 {
-    "version": "1.2.0",
-    "build": 3,
+    "version": "1.3.0",
+    "build": 5,
     "date": "2026-12-14",
     "changelog": [
-        "Added CC: Keycards RFID authentication",
-        "Added optional first-start system configuration wizard",
-        "Added card encoder management utility",
-        "Added configuration and setup guidance"
+        "Collect and report all safety violations from one telemetry poll",
+        "Use precheck, preStart and canReset throughout reactor control",
+        "Continue telemetry polling after individual adapter method failures",
+        "Expand the sensor monitor with reactor metrics and peripheral diagnostics",
+        "Simplify CC: Keycards validation to the card validity flag",
+        "Reduce card configuration to encoder, reader, binding and access pulse settings"
     ]
 }

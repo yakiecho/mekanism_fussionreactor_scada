@@ -1,39 +1,52 @@
 local ui = dofile("/SCADA/ui.lua")
-local config = dofile("/SCADA/config.lua")
+local CONFIG_PATH = "/SCADA/config.lua"
+local config = dofile(CONFIG_PATH)
 
-local function waitClick()
-    while true do
-        local _,_,x,y = os.pullEvent("mouse_click")
-        local button = ui.getButton(x,y)
-        if button then return button end
-    end
+local function refreshConfig()
+    config = dofile(CONFIG_PATH)
 end
 
 local function draw()
     ui.clear()
-    local w,h = term.getSize()
-    ui.title("MEKANISM FISSION SCADA  /  COMMISSIONING")
+    local w, h = term.getSize()
+    ui.title("MEKANISM FISSION SCADA  /  CONTROL CENTER")
+    ui.panel(2, 3, w - 2, h - 5, "SYSTEM COMMISSIONING")
 
-    local px,py = 2,3
-    ui.panel(px,py,w-2,h-5,"FIRST START WIZARD")
+    ui.label(4, 5, "Configure and manage SCADA from this interface.", ui.theme.cyan)
+    ui.label(4, 7, "Displays   : " .. (config.setupComplete and "CONFIGURED" or "NEEDS SETUP"),
+        config.setupComplete and ui.theme.green or ui.theme.orange)
+    ui.label(4, 8, "System     : " .. (config.systemSetupPrompted and "CONFIGURED" or "OPTIONAL SETUP"),
+        config.systemSetupPrompted and ui.theme.green or ui.theme.orange)
+    ui.label(4, 9, "Keycards   : " .. (config.keycards and config.keycards.enabled and "ENABLED" or "DISABLED"),
+        config.keycards and config.keycards.enabled and ui.theme.green or ui.theme.textDark)
 
-    ui.label(px+3,py+2,"Welcome to Mekanism Fission Reactor SCADA",ui.theme.cyan)
-    ui.label(px+3,py+4,"This wizard configures the displays.")
-    ui.label(px+3,py+5,"You can assign a main panel, telemetry")
-    ui.label(px+3,py+6,"graphs and diagnostics.")
-    ui.separator(py+7)
+    ui.button(4, 11, 18, "DISPLAY SETUP", ui.theme.blue, true, "DISPLAYS")
+    ui.button(w - 22, 11, 18, "SYSTEM SETTINGS", ui.theme.green, true, "SYSTEM")
+    ui.button(4, 14, 18, "KEYCARD MANAGER", ui.theme.orange, true, "CARDS")
+    ui.button(w - 22, 14, 18, "START SCADA", ui.theme.green, config.setupComplete == true, "START")
 
-    ui.label(px+3,py+9,"Version",ui.theme.textDark)
-    ui.label(px+20,py+9,tostring(config.version or "1.1.0"),ui.theme.cyan)
-    ui.label(px+3,py+10,"Build",ui.theme.textDark)
-    ui.label(px+20,py+10,tostring(config.build or "13"),ui.theme.cyan)
-    ui.label(px+3,py+11,"Developer",ui.theme.textDark)
-    ui.label(px+20,py+11,"yakiecho",ui.theme.cyan)
-
-    ui.button(w-19,h-2,16,config.setupComplete and "EDIT DISPLAYS" or "CONTINUE",ui.theme.green,true)
-    ui.status("SCADA SETUP  |  "..(config.setupComplete and "RECONFIGURATION" or "FIRST RUN"),ui.theme.blue)
+    ui.status("All setup screens use mouse controls. Config is saved by each screen.", ui.theme.blue)
 end
 
-draw()
-while waitClick() ~= (config.setupComplete and "EDIT DISPLAYS" or "CONTINUE") do end
-shell.run("/SCADA/setup_scenario/monitor_setup.lua")
+while true do
+    draw()
+    local _, _, x, y = os.pullEvent("mouse_click")
+    local action = ui.getButton(x, y)
+
+    if action == "DISPLAYS" then
+        shell.run("/SCADA/setup_scenario/monitor_setup.lua")
+        refreshConfig()
+    elseif action == "SYSTEM" then
+        shell.run("/SCADA/setup_scenario/system_setup.lua")
+        refreshConfig()
+    elseif action == "CARDS" then
+        shell.run("/SCADA/cardConfigurator.lua")
+        refreshConfig()
+    elseif action == "START" and config.setupComplete == true then
+        if config.systemSetupPrompted ~= true then
+            shell.run("/SCADA/setup_scenario/system_setup.lua")
+            refreshConfig()
+        end
+        return
+    end
+end

@@ -1,11 +1,20 @@
 local AlarmManager = {}
 AlarmManager.__index = AlarmManager
 
-function AlarmManager:new(path, repeats)
+function AlarmManager:new(path, repeats, speakerName)
+    local selectedSpeaker
+    if speakerName and speakerName ~= "" and peripheral.isPresent(speakerName) then
+        local ok, wrapped = pcall(peripheral.wrap, speakerName)
+        if ok then selectedSpeaker = wrapped end
+    elseif not speakerName or speakerName == "" then
+        selectedSpeaker = peripheral.find("speaker")
+    end
+
     return setmetatable({
         path = path or "SCADA/alarm2.dfpwm",
         repeats = repeats or 2,
-        speaker = peripheral.find("speaker"),
+        speakerName = speakerName,
+        speaker = selectedSpeaker,
         queued = false,
         playing = false,
         lastError = nil,
@@ -27,7 +36,11 @@ function AlarmManager:run()
     while true do
         local _, reason = os.pullEvent("scada_alarm")
         self.lastReason = reason
-        self.speaker = self.speaker or peripheral.find("speaker")
+        if self.speakerName and self.speakerName ~= "" then
+            self.speaker = peripheral.isPresent(self.speakerName) and peripheral.wrap(self.speakerName) or nil
+        else
+            self.speaker = self.speaker or peripheral.find("speaker")
+        end
         if not self.speaker then
             self.lastError = "SPEAKER NOT FOUND"
         elseif not fs.exists(self.path) then

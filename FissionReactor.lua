@@ -29,6 +29,8 @@ function FissionReactor:new(config, logger, alarmManager)
         maxDamage = config.maxDamage or 0
     }
     obj.logger, obj.alarmManager = logger, alarmManager
+    local SafetyController = require("SafetyController")
+    obj.safety = SafetyController:new(obj, logger)
     obj.emergency, obj.alarm = false, nil
     obj.lastGoodData = nil
     return obj
@@ -40,41 +42,94 @@ end
 
 function FissionReactor:getData()
     if not self:isConnected() then return nil, "REACTOR ADAPTER DISCONNECTED" end
+
     local methods = {
-        status = "getStatus", temperature = "getTemperature", damage = "getDamagePercent",
-        actualBurnRate = "getActualBurnRate", maxBurnRate = "getMaxBurnRate",
-        fuelPercent = "getFuelFilledPercentage", wastePercent = "getWasteFilledPercentage",
-        coolantPercent = "getCoolantFilledPercentage", burnRate = "getBurnRate",
-        heatedCoolantPercent = "getHeatedCoolantFilledPercentage"
+        {"status", "getStatus"},
+        {"temperature", "getTemperature"},
+        {"damage", "getDamagePercent"},
+        {"actualBurnRate", "getActualBurnRate"},
+        {"maxBurnRate", "getMaxBurnRate"},
+        {"fuelPercent", "getFuelFilledPercentage"},
+        {"wastePercent", "getWasteFilledPercentage"},
+        {"coolantPercent", "getCoolantFilledPercentage"},
+        {"burnRate", "getBurnRate"},
+        {"heatedCoolantPercent", "getHeatedCoolantFilledPercentage"}
     }
-    local data = {}
-    for key, method in pairs(methods) do
+
+    local data, telemetryErrors = {}, {}
+
+    -- Continue reading after a failure so one poll can report every bad sensor.
+    for _, item in ipairs(methods) do
+        local key, method = item[1], item[2]
         local ok, value = call(self.device, method)
-        if not ok then return nil, value end
-        if key == "status" then
-            data.status = value == true or tostring(value) == "true"
+
+        if not ok then
+            telemetryErrors[key] = tostring(value)
+        elseif key == "status" then
+            if value == true or tostring(value) == "true" then
+                data.status = true
+            elseif value == false or tostring(value) == "false" then
+                data.status = false
+            else
+                telemetryErrors.status = "unexpected value from " .. method
+            end
         elseif not finite(value) then
-            return nil, "INVALID VALUE FROM " .. method
+            telemetryErrors[key] = "invalid value from " .. method
         else
             data[key] = value
         end
     end
-    data.temperature = data.temperature - 273.15
+
+    if finite(data.temperature) then
+        data.temperature = data.temperature - 273.15
+    end
+
     local formedOk, formed = call(self.device, "isFormed")
-    if not formedOk then return nil, formed end
-    data.formed = formed == true
-    self.lastGoodData = data
+    if not formedOk then
+        telemetryErrors.formed = tostring(formed)
+    elseif formed == true or formed == false then
+        data.formed = formed
+    else
+        telemetryErrors.formed = "unexpected value from isFormed"
+    end
+
+    if next(telemetryErrors) ~= nil then
+        data.telemetryErrors = telemetryErrors
+    else
+        self.lastGoodData = data
+    end
+
     return data
 end
 
 function FissionReactor:getInfoData()
-    local result = {}
-    for _, method in ipairs({"getBoilEfficiency", "getFuelAssemblies", "getWidth", "getLength", "getHeight"}) do
-        local ok, value = call(self.device, method)
-        if not ok then return nil, value end
-        result[method] = value
+    local methods = {
+        {"boilEfficiency", "getBoilEfficiency"},
+        {"fuelAssemblies", "getFuelAssemblies"},
+        {"heatCapacity", "getHeatCapacity"},
+        {"width", "getWidth"},
+        {"length", "getLength"},
+        {"height", "getHeight"}
+    }
+
+    local result, errors = {}, {}
+    if not self:isConnected() then
+        return result, {"REACTOR ADAPTER DISCONNECTED"}
     end
-    return result
+
+    -- Optional readings are diagnostic only. A missing method does not
+    -- invalidate the safety telemetry.
+    for _, item in ipairs(methods) do
+        local key, method = item[1], item[2]
+        local ok, value = call(self.device, method)
+        if ok and value ~= nil then
+            result[key] = value
+        else
+            errors[#errors + 1] = method
+        end
+    end
+
+    return result, errors
 end
 
 function FissionReactor:scram(reason)
@@ -95,10 +150,11 @@ function FissionReactor:start()
     if self.emergency then return false, "EMERGENCY LOCK" end
     local data, err = self:getData()
     if not data then self:scram(err); return false, err end
-    local SafetyController = require("SafetyController")
-    local safety = SafetyController:new(self, self.logger)
-    local ok, reason = safety:preStart(data)
-    if not ok then return false, reason end
+    local ok, reason, issues = self.safety:preStart(data)
+    if not ok then
+        if self.logger then self.logger:warn("Reactor start blocked: " .. tostring(reason)) end
+        return false, reason, issues
+    end
     if data.status then return true end
     local started, startErr = call(self.device, "activate")
     if not started then self:scram("START COMMAND FAILED: " .. tostring(startErr)); return false, startErr end
@@ -116,10 +172,11 @@ function FissionReactor:resetAlarm()
     if not self.emergency then return true end
     local data, err = self:getData()
     if not data then return false, err end
-    local SafetyController = require("SafetyController")
-    local safety = SafetyController:new(self, self.logger)
-    local ok, reason = safety:canReset(data)
-    if not ok then return false, reason end
+    local ok, reason, issues = self.safety:canReset(data)
+    if not ok then
+        if self.logger then self.logger:warn("Emergency reset blocked: " .. tostring(reason)) end
+        return false, reason, issues
+    end
     self.emergency, self.alarm = false, nil
     if self.logger then self.logger:warn("Emergency latch reset by operator") end
     return true

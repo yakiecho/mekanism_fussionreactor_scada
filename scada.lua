@@ -19,7 +19,7 @@ local AutoController = require("AutoController")
 local KeycardAuth = require("KeycardAuth")
 
 local logger = Logger:new(config.logFile, config.maxLogBytes)
-local alarm = AlarmManager:new(config.alarmFile, config.alarmRepeats)
+local alarm = AlarmManager:new(config.alarmFile, config.alarmRepeats, config.speaker)
 local reactor = ReactorClass:new(config, logger, alarm)
 local safety = SafetyController:new(reactor, logger)
 local auto = AutoController:new(config, reactor, logger)
@@ -35,6 +35,7 @@ local pollHealthy, pollReason, safetyHealthy = false, "WAITING FOR FIRST POLL", 
 local pollBeat, pollCount = false, 0
 local history, graphLastSample = {}, {}
 local logOffsets, logPageSizes = {}, {}
+local latestInfo, infoErrors = {}, {}
 local alarmActive = false
 
 local FIELD_INFO = {
@@ -99,7 +100,7 @@ end
 
 local function cardHandler()
     while true do
-        eventName, readerName, scanId, card = os.pullEvent("keycard_scan")
+        local _, readerName, scanId, card = os.pullEvent("keycard_scan")
         local keycardConfig = config.keycards or {}
         local reader = type(readerName) == "string" and peripheral.wrap(readerName) or nil
 
@@ -113,13 +114,13 @@ local function cardHandler()
             logger:error("Keycard scan could not be answered: reader unavailable [" ..
                 tostring(readerName) .. "]")
         else
-            local accessSeconds = math.max(3, math.min(10,
+            local accessSeconds = math.max(1, math.min(10,
                 tonumber(keycardConfig.accessSeconds) or 3))
             local responseOk, responseResult = pcall(
                 reader.respond,
                 scanId,
                 allowed == true,
-                allowed and accessSeconds or 3
+                allowed and accessSeconds or 0
             )
 
             if not responseOk or responseResult == false then
@@ -422,31 +423,177 @@ local function renderGraph(entry)
         "  Interval: " .. tostring(cfg.sampleInterval or 1) .. "s", colors.lightGray, nil, w - 2)
 end
 
-local function led(m,x,y,label,state,color,blink)
+local function led(m,x,y,label,state,color,blink,maxWidth)
     local on=state and (not blink or pollBeat)
     writeAt(m,x,y,on and "[*]" or "[ ]",on and color or colors.gray,nil,3)
-    writeAt(m,x+4,y,label,colors.white,nil,math.max(1,m.getSize()-x-3))
+    local width = maxWidth or math.max(1,m.getSize()-x-3)
+    writeAt(m,x+4,y,label,colors.white,nil,math.max(1,width))
 end
 
-local function renderSensors(entry)
-    local m,side=entry.object,entry.name
-    local w,h=m.getSize()
-    buttons[side]={}
-    m.setBackgroundColor(colors.black);m.setTextColor(colors.white);m.clear()
-    drawHeader(m,"SENSOR / I-O DIAGNOSTICS","HEARTBEAT LEDS  |  POLL "..tostring(pollCount))
-    local adapter=reactor:isConnected()
-    led(m,2,4,"REACTOR ADAPTER",adapter,colors.lime,true)
-    led(m,2,6,"TELEMETRY POLL",pollHealthy,colors.lime,true)
-    led(m,2,8,"SAFETY INTERLOCKS",safetyHealthy,colors.lime,false)
-    led(m,2,10,"ALARM PLAYBACK",alarm:isPlaying(),colors.orange,true)
-    local speaker=peripheral.find("speaker")~=nil
-    led(m,2,12,"SPEAKER DEVICE",speaker,colors.lime,false)
-    led(m,2,14,"RFID CARD READER",peripheral.find("rfid_reader")~=nil,colors.lime,false)
-    led(m,2,15,"CARD ENCODER",peripheral.find("card_encoder")~=nil,colors.lime,false)
-    writeAt(m,2,math.max(16,h-2),"LAST POLL: "..(pollHealthy and "OK" or pollReason),pollHealthy and colors.lime or colors.red,nil,w-2)
-    if alarm:isPlaying() then writeAt(m,2,math.max(17,h-1),"AUDIBLE ALARM ACTIVE",colors.orange,nil,w-2)
-    elseif alarm.lastError then writeAt(m,2,math.max(17,h-1),"ALARM: "..alarm.lastError,colors.red,nil,w-2) end
+local function renderSensors(entry, data)
+    local m, side = entry.object, entry.name
+    local w, h = m.getSize()
+    buttons[side] = {}
+    m.setBackgroundColor(colors.black)
+    m.setTextColor(colors.white)
+    m.clear()
+    drawHeader(m, "SENSOR / I-O DIAGNOSTICS",
+        "POLL " .. tostring(pollCount) .. "  |  EXTRA INFO " ..
+        (#infoErrors == 0 and "OK" or "PARTIAL"))
+
+    local adapter = reactor:isConnected()
+    local formed = data and data.formed == true
+    local running = data and data.status == true
+    local speaker = false
+    if config.speaker and config.speaker ~= "" then
+        speaker = peripheral.isPresent(config.speaker)
+            and peripheral.getType(config.speaker) == "speaker"
+    else
+        speaker = peripheral.find("speaker") ~= nil
+    end
+
+    local keycards = config.keycards or {}
+    local readerName = keycards.reader
+    local encoderName = keycards.encoder
+    local readerPresent
+    if readerName and readerName ~= "" then
+        readerPresent = peripheral.isPresent(readerName)
+            and peripheral.getType(readerName) == "rfid_reader"
+    else
+        readerPresent = peripheral.find("rfid_reader") ~= nil
+    end
+    local encoderPresent
+    if encoderName and encoderName ~= "" then
+        encoderPresent = peripheral.isPresent(encoderName)
+            and peripheral.getType(encoderName) == "card_encoder"
+    else
+        encoderPresent = peripheral.find("card_encoder") ~= nil
+    end
+
+    local logAvailable = fs.exists(logger.path)
+    local alarmAvailable = fs.exists(alarm.path)
+
+    local function metric(x, y, width, label, value, color)
+        local labelWidth = math.min(13, math.max(7, math.floor(width * 0.46)))
+        writeAt(m, x, y, label, colors.lightGray, nil, labelWidth)
+        writeAt(m, x + labelWidth + 1, y, value == nil and "N/A" or tostring(value),
+            color or colors.cyan, nil, math.max(1, width - labelWidth - 1))
+    end
+
+    local function pct(value)
+        if type(value) ~= "number" then return "N/A" end
+        return string.format("%.1f%%", value * 100)
+    end
+
+    local function number(value, suffix)
+        if type(value) ~= "number" then return "N/A" end
+        return string.format("%.2f%s", value, suffix or "")
+    end
+
+    if w >= 52 and h >= 18 then
+        local split = math.floor(w * 0.48)
+        local leftWidth = split - 3
+        local rightX = split + 2
+        local rightWidth = w - rightX
+
+        local statusItems = {
+            {"REACTOR ADAPTER", adapter, colors.lime},
+            {"STRUCTURE FORMED", formed, colors.lime},
+            {"REACTOR RUNNING", running, colors.lime},
+            {"TELEMETRY POLL", pollHealthy, colors.lime},
+            {"SAFETY CHECKS", safetyHealthy, colors.lime},
+            {"EMERGENCY LATCH", reactor.emergency, colors.red},
+            {"AUTO CONTROL", auto.enabled, colors.blue},
+            {"ALARM PLAYBACK", alarm:isPlaying(), colors.orange},
+            {"SPEAKER DEVICE", speaker, colors.lime},
+            {"RFID CARD READER", readerPresent, colors.lime},
+            {"CARD ENCODER", encoderPresent, colors.lime},
+            {"EVENT LOG FILE", logAvailable, colors.lime},
+            {"ALARM AUDIO FILE", alarmAvailable, colors.lime},
+            {"EXTRA INFO API", #infoErrors == 0 and next(latestInfo) ~= nil, colors.cyan}
+        }
+
+        local statusRows = math.min(#statusItems, h - 5)
+        for i = 1, statusRows do
+            local item = statusItems[i]
+            led(m, 2, 3 + i, item[1], item[2], item[3],
+                item[1] == "TELEMETRY POLL", leftWidth - 4)
+        end
+
+        local dimensions = "N/A"
+        if latestInfo.width and latestInfo.length and latestInfo.height then
+            dimensions = tostring(latestInfo.width) .. "x" ..
+                tostring(latestInfo.length) .. "x" .. tostring(latestInfo.height)
+        end
+
+        local metrics = {
+            {"TEMPERATURE", data and number(data.temperature, " C") or nil, colors.cyan},
+            {"DAMAGE", data and pct(data.damage) or nil, colors.orange},
+            {"FUEL", data and pct(data.fuelPercent) or nil, colors.lime},
+            {"COOLANT", data and pct(data.coolantPercent) or nil, colors.cyan},
+            {"HEATED COOLANT", data and pct(data.heatedCoolantPercent) or nil, colors.cyan},
+            {"WASTE", data and pct(data.wastePercent) or nil, colors.orange},
+            {"BURN RATE", data and number(data.burnRate, " mB/t") or nil, colors.cyan},
+            {"ACTUAL BURN", data and number(data.actualBurnRate, " mB/t") or nil, colors.cyan},
+            {"MAX BURN", data and number(data.maxBurnRate, " mB/t") or nil, colors.cyan},
+            {"HEAT CAPACITY", number(latestInfo.heatCapacity), colors.cyan},
+            {"BOIL EFFICIENCY", number(latestInfo.boilEfficiency), colors.cyan},
+            {"FUEL ASSEMBLIES", latestInfo.fuelAssemblies, colors.cyan},
+            {"DIMENSIONS", dimensions, colors.cyan}
+        }
+
+        local metricRows = math.min(#metrics, h - 5)
+        for i = 1, metricRows do
+            local item = metrics[i]
+            metric(rightX, 3 + i, rightWidth, item[1], item[2], item[3])
+        end
+    else
+        local compact = {
+            {label="ADAPTER", value=adapter, color=colors.lime, kind="led"},
+            {label="FORMED", value=formed, color=colors.lime, kind="led"},
+            {label="RUNNING", value=running, color=colors.lime, kind="led"},
+            {label="TELEMETRY", value=pollHealthy, color=colors.lime, kind="led"},
+            {label="SAFETY", value=safetyHealthy, color=colors.lime, kind="led"},
+            {label="EMERGENCY", value=reactor.emergency, color=colors.red, kind="led"},
+            {label="TEMP", value=data and number(data.temperature, " C") or "N/A"},
+            {label="FUEL", value=data and pct(data.fuelPercent) or "N/A"},
+            {label="COOLANT", value=data and pct(data.coolantPercent) or "N/A"},
+            {label="WASTE", value=data and pct(data.wastePercent) or "N/A"},
+            {label="DAMAGE", value=data and pct(data.damage) or "N/A"},
+            {label="BURN", value=data and number(data.burnRate, " mB/t") or "N/A"},
+            {label="AUTO", value=auto.enabled and "ON" or "OFF"},
+            {label="AUDIO", value=(alarm:isPlaying() and "PLAYING" or (speaker and "READY" or "NO SPEAKER"))},
+            {label="KEYCARDS", value=(readerPresent and encoderPresent) and "READER + ENCODER" or "DEVICE MISSING"},
+            {label="LOG / ALARM", value=(logAvailable and "LOG OK" or "LOG MISSING") ..
+                " / " .. (alarmAvailable and "AUDIO OK" or "AUDIO MISSING")}
+        }
+
+        local visible = math.min(#compact, math.max(1, h - 6))
+        for i = 1, visible do
+            local item = compact[i]
+            local y = 3 + i
+            if item.kind == "led" then
+                led(m, 2, y, item.label, item.value, item.color, item.label == "TELEMETRY")
+            else
+                metric(2, y, w - 3, item.label, item.value, colors.cyan)
+            end
+        end
+    end
+
+    writeAt(m, 2, h - 1, "POLL: " .. (pollHealthy and "OK" or "FAULT") ..
+        "  |  SAFETY: " .. (safetyHealthy and "OK" or "TRIPPED"),
+        safetyHealthy and colors.lime or colors.red, nil, w - 2)
+    if not safetyHealthy then
+        writeAt(m, 2, h, "CHECK: " .. tostring(pollReason), colors.orange, nil, w - 2)
+    elseif alarm.lastError then
+        writeAt(m, 2, h, "ALARM: " .. tostring(alarm.lastError), colors.orange, nil, w - 2)
+    else
+        writeAt(m, 2, h, "EXTRA SENSOR POLL: " .. tostring(config.infoInterval or 5) .. "s",
+            colors.gray, nil, w - 2)
+    end
 end
+
+
 
 local cachedLogEntries, cachedLogKey, cachedLogReadAt = {}, nil, 0
 
@@ -591,7 +738,7 @@ end
 
 local function render(entry,data)
     if entry.role=="graph" then renderGraph(entry)
-    elseif entry.role=="sensors" then renderSensors(entry)
+    elseif entry.role=="sensors" then renderSensors(entry,data)
     elseif entry.role=="reactor" then renderReactor(entry,data)
     else renderMain(entry,data) end
 end
@@ -631,21 +778,46 @@ end
 
 local function safetyLoop()
     while true do
-        local data,err=reactor:getData()
-        pollCount=pollCount+1
-        pollBeat=not pollBeat
+        local data, err = reactor:getData()
+        pollCount = pollCount + 1
+        pollBeat = not pollBeat
+
         if not data then
-            pollHealthy=false;pollReason=tostring(err or "NO TELEMETRY")
-            latestData=nil;safetyHealthy=false
+            pollHealthy = false
+            pollReason = tostring(err or "NO TELEMETRY")
+            latestData = nil
+            safetyHealthy = false
             reactor:scram(pollReason)
         else
-            latestData=data;lastTelemetry=os.clock()
-            pollHealthy=true;pollReason="OK"
-            local ok,reason=safety:check(data)
-            safetyHealthy=ok
-            if not ok then reactor:scram(reason);pollReason=reason end
+            latestData = data
+            lastTelemetry = os.clock()
+            pollHealthy = type(data.telemetryErrors) ~= "table" or next(data.telemetryErrors) == nil
+
+            local ok, reason = safety:precheck(data)
+            safetyHealthy = ok
+            if not ok then
+                pollReason = reason
+                reactor:scram(reason)
+            else
+                pollReason = "OK"
+            end
         end
+
         sleep(config.safetyInterval or 0.2)
+    end
+end
+
+local function infoLoop()
+    while true do
+        if reactor:isConnected() then
+            local info, errors = reactor:getInfoData()
+            latestInfo = info or {}
+            infoErrors = errors or {}
+        else
+            latestInfo = {}
+            infoErrors = {"REACTOR ADAPTER DISCONNECTED"}
+        end
+        sleep(math.max(1, tonumber(config.infoInterval) or 5))
     end
 end
 
@@ -676,4 +848,4 @@ local function displayLoop()
 end
 
 logger:info("SCADA started with "..#monitors.." display(s)")
-parallel.waitForAll(safetyLoop,autoLoop,displayLoop,touchHandler,cardHandler,function() alarm:run() end)
+parallel.waitForAll(safetyLoop,infoLoop,autoLoop,displayLoop,touchHandler,cardHandler,function() alarm:run() end)
