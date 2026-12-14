@@ -124,23 +124,28 @@ local function cardHandler()
         local keycardConfig = config.keycards or {}
         local reader = type(readerName) == "string" and peripheral.wrap(readerName) or nil
 
-        card = encoder_lib:decodeBase64(card_raw)
+        local decodeOk, card = pcall(encoder_lib.decodeBase64, encoder_lib, card_raw)
+        local allowed, result = false, "INVALID KEYCARD PAYLOAD"
 
-        local allowed, result = false, "ED25519 PUBLIC KEY UNAVAILABLE"
-        if keycardPublicKey then
-            local dbOk, database = pcall(KeycardDB.load, false)
-            if dbOk then
-                allowed, result = KeycardAuth.authorize(
-                    card,
-                    keycardConfig,
-                    database,
-                    keycardPublicKey
-                )
-            else
-                result = "KEYCARD DATABASE ERROR: " .. tostring(database)
+        if decodeOk and type(card) == "table" then
+            result = "ED25519 PUBLIC KEY UNAVAILABLE"
+            if keycardPublicKey then
+                local dbOk, database = pcall(KeycardDB.load, false)
+                if dbOk then
+                    allowed, result = KeycardAuth.authorize(
+                        card,
+                        keycardConfig,
+                        database,
+                        keycardPublicKey
+                    )
+                else
+                    result = "KEYCARD DATABASE ERROR: " .. tostring(database)
+                end
+            elseif keycardCryptoError then
+                result = "KEYCARD CRYPTO ERROR: " .. keycardCryptoError
             end
-        elseif keycardCryptoError then
-            result = "KEYCARD CRYPTO ERROR: " .. keycardCryptoError
+        elseif not decodeOk then
+            result = "INVALID KEYCARD PAYLOAD: " .. tostring(card)
         end
 
         local configuredReader = tostring(keycardConfig.reader or "")
@@ -801,10 +806,8 @@ end
 local function touchHandler()
     while true do
         local _,side,x,y=os.pullEvent("monitor_touch")
-        -- Match the touch row to the rendered button row.
-        local hitY = y + 1
         for _,b in ipairs(buttons[side] or {}) do
-            if x>=b.x and x<b.x+b.w and hitY==b.y then
+            if x>=b.x and x<b.x+b.w and y==b.y then
                 local action=b.action
                 if action=="LOG_OLDER" then
                     local _, total = readRecentLogs(1, 0)
