@@ -422,6 +422,30 @@ local function chooseDevice(peripheralType, label, current)
     return current
 end
 
+local function clearInsertedCard()
+    refreshDevices()
+    if not encoder or not hasInsertedCard then
+        ui.message("NO INSERTED CARD", "Insert a card into the encoder before clearing it.", ui.theme.orange)
+        return
+    end
+
+    ui.clear()
+    local w, h = term.getSize()
+    ui.title("CONFIRM ENCODER CLEAR")
+    ui.panel(3, 5, w - 4, h - 9, "CLEAR INSERTED CARD")
+    ui.label(5, 8, "The encoder clear() operation will be called.", ui.theme.text)
+    ui.label(5, 10, "This operation may erase data stored on the card.", ui.theme.orange)
+    ui.button(5, h - 2, 12, "CLEAR CARD", ui.theme.red, true, "CONFIRM_CLEAR")
+    ui.button(w - 15, h - 2, 10, "CANCEL", ui.theme.gray, true, "CANCEL_CLEAR")
+    ui.status("Confirm only when the inserted card is the intended target.", ui.theme.orange)
+
+    local _, _, x, y = os.pullEvent("mouse_click")
+    if ui.getButton(x, y) ~= "CONFIRM_CLEAR" then return end
+
+    local ok, result = call(encoder, "clear")
+    showResult("CLEAR CARD", ok, result)
+end
+
 local function drawMain()
     refreshDevices()
     ui.clear()
@@ -453,9 +477,11 @@ local function drawMain()
     ui.button(x2, 13, bw, "ENCODER SETUP", ui.theme.orange, encoder ~= nil, "ENCODER_SETUP")
     ui.button(x3, 13, bw, "PENDING SCANS", ui.theme.gray, reader ~= nil, "PENDING")
 
-    ui.button(x1, 15, bw, "EJECT CARD", ui.theme.gray, encoder ~= nil and hasInsertedCard, "EJECT")
-    ui.button(x2, 15, bw, "SELECT ENCODER", ui.theme.blue, true, "SELECT_ENCODER")
-    ui.button(x3, 15, bw, "SELECT READER", ui.theme.blue, true, "SELECT_READER")
+    local smallW = math.max(8, math.floor((w - 10) / 4))
+    ui.button(2, 15, smallW, "EJECT", ui.theme.gray, encoder ~= nil and hasInsertedCard, "EJECT")
+    ui.button(3 + smallW, 15, smallW, "CLEAR", ui.theme.red, encoder ~= nil and hasInsertedCard, "CLEAR")
+    ui.button(4 + smallW * 2, 15, smallW, "ENCODER", ui.theme.blue, true, "SELECT_ENCODER")
+    ui.button(5 + smallW * 3, 15, smallW, "READER", ui.theme.blue, true, "SELECT_READER")
 
     ui.button(2, h - 2, 12, "SAVE CONFIG", ui.theme.green, true, "SAVE")
     ui.button(16, h - 2, 10, "REFRESH", ui.theme.gray, true, "REFRESH")
@@ -483,6 +509,8 @@ while true do
     elseif action == "EJECT" then
         local ok, result = call(encoder, "eject")
         showResult("EJECT CARD", ok, result)
+    elseif action == "CLEAR" then
+        clearInsertedCard()
     elseif action == "SELECT_ENCODER" then
         kc.encoder = chooseDevice("card_encoder", "CARD ENCODER", kc.encoder)
         refreshDevices()
