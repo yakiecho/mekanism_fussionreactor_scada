@@ -122,7 +122,18 @@ local function chooseRole(current)
     end
     if #options == 0 then options = {{label="operator", value="operator"}} end
     local value, accepted = ui.selectList("CARD ROLE", "Select the access role for this card", options, current, true)
-    if accepted then return value end
+    if accepted and value then
+        local allowed = false
+        for _, role in ipairs(kc.allowedRoles) do
+            if tostring(role) == tostring(value) then allowed = true break end
+        end
+        if not allowed then
+            kc.allowedRoles[#kc.allowedRoles + 1] = tostring(value)
+            saveConfig()
+            setFeedback("New role added to the allowed-role list", ui.theme.green)
+        end
+        return tostring(value)
+    end
     return current
 end
 
