@@ -49,10 +49,11 @@ function KeycardAuth.authorize(card, config, database, publicKey)
         return false, "CARD NOT REGISTERED"
     end
 
+    local recordSignature = record.recordSignature or record.signature
     local recordOk, recordValid = pcall(
         Crypto.verify,
         Crypto.recordMessage(record),
-        record.signature,
+        recordSignature,
         publicKey
     )
     if not recordOk or recordValid ~= true then
@@ -78,8 +79,10 @@ function KeycardAuth.authorize(card, config, database, publicKey)
     if not ROLES[record.role] then
         return false, "UNKNOWN CARD ROLE"
     end
-    if not sameField(data.signature, record.cardSignature) then
-        return false, "CARD SIGNATURE DOES NOT MATCH DATABASE"
+    -- V1 rows had a duplicate card signature. V2 stores it only on the RFID card.
+    if (tonumber(record.schemaVersion) or 1) == 1
+        and not sameField(data.signature, record.cardSignature) then
+        return false, "CARD SIGNATURE DOES NOT MATCH LEGACY DATABASE RECORD"
     end
 
     local cardOk, cardValid = pcall(
