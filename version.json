@@ -1,13 +1,13 @@
 {
-    "version": "1.3.0",
-    "build": 5,
+    "version": "1.4.0",
+    "build": 6,
     "date": "2026-12-14",
     "changelog": [
-        "Collect and report all safety violations from one telemetry poll",
-        "Use precheck, preStart and canReset throughout reactor control",
-        "Continue telemetry polling after individual adapter method failures",
-        "Expand the sensor monitor with reactor metrics and peripheral diagnostics",
-        "Simplify CC: Keycards validation to the card validity flag",
-        "Reduce card configuration to encoder, reader, binding and access pulse settings"
+        "Add a separate signed keycard database",
+        "Add Ed25519 card and database signatures using CCryptoLib 1.3.1",
+        "Add holder, card name, role, physical ID, issue time and active status records",
+        "Enforce viewer, operator and admin permissions in SCADA controls",
+        "Add card revocation and reactivation with signed database state",
+        "Vendor CCryptoLib modules and preserve its license"
     ]
 }

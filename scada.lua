@@ -1,4 +1,5 @@
 local config = dofile("/SCADA/config.lua")
+package.path = "/SCADA/?.lua;" .. package.path
 
 if config.setupComplete ~= true then
     shell.run("/SCADA/setup_scenario/welcome.lua")
@@ -17,6 +18,16 @@ local ReactorClass = require("FissionReactor")
 local SafetyController = require("SafetyController")
 local AutoController = require("AutoController")
 local KeycardAuth = require("KeycardAuth")
+local KeycardDB = require("KeycardDB")
+local KeycardCrypto = require("KeycardCrypto")
+
+local keycardPublicKey, keycardCryptoError
+local cryptoLoadOk, cryptoLoadResult = pcall(KeycardCrypto.loadPublicKey)
+if cryptoLoadOk then
+    keycardPublicKey = cryptoLoadResult
+else
+    keycardCryptoError = tostring(cryptoLoadResult)
+end
 
 local logger = Logger:new(config.logFile, config.maxLogBytes)
 local alarm = AlarmManager:new(config.alarmFile, config.alarmRepeats, config.speaker)
@@ -28,6 +39,7 @@ local shaFile = fs.exists("/SCADA/sha256.lua") and "/SCADA/sha256.lua" or "sha25
 dofile(shaFile)
 
 local panelLocked, pinBuffer = true, ""
+local panelRole, panelIdentity = nil, nil
 local failedPins, lockoutUntil = 0, 0
 local buttons, monitors = {}, {}
 local latestData, lastTelemetry = nil, 0
@@ -75,19 +87,22 @@ local function logResult(ok, value, action)
     else logger:warn(action .. " rejected: " .. tostring(value)) end
 end
 
-local function unlockPanel()
+local function unlockPanel(role, identity)
     panelLocked, pinBuffer, failedPins = false, "", 0
-    logger:info("Operator panel unlocked")
+    panelRole = role or "admin"
+    panelIdentity = identity or "PIN"
+    logger:info("Operator panel unlocked (" .. tostring(panelRole) .. ")")
 end
 
 local function lockPanel()
     panelLocked, pinBuffer = true, ""
+    panelRole, panelIdentity = nil, nil
     logger:info("Operator panel locked")
 end
 
 local function authenticatePin()
     if os.clock() < lockoutUntil then return false end
-    if sha256(pinBuffer) == config.pin then unlockPanel(); return true end
+    if sha256(pinBuffer) == config.pin then unlockPanel("admin", "PIN"); return true end
     failedPins, pinBuffer = failedPins + 1, ""
     logger:warn("Invalid PIN attempt")
     if failedPins >= (config.maxPinAttempts or 5) then
@@ -104,10 +119,26 @@ local function cardHandler()
         local keycardConfig = config.keycards or {}
         local reader = type(readerName) == "string" and peripheral.wrap(readerName) or nil
 
-        local allowed, reason = KeycardAuth.authorize(card, keycardConfig)
+        local allowed, result = false, "ED25519 PUBLIC KEY UNAVAILABLE"
+        if keycardPublicKey then
+            local dbOk, database = pcall(KeycardDB.load, false)
+            if dbOk then
+                allowed, result = KeycardAuth.authorize(
+                    card,
+                    keycardConfig,
+                    database,
+                    keycardPublicKey
+                )
+            else
+                result = "KEYCARD DATABASE ERROR: " .. tostring(database)
+            end
+        elseif keycardCryptoError then
+            result = "KEYCARD CRYPTO ERROR: " .. keycardCryptoError
+        end
+
         local configuredReader = tostring(keycardConfig.reader or "")
         if configuredReader ~= "" and configuredReader ~= tostring(readerName or "") then
-            allowed, reason = false, "UNAUTHORIZED READER"
+            allowed, result = false, "UNAUTHORIZED READER"
         end
 
         if not reader or type(reader.respond) ~= "function" then
@@ -126,12 +157,15 @@ local function cardHandler()
             if not responseOk or responseResult == false then
                 logger:error("Keycard response failed: " .. tostring(responseResult))
             elseif allowed then
-                unlockPanel()
-                logger:info("Keycard accepted from " .. tostring(readerName) ..
-                    " (role: " .. tostring(reason) .. ")")
+                local record = result
+                local identity = tostring(record.holder or "unknown") ..
+                    " / " .. tostring(record.name or record.id)
+                unlockPanel(record.role, identity)
+                logger:info("Keycard accepted: holder=" .. tostring(record.holder) ..
+                    " role=" .. tostring(record.role) .. " id=" .. tostring(record.id))
             else
                 logger:warn("Keycard denied from " .. tostring(readerName) ..
-                    ": " .. tostring(reason))
+                    ": " .. tostring(result))
             end
         end
     end
@@ -242,14 +276,28 @@ local function renderMain(entry,data)
             drawButton(m,side,rightX+col*4,9+row*2,keyW,label,label,colors.gray)
         end
     else
-        writeAt(m,2,math.max(15,h-5),"CONTROL",colors.cyan)
-        local actions={
-            {data and data.status and "STOP" or "START",data and data.status and "STOP" or "START",data and data.status and colors.red or colors.green},
-            {"-","-",colors.orange},{"+","+",colors.green},
-            {auto.enabled and "AUTO ON" or "AUTO","AUTO",auto.enabled and colors.lime or colors.blue},
-            {"LOCK","LOCK",colors.gray},
-        }
-        if reactor.emergency then actions[#actions+1]={"RESET","RESET",colors.red} end
+        writeAt(m,rightX,6,"ROLE: "..string.upper(tostring(panelRole or "UNKNOWN")),
+            colors.cyan,nil,17)
+        writeAt(m,rightX,7,tostring(panelIdentity or ""):sub(1,17),
+            colors.white,nil,17)
+
+        local actions = {}
+        if panelRole == "viewer" then
+            writeAt(m,2,math.max(15,h-5),"VIEW ONLY",colors.orange)
+            actions={{"LOCK","LOCK",colors.gray}}
+        else
+            writeAt(m,2,math.max(15,h-5),"CONTROL",colors.cyan)
+            actions={
+                {data and data.status and "STOP" or "START",data and data.status and "STOP" or "START",data and data.status and colors.red or colors.green},
+                {"-","-",colors.orange},{"+","+",colors.green},
+                {auto.enabled and "AUTO ON" or "AUTO","AUTO",auto.enabled and colors.lime or colors.blue},
+                {"LOCK","LOCK",colors.gray},
+            }
+            if panelRole == "admin" and reactor.emergency then
+                actions[#actions+1]={"RESET","RESET",colors.red}
+            end
+        end
+
         local gap=1
         local bw=math.max(3,math.floor((w-gap*(#actions+1))/#actions))
         local x=gap+1
@@ -764,7 +812,11 @@ local function touchHandler()
                     elseif action=="OK" then authenticatePin()
                     elseif tonumber(action) and #pinBuffer<8 and os.clock()>=lockoutUntil then pinBuffer=pinBuffer..action end
                 else
-                    if action=="LOCK" then lockPanel()
+                    if action=="LOCK" then
+                        lockPanel()
+                    elseif not KeycardAuth.canPerform(panelRole, action) then
+                        logger:warn("Access denied for role " .. tostring(panelRole) ..
+                            " on action " .. tostring(action))
                     elseif action=="START" then local ok,msg=reactor:start();logResult(ok,msg,"START")
                     elseif action=="STOP" then auto:setEnabled(false);local ok,msg=reactor:stop();logResult(ok,msg,"STOP")
                     elseif action=="+" then auto:setEnabled(false);local ok,msg=reactor:changeBurnRate(config.burnStep or 0.1);logResult(ok,msg,"BURN RATE")

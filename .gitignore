@@ -1,1 +1,4 @@
 .update
+private/
+keycards.db
+keycards.db.*

@@ -63,7 +63,7 @@ local pages = {
     {
         id = "ACCESS",
         title = "ACCESS CONTROL",
-        description = "Simple RFID validity check and operator PIN.",
+        description = "Ed25519-signed keycards, role-based control and operator PIN.",
         fields = {
             {label="Enable CC: Keycards", path={"keycards","enabled"}, kind="toggle"},
             {label="Card encoder", path={"keycards","encoder"}, kind="peripheral", peripheralType="card_encoder"},

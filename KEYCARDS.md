@@ -1,57 +1,76 @@
-# CC: Keycards integration
+# SCADA keycard system
 
-SCADA uses CC: Keycards through its `card_encoder` and `rfid_reader` peripherals.
+SCADA uses CC: Keycards for the physical RFID card and reader, and CCryptoLib 1.3.1 for its own Ed25519 signatures.
 
-## Simple card authorization
+## Database
 
-SCADA checks only:
-1. Keycard login is enabled.
-2. The scan payload contains `card.valid == true`.
+Every SCADA keycard has a record in `/SCADA/keycards.db`. The physical card ID is the database key. A record stores:
 
-CC: Keycards verifies the card's validity. SCADA does not require custom application data, roles, issuer strings, or an extra card password.
+- `holder`: player or account the card was issued to.
+- `name`: card display name.
+- `role`: `viewer`, `operator`, or `admin`.
+- `id` and `physicalId`: the physical CC: Keycards ID.
+- `active`: whether SCADA accepts the credential.
+- `issuedAt`: UTC Unix timestamp in milliseconds.
+- `cardSignature`: Ed25519 signature stored on the card.
+- `signature`: Ed25519 signature over the full database record, including its active state.
 
-Every scan receives a response:
+The database is serialized separately from `config.lua`. Do not edit it manually. A missing, malformed, or incorrectly signed record is rejected.
 
-```lua
-local _, readerName, scanId, card = os.pullEvent("keycard_scan")
-local allowed = type(card) == "table" and card.valid == true
-local reader = peripheral.wrap(readerName)
-reader.respond(scanId, allowed, allowed and 3 or 0)
-```
+## Signatures and key storage
 
-Rejected cards receive a zero-second access pulse.
+SCADA vendors CCryptoLib v1.3.1 under `/SCADA/lib/ccryptolib`. It uses:
+
+- `ed25519.publicKey(secretKey)` to derive the public key.
+- `ed25519.sign(secretKey, publicKey, message)` to sign data.
+- `ed25519.verify(publicKey, message, signature)` to verify it.
+
+The private key is stored locally in `/SCADA/private/keycard_private.hex`. The public key is stored in `/SCADA/private/keycard_public.hex`. The private key is never written to an RFID card or the database.
+
+Back up the private and public key files together and keep the private key secret. If the private key is lost, existing signatures remain verifiable only while the matching public key is preserved. SCADA refuses to silently generate a replacement key pair when a database already exists.
+
+CCryptoLib's `random.initAuto()` selects an available entropy source and falls back to VM timing noise when no supported hardware source is available. That fallback has weaker entropy assumptions. For higher assurance, run on a trusted host with a supported entropy peripheral and protect the computer's filesystem.
+
+## Issue a card
+
+1. Install or update SCADA so that `lib/ccryptolib` is present.
+2. Run `shell.run("/SCADA/cardConfigurator.lua")`.
+3. Insert a blank RFID card into the configured encoder.
+4. Select `ISSUE CARD`.
+5. Enter the holder and display name, then choose a role.
+6. SCADA issues the physical card, reads its physical ID, signs the credential, writes the signed payload, verifies the write, signs the database record, and saves it.
+
+The signed card payload is stored under `card.data.mekanism_scada`. It contains the version, physical ID, holder, name, role, issue time, and card signature.
+
+## Roles
+
+- `viewer`: can unlock the panel and view telemetry. No reactor controls.
+- `operator`: can start, stop, adjust burn rate, and toggle automatic control.
+- `admin`: all operator actions plus alarm reset.
+
+The local operator PIN is treated as an administrator credential.
+
+## Revoke and reactivate
+
+Open `DATABASE` in the keycard manager and select a record. `REVOKE CARD` sets `active=false` and signs the updated database record. The physical card does not need to be rewritten. A revoked credential is denied even when CC: Keycards still reports the physical card as valid.
+
+An administrator can reactivate a record from the same screen. Reactivation also creates a new database signature.
+
+Do not use the encoder's own revoke operation for routine SCADA revocation. SCADA maintains its own active state so reactivation remains possible.
+
+## Authorization
+
+A scan is accepted only when all checks pass:
+
+1. CC: Keycards reports `card.valid == true`.
+2. The card contains a SCADA credential.
+3. Its physical ID and signed fields match the database record.
+4. The card's Ed25519 signature is valid.
+5. The database record signature is valid.
+6. The record is active and contains a known role.
+
+Old cards issued before this system have no SCADA signature and are rejected. Issue new cards for those users.
 
 ## Configure
 
-Open the graphical system settings:
-
-```lua
-shell.run("/SCADA/setup_scenario/system_setup.lua")
-```
-
-The Access page contains:
-- Enable or disable card login.
-- Select the card encoder.
-- Select the RFID reader.
-- Enable player binding for newly issued cards.
-- Set the allowed access pulse duration.
-
-## Manage cards
-
-Open the graphical card manager:
-
-```lua
-shell.run("/SCADA/cardConfigurator.lua")
-```
-
-The manager supports:
-- Issue cards with a name, description and optional player binding.
-- Update the name and description of an inserted card.
-- Inspect validity and card metadata.
-- Revoke a card by its ID.
-- Clear or eject an inserted card.
-- Configure encoder identity and inspect pending reader scans.
-
-SCADA writes no custom application or role data to cards. The card manager passes an empty data table to the encoder.
-
-The PIN remains available as a fallback login.
+Open `shell.run("/SCADA/setup_scenario/system_setup.lua")` to enable or disable keycard login, select the encoder and reader, set player binding for new cards, and configure the reader pulse duration. The PIN remains available as a fallback.

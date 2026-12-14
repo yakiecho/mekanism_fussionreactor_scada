@@ -1,16 +1,27 @@
 local ui = dofile("/SCADA/ui.lua")
+package.path = "/SCADA/?.lua;" .. package.path
 local CONFIG_PATH = "/SCADA/config.lua"
+
 local config = dofile(CONFIG_PATH)
 config.keycards = config.keycards or {}
 local kc = config.keycards
 
-kc.bindToPlayer = kc.bindToPlayer == true
-kc.accessSeconds = tonumber(kc.accessSeconds) or 3
+local Crypto = require("KeycardCrypto")
+local DB = require("KeycardDB")
+local Auth = require("KeycardAuth")
+
+local function showFatal(title, message)
+    ui.message(title, tostring(message or "Unknown error"), ui.theme.red)
+end
+
+local function trim(value)
+    return tostring(value or ""):gsub("^%s+", ""):gsub("%s+$", "")
+end
 
 local function saveConfig()
     local file = fs.open(CONFIG_PATH, "w")
     if not file then
-        ui.message("SAVE FAILED", "Cannot write " .. CONFIG_PATH, ui.theme.red)
+        showFatal("SAVE FAILED", "Cannot write " .. CONFIG_PATH)
         return false
     end
     file.write("return " .. textutils.serialize(config))
@@ -22,6 +33,7 @@ local function call(device, method, ...)
     if not device or type(device[method]) ~= "function" then
         return false, "METHOD UNAVAILABLE: " .. tostring(method)
     end
+
     local args = {...}
     local ok, a, b = pcall(function()
         return device[method](table.unpack(args))
@@ -59,6 +71,7 @@ local reader, readerName = getDevice("rfid_reader", kc.reader)
 local insertedCard, hasInsertedCard = nil, false
 local feedback = "Ready"
 local feedbackColor = ui.theme.textDark
+local keys
 
 local function refreshDevices()
     encoder, encoderName = getDevice("card_encoder", kc.encoder)
@@ -72,12 +85,14 @@ local function refreshDevices()
             local cardOk, card = call(encoder, "getCard")
             if cardOk and type(card) == "table" then insertedCard = card end
         end
-
-        local issuerOk, issuer = call(encoder, "getIssuer")
-        if issuerOk and issuer ~= nil and tostring(kc.issuer or "") == "" then
-            kc.issuer = tostring(issuer)
-        end
     end
+end
+
+local function getCardId(card)
+    if type(card) ~= "table" then return nil end
+    local id = card.id or card.cardId or card.uuid
+    if id == nil then return nil end
+    return tostring(id)
 end
 
 local function setFeedback(message, color)
@@ -85,10 +100,20 @@ local function setFeedback(message, color)
     feedbackColor = color or ui.theme.textDark
 end
 
+local function loadDatabase()
+    local ok, database = pcall(DB.load, true)
+    if not ok then
+        setFeedback("DATABASE ERROR: " .. tostring(database), ui.theme.red)
+        showFatal("DATABASE ERROR", database)
+        return nil
+    end
+    return database
+end
+
 local function showResult(title, ok, result)
     if not ok then
         setFeedback(tostring(result), ui.theme.red)
-        ui.message(title, tostring(result), ui.theme.red)
+        showFatal(title, result)
     elseif result == false then
         setFeedback("Peripheral rejected the operation", ui.theme.orange)
         ui.message(title, "The peripheral rejected the operation.", ui.theme.orange)
@@ -99,229 +124,441 @@ local function showResult(title, ok, result)
     refreshDevices()
 end
 
-local function cardForm(mode)
+local function formatDate(timestamp)
+    local value = tonumber(timestamp)
+    if not value then return "unknown" end
+    if value > 100000000000 then value = value / 1000 end
+    return os.date("%Y-%m-%d %H:%M:%S", math.floor(value))
+end
+
+local function formatSignature(value)
+    value = tostring(value or "")
+    if #value <= 32 then return value end
+    return value:sub(1, 32) .. "..."
+end
+
+local function rollbackIssuedCard(id)
+    if id and encoder then
+        call(encoder, "revoke", id)
+    end
+end
+
+local function issueCard()
+    refreshDevices()
     if not encoder then
-        ui.message("ENCODER NOT FOUND", "Connect a CC: Keycards card_encoder or select one in the device settings.", ui.theme.red)
+        ui.message("ENCODER NOT FOUND", "Connect a CC: Keycards card_encoder or select one in device settings.", ui.theme.red)
+        return
+    end
+    if not hasInsertedCard then
+        ui.message("NO CARD INSERTED", "Insert a blank RFID card into the encoder first.", ui.theme.orange)
+        return
+    end
+    if getCardId(insertedCard) or (insertedCard and insertedCard.valid == true) then
+        ui.message("CARD ALREADY ISSUED", "This card already has an identity. Insert a blank card or revoke and clear the old one.", ui.theme.orange)
+        return
+    end
+
+    local holder, accepted = ui.textInput(
+        "ISSUE KEYCARD  /  HOLDER",
+        "Minecraft player name or account",
+        "",
+        {maxLength=40}
+    )
+    if not accepted then return end
+    holder = trim(holder)
+    if holder == "" then
+        ui.message("HOLDER REQUIRED", "Enter who will receive this keycard.", ui.theme.orange)
+        return
+    end
+
+    local name, nameAccepted = ui.textInput(
+        "ISSUE KEYCARD  /  NAME",
+        "Displayed keycard name",
+        "SCADA Access Card",
+        {maxLength=40}
+    )
+    if not nameAccepted then return end
+    name = trim(name)
+    if name == "" then
+        ui.message("NAME REQUIRED", "Enter a keycard name.", ui.theme.orange)
+        return
+    end
+
+    local role, roleAccepted = ui.selectList(
+        "SELECT KEYCARD ROLE",
+        "Role controls which SCADA actions are available.",
+        Auth.roles(),
+        "operator",
+        false
+    )
+    if not roleAccepted then return end
+
+    local bind = kc.bindToPlayer == true
+    local description = "Mekanism SCADA " .. tostring(role) .. " access for " .. holder
+
+    local issueOk, issueResult = call(encoder, "issue", name, description, bind, {})
+    if not issueOk or issueResult == false then
+        showResult("CARD ISSUE FAILED", issueOk, issueResult)
         return
     end
 
     refreshDevices()
-    if not hasInsertedCard then
-        ui.message("NO CARD INSERTED", "Insert an RFID card into the encoder before continuing.", ui.theme.orange)
+    local physicalId = getCardId(insertedCard)
+    if not physicalId then
+        ui.message(
+            "CARD ID UNAVAILABLE",
+            "The encoder issued the card but did not expose its ID. It was not added to the SCADA database. Clear this card before reusing it.",
+            ui.theme.red
+        )
         return
     end
 
-    local isUpdate = mode == "UPDATE"
-    local card = insertedCard or {}
-    local name = tostring(isUpdate and card.name or "SCADA Operator")
-    local description = tostring(isUpdate and card.description or "Mekanism SCADA operator access")
-    local bind = kc.bindToPlayer == true
+    local database = loadDatabase()
+    if not database then
+        rollbackIssuedCard(physicalId)
+        return
+    end
+    if database.cards[physicalId] then
+        rollbackIssuedCard(physicalId)
+        ui.message("DUPLICATE CARD ID", "This physical card ID already exists in the SCADA database.", ui.theme.red)
+        return
+    end
 
+    local issuedAt = os.epoch("utc")
+    local cardData = {
+        version = 1,
+        id = physicalId,
+        physicalId = physicalId,
+        holder = holder,
+        name = name,
+        role = role,
+        issuedAt = issuedAt,
+    }
+
+    local signOk, cardSignature = pcall(
+        Crypto.sign,
+        Crypto.cardMessage(cardData),
+        keys
+    )
+    if not signOk then
+        rollbackIssuedCard(physicalId)
+        ui.message("SIGNING FAILED", cardSignature, ui.theme.red)
+        return
+    end
+    cardData.signature = cardSignature
+
+    local writeOk, writeResult = call(
+        encoder,
+        "write",
+        name,
+        description,
+        {mekanism_scada = cardData}
+    )
+    if not writeOk or writeResult == false then
+        rollbackIssuedCard(physicalId)
+        showResult("CARD SIGNING FAILED", writeOk, writeResult)
+        return
+    end
+
+    refreshDevices()
+    local writtenData = insertedCard and insertedCard.data
+        and insertedCard.data.mekanism_scada or nil
+    if getCardId(insertedCard) ~= physicalId or type(writtenData) ~= "table"
+        or writtenData.signature ~= cardSignature then
+        rollbackIssuedCard(physicalId)
+        ui.message("CARD WRITE VERIFICATION FAILED", "The encoder did not return the signed data that SCADA expected. The card was revoked.", ui.theme.red)
+        return
+    end
+
+    local record = {
+        version = 1,
+        id = physicalId,
+        physicalId = physicalId,
+        holder = holder,
+        name = name,
+        role = role,
+        active = true,
+        issuedAt = issuedAt,
+        cardSignature = cardSignature,
+    }
+
+    local dbSignOk, dbSignature = pcall(
+        Crypto.sign,
+        Crypto.recordMessage(record),
+        keys
+    )
+    if not dbSignOk then
+        rollbackIssuedCard(physicalId)
+        ui.message("DATABASE SIGNING FAILED", dbSignature, ui.theme.red)
+        return
+    end
+    record.signature = dbSignature
+
+    database.cards[physicalId] = record
+    local saveOk, saveError = pcall(DB.save, database)
+    if not saveOk then
+        rollbackIssuedCard(physicalId)
+        ui.message("DATABASE SAVE FAILED", saveError, ui.theme.red)
+        return
+    end
+
+    setFeedback("Issued " .. name .. " to " .. holder, ui.theme.green)
+    ui.message(
+        "KEYCARD ISSUED",
+        "Holder: " .. holder .. "  Role: " .. string.upper(role) ..
+            "  ID: " .. physicalId .. "  Ed25519: signed",
+        ui.theme.green
+    )
+    refreshDevices()
+end
+
+local function toggleCardActive(id)
+    local database = loadDatabase()
+    if not database then return end
+
+    local record = database.cards[id]
+    if type(record) ~= "table" then
+        ui.message("CARD NOT FOUND", "No database record exists for ID " .. tostring(id), ui.theme.red)
+        return
+    end
+    if not Crypto.verify(Crypto.recordMessage(record), record.signature, keys.publicKey) then
+        ui.message("DATABASE SIGNATURE INVALID", "This record was modified outside the keycard manager. It will not be re-signed.", ui.theme.red)
+        return
+    end
+    if not Crypto.verify(Crypto.cardMessage(record), record.cardSignature, keys.publicKey) then
+        ui.message("CARD SIGNATURE INVALID", "The card credential signature is invalid. Issue a replacement card.", ui.theme.red)
+        return
+    end
+
+    record.active = record.active ~= true
+    if record.active then
+        record.revokedAt = nil
+    else
+        record.revokedAt = os.epoch("utc")
+    end
+
+    local signOk, signature = pcall(
+        Crypto.sign,
+        Crypto.recordMessage(record),
+        keys
+    )
+    if not signOk then
+        ui.message("DATABASE SIGNING FAILED", signature, ui.theme.red)
+        return
+    end
+    record.signature = signature
+
+    local saveOk, saveError = pcall(DB.save, database)
+    if not saveOk then
+        ui.message("DATABASE SAVE FAILED", saveError, ui.theme.red)
+        return
+    end
+
+    setFeedback(record.active and "Card activated" or "Card revoked", record.active and ui.theme.green or ui.theme.orange)
+end
+
+local function showCardDetails(id)
     while true do
-        ui.clear()
-        local w, h = term.getSize()
-        ui.title("CC: KEYCARDS  /  " .. (isUpdate and "UPDATE CARD" or "ISSUE CARD"))
-        ui.panel(2, 3, w - 2, h - 5, "CARD DETAILS")
-
-        ui.button(4, 5, w - 8, "CARD NAME  :  " .. name, ui.theme.panelDark, true, "EDIT_NAME")
-        ui.button(4, 7, w - 8, "DESCRIPTION  :  " .. description, ui.theme.panelDark, true, "EDIT_DESCRIPTION")
-        if not isUpdate then
-            ui.button(4, 9, w - 8, "BIND TO PLAYER  :  " .. (bind and "YES" or "NO"), ui.theme.panelDark, true, "TOGGLE_BIND")
-            ui.label(4, 11, "CC: Keycards verifies validity during every scan.", ui.theme.textDark)
-        else
-            ui.label(4, 9, "Card validity and revocation are checked by CC: Keycards.", ui.theme.textDark)
+        local database = loadDatabase()
+        if not database then return end
+        local record = database.cards[id]
+        if not record then
+            ui.message("CARD NOT FOUND", "This record was removed from the database.", ui.theme.orange)
+            return
         end
 
-        ui.button(4, h - 2, 15, isUpdate and "WRITE CARD" or "ISSUE CARD", ui.theme.green, true, "SUBMIT")
-        ui.button(w - 13, h - 2, 10, "CANCEL", ui.theme.red, true, "CANCEL")
-        ui.status("SCADA stores no custom role or application data on the card.", ui.theme.blue)
+        ui.clear()
+        local w, h = term.getSize()
+        ui.title("MEKANISM SCADA  /  KEYCARD RECORD")
+        ui.panel(2, 3, w - 2, h - 5, tostring(record.name or id))
+
+        ui.label(4, 5, "HOLDER      : " .. tostring(record.holder), ui.theme.text)
+        ui.label(4, 6, "NAME        : " .. tostring(record.name), ui.theme.text)
+        ui.label(4, 7, "ROLE        : " .. string.upper(tostring(record.role)), ui.theme.cyan)
+        ui.label(4, 8, "ID          : " .. tostring(record.id), ui.theme.text)
+        ui.label(4, 9, "ACTIVE      : " .. (record.active and "YES" or "NO"),
+            record.active and ui.theme.green or ui.theme.red)
+        ui.label(4, 10, "ISSUED      : " .. formatDate(record.issuedAt), ui.theme.text)
+        ui.label(4, 11, "REVOKED     : " .. formatDate(record.revokedAt), ui.theme.textDark)
+        ui.label(4, 13, "CARD SIG    : " .. formatSignature(record.cardSignature), ui.theme.textDark)
+        ui.label(4, 14, "DB SIG      : " .. formatSignature(record.signature), ui.theme.textDark)
+
+        local recordSignatureValid = Crypto.verify(
+            Crypto.recordMessage(record), record.signature, keys.publicKey
+        )
+        local cardSignatureValid = Crypto.verify(
+            Crypto.cardMessage(record), record.cardSignature, keys.publicKey
+        )
+        ui.label(4, 16, "SIGNATURES : " ..
+            (recordSignatureValid and cardSignatureValid and "VALID" or "INVALID"),
+            recordSignatureValid and cardSignatureValid and ui.theme.green or ui.theme.red)
+
+        local action = record.active and "REVOKE CARD" or "ACTIVATE CARD"
+        ui.button(3, h - 2, 18, action,
+            record.active and ui.theme.red or ui.theme.green,
+            recordSignatureValid and cardSignatureValid, "TOGGLE")
+        ui.button(w - 13, h - 2, 10, "BACK", ui.theme.gray, true, "BACK")
+        ui.status("Activity status is stored and signed in the local database.", ui.theme.blue)
 
         local _, _, x, y = os.pullEvent("mouse_click")
-        local action = ui.getButton(x, y)
-
-        if action == "EDIT_NAME" then
-            local value, accepted = ui.textInput("CARD NAME", "Enter a card name", name, {maxLength=40})
-            if accepted then name = value end
-        elseif action == "EDIT_DESCRIPTION" then
-            local value, accepted = ui.textInput("CARD DESCRIPTION", "Enter the card description", description, {maxLength=80})
-            if accepted then description = value end
-        elseif action == "TOGGLE_BIND" and not isUpdate then
-            bind = not bind
-            kc.bindToPlayer = bind
-        elseif action == "CANCEL" then
+        local selected = ui.getButton(x, y)
+        if selected == "TOGGLE" then
+            toggleCardActive(id)
+        elseif selected == "BACK" then
             return
-        elseif action == "SUBMIT" then
-            if name == "" then
-                ui.message("CARD NAME REQUIRED", "Enter a name before continuing.", ui.theme.orange)
-            elseif isUpdate then
-                local ok, result = call(encoder, "write", name, description, {})
-                showResult("UPDATE CARD", ok, result)
-                return
-            else
-                local ok, result = call(encoder, "issue", name, description, bind, {})
-                showResult("ISSUE CARD", ok, result)
-                return
-            end
         end
     end
 end
 
-local function inspectCard()
+local function openDatabase()
+    local database = loadDatabase()
+    if not database then return end
+
+    local ids = DB.sortedIds(database)
+    if #ids == 0 then
+        ui.message("KEYCARD DATABASE", "No cards have been issued yet.", ui.theme.orange)
+        return
+    end
+
+    local options = {}
+    for _, id in ipairs(ids) do
+        local record = database.cards[id]
+        local signaturesValid =
+            Crypto.verify(Crypto.recordMessage(record), record.signature, keys.publicKey)
+            and Crypto.verify(Crypto.cardMessage(record), record.cardSignature, keys.publicKey)
+        local state = signaturesValid and
+            (record.active and "ACTIVE" or "REVOKED") or "TAMPERED"
+        options[#options + 1] = {
+            value = id,
+            label = string.format(
+                "[%s] %s  |  %s  |  %s  |  %s",
+                state,
+                tostring(record.name or "unnamed"),
+                tostring(record.holder or "unknown"),
+                string.upper(tostring(record.role or "unknown")),
+                id
+            )
+        }
+    end
+
+    local id, accepted = ui.selectList(
+        "KEYCARD DATABASE",
+        "Select a record to inspect or change its status.",
+        options,
+        nil,
+        false
+    )
+    if accepted and id then showCardDetails(id) end
+end
+
+local function inspectInsertedCard()
     refreshDevices()
     if not hasInsertedCard or not insertedCard then
         ui.message("NO CARD DATA", "Insert a readable card into the encoder first.", ui.theme.orange)
         return
     end
 
-    local lines = {
-        "Name: " .. tostring(insertedCard.name or "unknown"),
-        "Description: " .. tostring(insertedCard.description or "unknown"),
-        "Valid: " .. tostring(insertedCard.valid),
-        "Issuer: " .. tostring(insertedCard.issuer),
-        "Card ID: " .. tostring(insertedCard.id or insertedCard.cardId or insertedCard.uuid or "not exposed"),
-        "Data:"
-    }
+    local id = getCardId(insertedCard)
+    local database = loadDatabase()
+    if not database then return end
+    local record = id and database.cards[id] or nil
+    local payload = insertedCard.data and insertedCard.data.mekanism_scada or nil
 
-    if type(insertedCard.data) == "table" then
-        local keys = {}
-        for key in pairs(insertedCard.data) do keys[#keys + 1] = tostring(key) end
-        table.sort(keys)
-        for _, key in ipairs(keys) do
-            lines[#lines + 1] = key .. " = " .. tostring(insertedCard.data[key])
-        end
-    else
-        lines[#lines + 1] = tostring(insertedCard.data)
+    local cardSignatureValid = false
+    if type(payload) == "table" and type(keys.publicKey) == "string" then
+        cardSignatureValid = Crypto.verify(
+            Crypto.cardMessage(payload),
+            payload.signature,
+            keys.publicKey
+        )
     end
 
-    local scroll = 0
-    while true do
-        ui.clear()
-        local w, h = term.getSize()
-        ui.title("CC: KEYCARDS  /  CARD INSPECTOR")
-        ui.panel(2, 3, w - 2, h - 5, "INSERTED RFID CARD")
-
-        local visible = math.max(1, h - 9)
-        local maxScroll = math.max(0, #lines - visible)
-        scroll = math.max(0, math.min(maxScroll, scroll))
-        for i = 1, math.min(visible, #lines - scroll) do
-            ui.label(4, 3 + i, lines[i + scroll], ui.theme.text)
-        end
-
-        ui.button(2, h - 2, 8, "UP", ui.theme.gray, scroll > 0, "UP")
-        ui.button(11, h - 2, 8, "DOWN", ui.theme.gray, scroll < maxScroll, "DOWN")
-        ui.button(w - 10, h - 2, 9, "BACK", ui.theme.red, true, "BACK")
-        ui.status("Card information is read directly from encoder.getCard().", ui.theme.blue)
-
-        local _, _, x, y = os.pullEvent("mouse_click")
-        local action = ui.getButton(x, y)
-        if action == "UP" then scroll = math.max(0, scroll - visible)
-        elseif action == "DOWN" then scroll = math.min(maxScroll, scroll + visible)
-        elseif action == "BACK" then return end
+    local dbSignatureValid = false
+    if type(record) == "table" then
+        dbSignatureValid = Crypto.verify(
+            Crypto.recordMessage(record),
+            record.signature,
+            keys.publicKey
+        )
     end
-end
-
-local function revokeCard()
-    if not encoder then
-        ui.message("ENCODER NOT FOUND", "Connect or select a card_encoder first.", ui.theme.red)
-        return
-    end
-
-    refreshDevices()
-    local defaultId = ""
-    if insertedCard then
-        defaultId = tostring(insertedCard.id or insertedCard.cardId or insertedCard.uuid or "")
-    end
-
-    local cardId, accepted = ui.textInput("REVOKE CARD", "Enter the exact card ID to revoke", defaultId, {maxLength=64})
-    if not accepted or cardId == "" then return end
 
     ui.clear()
     local w, h = term.getSize()
-    ui.title("CONFIRM CARD REVOCATION")
-    ui.panel(3, 5, w - 4, h - 9, "PERMANENT ACTION")
-    ui.label(5, 8, "Revoke card ID:", ui.theme.textDark)
-    ui.label(5, 10, cardId, colors.white, colors.red)
-    ui.label(5, 12, "This card will no longer be valid.", ui.theme.text)
-    ui.button(5, h - 2, 12, "REVOKE", ui.theme.red, true, "CONFIRM")
-    ui.button(w - 15, h - 2, 10, "CANCEL", ui.theme.gray, true, "CANCEL")
-    ui.status("Confirm only after checking the card ID.", ui.theme.orange)
+    ui.title("MEKANISM SCADA  /  CARD INSPECTOR")
+    ui.panel(2, 3, w - 2, h - 5, "INSERTED RFID CARD")
 
-    local _, _, x, y = os.pullEvent("mouse_click")
-    if ui.getButton(x, y) ~= "CONFIRM" then return end
+    local lines = {
+        "Physical ID : " .. tostring(id or "not exposed"),
+        "CC validity : " .. tostring(insertedCard.valid),
+        "SCADA record: " .. (record and "FOUND" or "NOT REGISTERED"),
+        "Name        : " .. tostring(payload and payload.name or insertedCard.name or "unknown"),
+        "Holder      : " .. tostring(record and record.holder or payload and payload.holder or "unknown"),
+        "Role        : " .. tostring(record and record.role or payload and payload.role or "unknown"),
+        "DB active   : " .. tostring(record and record.active or false),
+        "Issued      : " .. tostring(payload and formatDate(payload.issuedAt) or "unknown"),
+        "Card sig    : " .. (cardSignatureValid and "VALID" or "INVALID"),
+        "DB sig      : " .. (dbSignatureValid and "VALID" or "INVALID"),
+    }
 
-    local ok, result = call(encoder, "revoke", cardId)
-    showResult("REVOKE CARD", ok, result)
+    for i, line in ipairs(lines) do
+        ui.label(4, 4 + i, line, ui.theme.text)
+    end
+
+    ui.button(w - 10, h - 2, 9, "BACK", ui.theme.red, true, "BACK")
+    ui.status("SCADA signatures are checked independently from CC: Keycards validity.", ui.theme.blue)
+
+    while true do
+        local _, _, x, y = os.pullEvent("mouse_click")
+        if ui.getButton(x, y) == "BACK" then return end
+    end
 end
 
-local function configureEncoder()
-    if not encoder then
-        ui.message("ENCODER NOT FOUND", "Select a connected card_encoder first.", ui.theme.red)
+local function chooseDevice(peripheralType, label, current)
+    local options = {{label="AUTO DETECT", value=""}}
+    for _, name in ipairs(detect(peripheralType)) do
+        options[#options + 1] = {label=name, value=name}
+    end
+    local value, accepted = ui.selectList(
+        "SELECT " .. label,
+        "Detected " .. label .. " peripherals",
+        options,
+        current,
+        true
+    )
+    if accepted then return value or "" end
+    return current
+end
+
+local function clearInsertedCard()
+    refreshDevices()
+    if not encoder or not hasInsertedCard then
+        ui.message("NO INSERTED CARD", "Insert a card into the encoder before clearing it.", ui.theme.orange)
         return
     end
 
-    local issuerName = "Mekanism SCADA"
-    local deviceName = "SCADA Keycard Encoder"
-    local description = "Operator access card encoder"
-
-    while true do
-        ui.clear()
-        local w, h = term.getSize()
-        ui.title("CC: KEYCARDS  /  ENCODER SETTINGS")
-        ui.panel(2, 3, w - 2, h - 5, tostring(encoderName))
-
-        ui.button(4, 5, w - 8, "ISSUER NAME  :  " .. issuerName, ui.theme.panelDark, true, "ISSUER_NAME")
-        ui.button(4, 7, w - 8, "DEVICE NAME  :  " .. deviceName, ui.theme.panelDark, true, "DEVICE_NAME")
-        ui.button(4, 9, w - 8, "DESCRIPTION  :  " .. description, ui.theme.panelDark, true, "DESCRIPTION")
-        ui.button(4, 11, 18, "READ ISSUER", ui.theme.blue, true, "READ_ISSUER")
-        ui.button(w - 20, 11, 16, "DEVICE INFO", ui.theme.gray, true, "DEVICE_INFO")
-
-        ui.button(4, h - 2, 12, "APPLY", ui.theme.green, true, "APPLY")
-        ui.button(w - 13, h - 2, 10, "CANCEL", ui.theme.red, true, "CANCEL")
-        ui.status("Names are stored on the encoder, not in the access configuration.", ui.theme.blue)
-
-        local _, _, x, y = os.pullEvent("mouse_click")
-        local action = ui.getButton(x, y)
-
-        if action == "ISSUER_NAME" then
-            local value, accepted = ui.textInput("ISSUER NAME", "Name shown by issued cards", issuerName, {maxLength=40})
-            if accepted then issuerName = value end
-        elseif action == "DEVICE_NAME" then
-            local value, accepted = ui.textInput("DEVICE NAME", "Name for this encoder", deviceName, {maxLength=40})
-            if accepted then deviceName = value end
-        elseif action == "DESCRIPTION" then
-            local value, accepted = ui.textInput("ENCODER DESCRIPTION", "Description for this encoder", description, {maxLength=64})
-            if accepted then description = value end
-        elseif action == "READ_ISSUER" then
-            local ok, result = call(encoder, "getIssuer")
-            ui.message("ISSUER INFORMATION", ok and textutils.serialize(result) or tostring(result),
-                ok and ui.theme.cyan or ui.theme.red)
-        elseif action == "DEVICE_INFO" then
-            local ok, result = call(encoder, "getDevice")
-            ui.message("ENCODER DEVICE INFO", ok and textutils.serialize(result) or tostring(result),
-                ok and ui.theme.text or ui.theme.red)
-        elseif action == "APPLY" then
-            local calls = {
-                {"setIssuerName", issuerName},
-                {"setDeviceName", deviceName},
-                {"setDeviceDescription", description}
-            }
-            local failed = {}
-            for _, item in ipairs(calls) do
-                local ok, result = call(encoder, item[1], item[2])
-                if not ok or result == false then
-                    failed[#failed + 1] = item[1] .. ": " .. tostring(result)
-                end
-            end
-
-            if #failed > 0 then
-                ui.message("ENCODER PARTIALLY CONFIGURED", table.concat(failed, "\n"), ui.theme.orange)
-            else
-                ui.message("ENCODER CONFIGURED", "Encoder identity and description were updated.", ui.theme.green)
-            end
-            return
-        elseif action == "CANCEL" then
+    local id = getCardId(insertedCard)
+    if id then
+        local database = loadDatabase()
+        local record = database and database.cards[id]
+        if record and record.active then
+            ui.message("ACTIVE CARD", "Revoke this card in the database before clearing it.", ui.theme.orange)
             return
         end
+    end
+
+    local choice, accepted = ui.selectList(
+        "CLEAR INSERTED CARD",
+        "This erases the physical card data. Continue?",
+        {
+            {label="CANCEL", value="cancel"},
+            {label="CLEAR CARD", value="clear"},
+        },
+        "cancel",
+        false
+    )
+    if accepted and choice == "clear" then
+        local ok, result = call(encoder, "clear")
+        showResult("CLEAR CARD", ok, result)
     end
 end
 
@@ -339,7 +576,9 @@ local function showPendingScans()
 
     local serialized = textutils.serialize(pending)
     local lines = {}
-    for line in tostring(serialized):gmatch("[^\r\n]+") do lines[#lines + 1] = line end
+    for line in tostring(serialized):gmatch("[^\r\n]+") do
+        lines[#lines + 1] = line
+    end
     if #lines == 0 then lines = {"No pending scans"} end
 
     local scroll = 0
@@ -369,103 +608,87 @@ local function showPendingScans()
     end
 end
 
-local function chooseDevice(peripheralType, label, current)
-    local options = {{label="AUTO DETECT", value=""}}
-    for _, name in ipairs(detect(peripheralType)) do
-        options[#options + 1] = {label=name, value=name}
-    end
-    local value, accepted = ui.selectList("SELECT " .. label, "Detected " .. label .. " peripherals", options, current, true)
-    if accepted then return value or "" end
-    return current
-end
-
-local function clearInsertedCard()
-    refreshDevices()
-    if not encoder or not hasInsertedCard then
-        ui.message("NO INSERTED CARD", "Insert a card into the encoder before clearing it.", ui.theme.orange)
-        return
-    end
-
-    ui.clear()
-    local w, h = term.getSize()
-    ui.title("CONFIRM ENCODER CLEAR")
-    ui.panel(3, 5, w - 4, h - 9, "CLEAR INSERTED CARD")
-    ui.label(5, 8, "The encoder clear() operation will be called.", ui.theme.text)
-    ui.label(5, 10, "This operation may erase data stored on the card.", ui.theme.orange)
-    ui.button(5, h - 2, 12, "CLEAR CARD", ui.theme.red, true, "CONFIRM_CLEAR")
-    ui.button(w - 15, h - 2, 10, "CANCEL", ui.theme.gray, true, "CANCEL_CLEAR")
-    ui.status("Confirm only when the inserted card is the intended target.", ui.theme.orange)
-
-    local _, _, x, y = os.pullEvent("mouse_click")
-    if ui.getButton(x, y) ~= "CONFIRM_CLEAR" then return end
-
-    local ok, result = call(encoder, "clear")
-    showResult("CLEAR CARD", ok, result)
-end
-
-local function drawMain()
+local function drawMain(database)
     refreshDevices()
     ui.clear()
     local w, h = term.getSize()
     ui.title("MEKANISM FISSION SCADA  /  KEYCARD MANAGER")
-    ui.panel(2, 3, w - 2, h - 5, "CC: KEYCARDS DEVICES")
+    ui.panel(2, 3, w - 2, h - 5, "ED25519 ACCESS CREDENTIALS")
 
-    ui.label(4, 4, "ENCODER", ui.theme.textDark)
-    ui.label(18, 4, encoderName or "NOT CONNECTED", encoder and ui.theme.green or ui.theme.red)
-    ui.label(4, 5, "RFID READER", ui.theme.textDark)
-    ui.label(18, 5, readerName or "NOT CONNECTED", reader and ui.theme.green or ui.theme.orange)
-
-    local cardText = hasInsertedCard and
-        ("CARD INSERTED  |  " .. tostring(insertedCard and insertedCard.name or "unread details")) or
-        "NO CARD IN ENCODER"
-    ui.label(4, 7, cardText, hasInsertedCard and ui.theme.green or ui.theme.textDark)
-    ui.label(4, 8, "Card login: " .. (kc.enabled and "ENABLED" or "DISABLED") ..
-        "  |  Player binding: " .. (kc.bindToPlayer and "ON" or "OFF"), ui.theme.textDark)
+    local total, active = DB.count(database)
+    ui.label(4, 4, "ENCODER    : " .. tostring(encoderName or "NOT CONNECTED"),
+        encoder and ui.theme.green or ui.theme.red)
+    ui.label(4, 5, "RFID READER: " .. tostring(readerName or "NOT CONNECTED"),
+        reader and ui.theme.green or ui.theme.orange)
+    ui.label(4, 7, "DATABASE   : " .. tostring(active) .. " active / " .. tostring(total) .. " total", ui.theme.cyan)
+    ui.label(4, 8, "KEY FINGER : " .. tostring(keys.fingerprint), ui.theme.textDark)
+    ui.label(4, 9, "CARD SLOT  : " .. (hasInsertedCard and
+        tostring(insertedCard and insertedCard.name or "CARD INSERTED") or "EMPTY"),
+        hasInsertedCard and ui.theme.green or ui.theme.textDark)
 
     local bw = math.max(10, math.floor((w - 10) / 3))
     local x1, x2, x3 = 3, 4 + bw, 5 + bw * 2
-    ui.button(x1, 10, bw, "ISSUE CARD", ui.theme.green, encoder ~= nil, "ISSUE")
-    ui.button(x2, 10, bw, "UPDATE CARD", ui.theme.blue, encoder ~= nil and hasInsertedCard, "UPDATE")
-    ui.button(x3, 10, bw, "INSPECT", ui.theme.gray, encoder ~= nil and hasInsertedCard, "INSPECT")
+    ui.button(x1, 11, bw, "ISSUE CARD", ui.theme.green, encoder ~= nil, "ISSUE")
+    ui.button(x2, 11, bw, "DATABASE", ui.theme.blue, total > 0, "DATABASE")
+    ui.button(x3, 11, bw, "INSPECT", ui.theme.gray, encoder ~= nil and hasInsertedCard, "INSPECT")
 
-    ui.button(x1, 12, bw, "REVOKE", ui.theme.red, encoder ~= nil, "REVOKE")
-    ui.button(x2, 12, bw, "ENCODER SETUP", ui.theme.orange, encoder ~= nil, "ENCODER_SETUP")
-    ui.button(x3, 12, bw, "PENDING SCANS", ui.theme.gray, reader ~= nil, "PENDING")
+    ui.button(x1, 13, bw, "CLEAR", ui.theme.red, encoder ~= nil and hasInsertedCard, "CLEAR")
+    ui.button(x2, 13, bw, "PENDING SCANS", ui.theme.gray, reader ~= nil, "PENDING")
+    ui.button(x3, 13, bw, "REFRESH", ui.theme.blue, true, "REFRESH")
 
     local smallW = math.max(8, math.floor((w - 10) / 4))
-    ui.button(2, 14, smallW, "EJECT", ui.theme.gray, encoder ~= nil and hasInsertedCard, "EJECT")
-    ui.button(3 + smallW, 14, smallW, "CLEAR", ui.theme.red, encoder ~= nil and hasInsertedCard, "CLEAR")
-    ui.button(4 + smallW * 2, 14, smallW, "ENCODER", ui.theme.blue, true, "SELECT_ENCODER")
-    ui.button(5 + smallW * 3, 14, smallW, "READER", ui.theme.blue, true, "SELECT_READER")
+    ui.button(2, 15, smallW, "EJECT", ui.theme.gray, encoder ~= nil and hasInsertedCard, "EJECT")
+    ui.button(3 + smallW, 15, smallW, "ENCODER", ui.theme.blue, true, "SELECT_ENCODER")
+    ui.button(4 + smallW * 2, 15, smallW, "READER", ui.theme.blue, true, "SELECT_READER")
+    ui.button(5 + smallW * 3, 15, smallW, "SAVE", ui.theme.green, true, "SAVE")
 
-    ui.button(2, h - 2, 12, "SAVE CONFIG", ui.theme.green, true, "SAVE")
-    ui.button(16, h - 2, 10, "REFRESH", ui.theme.gray, true, "REFRESH")
     ui.button(w - 10, h - 2, 9, "EXIT", ui.theme.red, true, "EXIT")
     ui.status(feedback, feedbackColor)
 end
 
+local hadKeys = fs.exists("/SCADA/private/keycard_private.hex")
+local keyOk, keyResult = pcall(Crypto.ensureKeyPair)
+if not keyOk then
+    showFatal("ED25519 INITIALIZATION FAILED", keyResult)
+    return
+end
+keys = keyResult
+
+local database = loadDatabase()
+if not database then return end
+
+if not hadKeys then
+    ui.message(
+        "ED25519 KEYPAIR CREATED",
+        "A new signing identity was generated. Back up /SCADA/private/keycard_private.hex and never share it.",
+        ui.theme.orange
+    )
+end
+
 while true do
-    drawMain()
+    database = loadDatabase()
+    if not database then break end
+
+    drawMain(database)
     local _, _, x, y = os.pullEvent("mouse_click")
     local action = ui.getButton(x, y)
 
     if action == "ISSUE" then
-        cardForm("ISSUE")
-    elseif action == "UPDATE" then
-        cardForm("UPDATE")
+        issueCard()
+    elseif action == "DATABASE" then
+        openDatabase()
     elseif action == "INSPECT" then
-        inspectCard()
-    elseif action == "REVOKE" then
-        revokeCard()
-    elseif action == "ENCODER_SETUP" then
-        configureEncoder()
+        inspectInsertedCard()
+    elseif action == "CLEAR" then
+        clearInsertedCard()
     elseif action == "PENDING" then
         showPendingScans()
+    elseif action == "REFRESH" then
+        refreshDevices()
+        setFeedback("Devices refreshed", ui.theme.green)
     elseif action == "EJECT" then
         local ok, result = call(encoder, "eject")
         showResult("EJECT CARD", ok, result)
-    elseif action == "CLEAR" then
-        clearInsertedCard()
     elseif action == "SELECT_ENCODER" then
         kc.encoder = chooseDevice("card_encoder", "CARD ENCODER", kc.encoder)
         refreshDevices()
@@ -473,12 +696,7 @@ while true do
         kc.reader = chooseDevice("rfid_reader", "RFID READER", kc.reader)
         refreshDevices()
     elseif action == "SAVE" then
-        if saveConfig() then
-            setFeedback("Configuration saved", ui.theme.green)
-        end
-    elseif action == "REFRESH" then
-        refreshDevices()
-        setFeedback("Devices refreshed", ui.theme.green)
+        if saveConfig() then setFeedback("Configuration saved", ui.theme.green) end
     elseif action == "EXIT" then
         break
     end
@@ -486,4 +704,4 @@ end
 
 ui.clear()
 ui.title("KEYCARD MANAGER CLOSED")
-ui.status("SCADA configuration remains unchanged unless saved.", ui.theme.blue)
+ui.status("Keycard records remain in /SCADA/keycards.db.", ui.theme.blue)
