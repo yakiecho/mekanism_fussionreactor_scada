@@ -106,6 +106,55 @@ local function setFeedback(message, color)
     feedbackColor = color or ui.theme.textDark
 end
 
+local function verifyRecordSignature(record)
+    if type(record) ~= "table" then return false end
+    local signature = record.recordSignature or record.signature
+    return Crypto.verify(Crypto.recordMessage(record), signature, keys.publicKey)
+end
+
+local function signDatabaseRecord(record)
+    local ok, signature = pcall(Crypto.sign, Crypto.recordMessage(record), keys)
+    if not ok then return false, signature end
+    record.recordSignature = signature
+    record.signature = nil
+    return true
+end
+
+local function migrateLegacyRecords(database)
+    local changed = false
+
+    for id, record in pairs(database.cards or {}) do
+        if type(record) == "table" and (tonumber(record.schemaVersion) or 1) == 1 then
+            local oldRecordValid = Crypto.verify(
+                Crypto.recordMessage(record), record.signature, keys.publicKey
+            )
+            local oldCardValid = Crypto.verify(
+                Crypto.cardMessage(record), record.cardSignature, keys.publicKey
+            )
+
+            if not oldRecordValid or not oldCardValid then
+                return false, "Legacy signatures are invalid for card " .. tostring(id) ..
+                    ". The database was not changed."
+            end
+
+            record.schemaVersion = 2
+            record.cardSignature = nil
+            record.signature = nil
+
+            local signed, signatureError = signDatabaseRecord(record)
+            if not signed then return false, signatureError end
+            changed = true
+        end
+    end
+
+    if changed then
+        local saveOk, saveError = pcall(DB.save, database)
+        if not saveOk then return false, saveError end
+    end
+
+    return true, changed
+end
+
 local function loadDatabase()
     local ok, database = pcall(DB.load, true)
     if not ok then
@@ -113,6 +162,20 @@ local function loadDatabase()
         showFatal("DATABASE ERROR", database)
         return nil
     end
+
+    if keys then
+        local migrationOk, migrationResult = migrateLegacyRecords(database)
+        if not migrationOk then
+            setFeedback("DATABASE MIGRATION FAILED", ui.theme.red)
+            showFatal("DATABASE MIGRATION FAILED", migrationResult)
+            return nil
+        end
+        if migrationResult then
+            setFeedback("Legacy records migrated. Card signatures removed from DB.",
+                ui.theme.green)
+        end
+    end
+
     return database
 end
 
@@ -277,6 +340,7 @@ local function issueCard()
     end
 
     local record = {
+        schemaVersion = 2,
         version = 1,
         id = physicalId,
         physicalId = physicalId,
@@ -285,20 +349,14 @@ local function issueCard()
         role = role,
         active = true,
         issuedAt = issuedAt,
-        cardSignature = cardSignature,
     }
 
-    local dbSignOk, dbSignature = pcall(
-        Crypto.sign,
-        Crypto.recordMessage(record),
-        keys
-    )
+    local dbSignOk, dbSignResult = signDatabaseRecord(record)
     if not dbSignOk then
         rollbackIssuedCard(physicalId)
-        ui.message("DATABASE SIGNING FAILED", dbSignature, ui.theme.red)
+        ui.message("DATABASE RECORD SIGNING FAILED", dbSignResult, ui.theme.red)
         return
     end
-    record.signature = dbSignature
 
     database.cards[physicalId] = record
     local saveOk, saveError = pcall(DB.save, database)
@@ -327,12 +385,10 @@ local function toggleCardActive(id)
         ui.message("CARD NOT FOUND", "No database record exists for ID " .. tostring(id), ui.theme.red)
         return
     end
-    if not Crypto.verify(Crypto.recordMessage(record), record.signature, keys.publicKey) then
-        ui.message("DATABASE SIGNATURE INVALID", "This record was modified outside the keycard manager. It will not be re-signed.", ui.theme.red)
-        return
-    end
-    if not Crypto.verify(Crypto.cardMessage(record), record.cardSignature, keys.publicKey) then
-        ui.message("CARD SIGNATURE INVALID", "The card credential signature is invalid. Issue a replacement card.", ui.theme.red)
+    if not verifyRecordSignature(record) then
+        ui.message("DATABASE RECORD SIGNATURE INVALID",
+            "This record was modified outside the keycard manager. It will not be re-signed.",
+            ui.theme.red)
         return
     end
 
@@ -343,16 +399,11 @@ local function toggleCardActive(id)
         record.revokedAt = os.epoch("utc")
     end
 
-    local signOk, signature = pcall(
-        Crypto.sign,
-        Crypto.recordMessage(record),
-        keys
-    )
+    local signOk, signatureError = signDatabaseRecord(record)
     if not signOk then
-        ui.message("DATABASE SIGNING FAILED", signature, ui.theme.red)
+        ui.message("DATABASE RECORD SIGNING FAILED", signatureError, ui.theme.red)
         return
     end
-    record.signature = signature
 
     local saveOk, saveError = pcall(DB.save, database)
     if not saveOk then
@@ -386,25 +437,21 @@ local function showCardDetails(id)
             record.active and ui.theme.green or ui.theme.red)
         ui.label(4, 10, "ISSUED      : " .. formatDate(record.issuedAt), ui.theme.text)
         ui.label(4, 11, "REVOKED     : " .. formatDate(record.revokedAt), ui.theme.textDark)
-        ui.label(4, 13, "CARD SIG    : " .. formatSignature(record.cardSignature), ui.theme.textDark)
-        ui.label(4, 14, "DB SIG      : " .. formatSignature(record.signature), ui.theme.textDark)
+        ui.label(4, 13, "CARD SIG    : STORED ON RFID CARD", ui.theme.textDark)
+        ui.label(4, 14, "DB SIG      : " ..
+            formatSignature(record.recordSignature or record.signature), ui.theme.textDark)
 
-        local recordSignatureValid = Crypto.verify(
-            Crypto.recordMessage(record), record.signature, keys.publicKey
-        )
-        local cardSignatureValid = Crypto.verify(
-            Crypto.cardMessage(record), record.cardSignature, keys.publicKey
-        )
-        ui.label(4, 16, "SIGNATURES : " ..
-            (recordSignatureValid and cardSignatureValid and "VALID" or "INVALID"),
-            recordSignatureValid and cardSignatureValid and ui.theme.green or ui.theme.red)
+        local recordSignatureValid = verifyRecordSignature(record)
+        ui.label(4, 16, "DB RECORD   : " ..
+            (recordSignatureValid and "VALID" or "INVALID"),
+            recordSignatureValid and ui.theme.green or ui.theme.red)
 
         local action = record.active and "REVOKE CARD" or "ACTIVATE CARD"
         ui.button(3, h - 2, 18, action,
             record.active and ui.theme.red or ui.theme.green,
-            recordSignatureValid and cardSignatureValid, "TOGGLE")
+            recordSignatureValid, "TOGGLE")
         ui.button(w - 13, h - 2, 10, "BACK", ui.theme.gray, true, "BACK")
-        ui.status("Activity status is stored and signed in the local database.", ui.theme.blue)
+        ui.status("Card signature stays on RFID card. DB signature protects this record.", ui.theme.blue)
 
         local _, _, x, y = os.pullEvent("mouse_click")
         local selected = ui.getButton(x, y)
@@ -429,10 +476,8 @@ local function openDatabase()
     local options = {}
     for _, id in ipairs(ids) do
         local record = database.cards[id]
-        local signaturesValid =
-            Crypto.verify(Crypto.recordMessage(record), record.signature, keys.publicKey)
-            and Crypto.verify(Crypto.cardMessage(record), record.cardSignature, keys.publicKey)
-        local state = signaturesValid and
+        local recordValid = verifyRecordSignature(record)
+        local state = recordValid and
             (record.active and "ACTIVE" or "REVOKED") or "TAMPERED"
         options[#options + 1] = {
             value = id,
@@ -479,14 +524,8 @@ local function inspectInsertedCard()
         )
     end
 
-    local dbSignatureValid = false
-    if type(record) == "table" then
-        dbSignatureValid = Crypto.verify(
-            Crypto.recordMessage(record),
-            record.signature,
-            keys.publicKey
-        )
-    end
+    local dbSignatureValid = type(record) == "table"
+        and verifyRecordSignature(record)
 
     ui.clear()
     local w, h = term.getSize()
@@ -503,7 +542,7 @@ local function inspectInsertedCard()
         "DB active   : " .. tostring(record and record.active or false),
         "Issued      : " .. tostring(payload and formatDate(payload.issuedAt) or "unknown"),
         "Card sig    : " .. (cardSignatureValid and "VALID" or "INVALID"),
-        "DB sig      : " .. (dbSignatureValid and "VALID" or "INVALID"),
+        "DB record   : " .. (dbSignatureValid and "VALID" or "INVALID"),
     }
 
     for i, line in ipairs(lines) do
@@ -511,7 +550,7 @@ local function inspectInsertedCard()
     end
 
     ui.button(w - 10, h - 2, 9, "BACK", ui.theme.red, true, "BACK")
-    ui.status("SCADA signatures are checked independently from CC: Keycards validity.", ui.theme.blue)
+    ui.status("Card signature is read from RFID card. DB signature is checked separately.", ui.theme.blue)
 
     while true do
         local _, _, x, y = os.pullEvent("mouse_click")
