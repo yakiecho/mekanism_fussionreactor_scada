@@ -60,12 +60,20 @@ assert(Crypto.verify("SCADA test message", generatedSignature, public))
 assert(not Crypto.verify("SCADA test message modified", generatedSignature, public))
 
 local record = {
-    version=1, id="42", physicalId="42", holder="TestPlayer",
-    name="Test Card", role="operator", issuedAt=1700000000000,
-    active=true, cardSignature="abcd"
+    schemaVersion=2,version=1,id="42",physicalId="42",
+    holder="TestPlayer",name="Test Card",role="operator",
+    issuedAt=1700000000000,active=true
 }
 local message = Crypto.recordMessage(record)
+assert(not message:find("abcd",1,true))
 record.active = false
 assert(message ~= Crypto.recordMessage(record))
+
+local legacyRecord = {
+    version=1,id="42",physicalId="42",holder="TestPlayer",
+    name="Test Card",role="operator",issuedAt=1700000000000,
+    active=true,cardSignature="legacy-card-signature"
+}
+assert(Crypto.recordMessage(legacyRecord):find("legacy%-card%-signature"))
 
 print("KeycardCrypto Ed25519 tests passed")
