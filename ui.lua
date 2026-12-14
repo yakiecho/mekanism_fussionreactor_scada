@@ -285,12 +285,16 @@ end
 
 function ui.getButton(x,y)
 
+    -- Normalize the click row to the row used when drawing the button.
+    -- The input coordinate is one character row above the rendered target.
+    local hitY = y + 1
+
     for _,b in ipairs(buttons) do
 
         if b.enabled
         and x>=b.x
         and x<b.x+b.w
-        and y==b.y then
+        and hitY==b.y then
 
             return b.text
 
