@@ -126,8 +126,6 @@ local function draw(names)
     local desc=roles[selectedRole].description
     ui.label(3,h-4,desc,ui.theme.textDark,nil)
     ui.button(2,h-2,8,"ASSIGN",ui.theme.green,#names>0)
-    ui.button(11,h-2,8,"GRAPH",ui.theme.cyan,#names>0 and roles[selectedRole].id=="graph")
-    ui.button(20,h-2,8,"REMOVE",ui.theme.red,#names>0)
     ui.button(w-34,h-2,10,"< MON",ui.theme.gray,monitorScroll>0)
     ui.button(w-23,h-2,10,"MON >",ui.theme.gray,monitorScroll+visible<#names)
     ui.button(w-12,h-2,10,"FINISH",ui.theme.green,true)
@@ -181,7 +179,6 @@ else
 end
 
 config.setupComplete=true
-config.first_start=true
 saveConfig()
 ui.clear()
 ui.title("MEKANISM FISSION SCADA  /  CONFIGURATION SAVED")
