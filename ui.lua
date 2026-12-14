@@ -283,21 +283,13 @@ function ui.button(x,y,w,text,color,enabled,action)
 end
 
 
-function ui.getButton(x,y)
-
-    -- Normalize the click row to the row used when drawing the button.
-    -- The input coordinate is one character row above the rendered target.
-    local hitY = y + 1
-
-    for _,b in ipairs(buttons) do
-
-        if b.enabled
-        and x>=b.x
-        and x<b.x+b.w
-        and hitY==b.y then
-
-            return b.text
-
+function ui.getButton(x, y)
+    for _, button in ipairs(buttons) do
+        if button.enabled
+            and x >= button.x
+            and x < button.x + button.w
+            and y == button.y then
+            return button.text
         end
     end
 end
@@ -377,115 +369,102 @@ end
 
 
 
-local function addVirtualKeys(characters, y, uppercase, prefix)
-    local w = term.getSize()
-    local keyWidth = 3
-    local gap = 1
-    local count = #characters
-    local total = count * keyWidth + math.max(0, count - 1) * gap
-    if total > w - 2 then
-        keyWidth = math.max(1, math.floor((w - 2 - (count - 1) * gap) / count))
-        total = count * keyWidth + math.max(0, count - 1) * gap
-    end
-    local x = math.max(1, math.floor((w - total) / 2) + 1)
-
-    for i = 1, count do
-        local char = characters:sub(i, i)
-        local displayed = uppercase and char:upper() or char
-        ui.button(
-            x + (i - 1) * (keyWidth + gap),
-            y,
-            keyWidth,
-            displayed,
-            ui.theme.gray,
-            true,
-            prefix .. displayed
-        )
-    end
-end
-
 function ui.textInput(title, prompt, initial, options)
     options = options or {}
     local value = tostring(initial or "")
-    local maxLength = tonumber(options.maxLength) or 48
+    local maxLength = math.max(1, math.floor(tonumber(options.maxLength) or 48))
     local masked = options.mask == true
     local numeric = options.numeric == true
-    local uppercase = false
+    local keyCodes = keys or {}
+    if #value > maxLength then value = value:sub(1, maxLength) end
 
-    while true do
+    local cursor = #value + 1
+
+    local function finish(result, accepted)
+        if term.setCursorBlink then term.setCursorBlink(false) end
+        term.setBackgroundColor(ui.theme.bg)
+        term.setTextColor(ui.theme.text)
+        return result, accepted
+    end
+
+    local function insertText(text)
+        text = tostring(text or ""):gsub("[\r\n]", "")
+        if numeric then text = text:gsub("[^%d%.%-]", "") end
+        local remaining = maxLength - #value
+        if remaining <= 0 then return end
+        text = text:sub(1, remaining)
+        if text == "" then return end
+        value = value:sub(1, cursor - 1) .. text .. value:sub(cursor)
+        cursor = cursor + #text
+    end
+
+    local function draw()
         ui.clear()
         local w, h = term.getSize()
+        local fieldX = 4
+        local fieldY = math.min(8, h - 4)
+        local fieldWidth = math.max(1, w - fieldX - 3)
+        local buttonY = h - 2
+        local saveX = math.max(1, math.floor((w - 19) / 2) + 1)
+        local cancelX = saveX + 10
+
         ui.title(title or "EDIT VALUE")
-        ui.panel(2, 3, math.max(1, w - 2), math.max(8, h - 5), "VIRTUAL KEYBOARD")
+        ui.panel(2, 3, math.max(1, w - 2), math.max(8, h - 5), "KEYBOARD INPUT")
         ui.label(4, 4, tostring(prompt or "Enter value"), ui.theme.cyan)
+        ui.label(4, 6, "Type normally. ENTER saves, ESC cancels.", ui.theme.textDark)
+        ui.label(4, 7, "VALUE  (" .. tostring(#value) .. "/" .. tostring(maxLength) .. ")", ui.theme.text)
 
-        local shown = masked and string.rep("*", #value) or value
-        local maxShown = math.max(1, w - 8)
-        if #shown > maxShown then shown = shown:sub(#shown - maxShown + 1) end
-        ui.label(4, 6, "[" .. shown .. "]", colors.white, colors.blue)
-        ui.label(4, 7, tostring(#value) .. "/" .. tostring(maxLength), ui.theme.textDark)
+        local display = masked and string.rep("*", #value) or value
+        local viewStart = math.max(1, cursor - fieldWidth + 1)
+        local visible = display:sub(viewStart, viewStart + fieldWidth - 1)
 
-        local rowStart = math.max(8, h - 11)
-        if numeric then
-            addVirtualKeys("1234567890", rowStart, false, "INPUT_CHAR:")
-            addVirtualKeys("-. ", rowStart + 2, false, "INPUT_CHAR:")
-        else
-            addVirtualKeys("1234567890", rowStart, false, "INPUT_CHAR:")
-            addVirtualKeys("qwertyuiop", rowStart + 2, uppercase, "INPUT_CHAR:")
-            addVirtualKeys("asdfghjkl", rowStart + 4, uppercase, "INPUT_CHAR:")
-            addVirtualKeys("zxcvbnm-_.", rowStart + 6, uppercase, "INPUT_CHAR:")
-            addVirtualKeys("/", rowStart + 8, false, "INPUT_CHAR:")
-        end
+        term.setCursorPos(fieldX, fieldY)
+        term.setBackgroundColor(colors.blue)
+        term.setTextColor(colors.white)
+        write(string.rep(" ", fieldWidth))
+        term.setCursorPos(fieldX, fieldY)
+        write(visible)
 
-        local actionY = h - 2
-        local actions = numeric
-            and {
-                {"BACK", 7, "INPUT_BACK"},
-                {"CLEAR", 7, "INPUT_CLEAR"},
-                {"SAVE", 8, "INPUT_SAVE"},
-                {"CANCEL", 9, "INPUT_CANCEL"}
-            }
-            or {
-                {"SPACE", 7, "INPUT_SPACE"},
-                {"BACK", 7, "INPUT_BACK"},
-                {"CLEAR", 7, "INPUT_CLEAR"},
-                {"SHIFT", 7, "INPUT_SHIFT"},
-                {"SAVE", 7, "INPUT_SAVE"},
-                {"CANCEL", 8, "INPUT_CANCEL"}
-            }
+        ui.button(saveX, buttonY, 8, "SAVE", ui.theme.green, true, "INPUT_SAVE")
+        ui.button(cancelX, buttonY, 9, "CANCEL", ui.theme.red, true, "INPUT_CANCEL")
+        ui.status("Keyboard input  |  arrows move cursor  |  Backspace/Delete edit", ui.theme.blue)
 
-        local totalWidth = 0
-        for _, item in ipairs(actions) do totalWidth = totalWidth + item[2] end
-        totalWidth = totalWidth + (#actions - 1)
-        local startX = math.max(1, math.floor((w - totalWidth) / 2) + 1)
+        local cursorOffset = math.max(0, math.min(fieldWidth - 1, cursor - viewStart))
+        term.setCursorPos(fieldX + cursorOffset, fieldY)
+        if term.setCursorBlink then term.setCursorBlink(true) end
+    end
 
-        for _, item in ipairs(actions) do
-            ui.button(startX, actionY, item[2], item[1], ui.theme.blue, true, item[3])
-            startX = startX + item[2] + 1
-        end
-
-        ui.status("Click the keys to edit. Save or cancel when finished.", ui.theme.blue)
-
-        local _, _, x, y = os.pullEvent("mouse_click")
-        local action = ui.getButton(x, y)
-
-        if action and action:sub(1, 11) == "INPUT_CHAR:" then
-            local char = action:sub(12)
-            if #value < maxLength and (not numeric or char:match("^[%d%.%-]$")) then
-                value = value .. char
+    while true do
+        draw()
+        local event, a, b, c = os.pullEvent()
+        if event == "char" or event == "paste" then
+            insertText(a)
+        elseif event == "key" then
+            if a == keyCodes.enter then
+                return finish(value, true)
+            elseif a == keyCodes.escape or a == keyCodes.esc then
+                return finish(nil, false)
+            elseif a == keyCodes.backspace and cursor > 1 then
+                value = value:sub(1, cursor - 2) .. value:sub(cursor)
+                cursor = cursor - 1
+            elseif a == keyCodes.delete and cursor <= #value then
+                value = value:sub(1, cursor - 1) .. value:sub(cursor + 1)
+            elseif a == keyCodes.left then
+                cursor = math.max(1, cursor - 1)
+            elseif a == keyCodes.right then
+                cursor = math.min(#value + 1, cursor + 1)
+            elseif a == keyCodes.home then
+                cursor = 1
+            elseif a == keyCodes["end"] then
+                cursor = #value + 1
             end
-        elseif action == "INPUT_SPACE" then
-            if #value < maxLength then value = value .. " " end
-        elseif action == "INPUT_BACK" then
-            value = value:sub(1, math.max(0, #value - 1))
-        elseif action == "INPUT_CLEAR" then
-            value = ""
-        elseif action == "INPUT_SHIFT" then
-            uppercase = not uppercase
-        elseif action == "INPUT_SAVE" then
-            return value, true
-        elseif action == "INPUT_CANCEL" then
-            return nil, false
+        elseif event == "mouse_click" then
+            local action = ui.getButton(b, c)
+            if action == "INPUT_SAVE" then
+                return finish(value, true)
+            elseif action == "INPUT_CANCEL" then
+                return finish(nil, false)
+            end
         end
     end
 end
