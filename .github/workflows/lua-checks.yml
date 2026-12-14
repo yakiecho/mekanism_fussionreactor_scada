@@ -24,3 +24,6 @@ jobs:
 
       - name: Run keycard authorization tests
         run: lua5.2 tests/keycard_auth_test.lua
+
+      - name: Run Ed25519 cryptographic test vectors
+        run: lua5.2 tests/keycard_crypto_test.lua

@@ -1,4 +1,19 @@
-package.path = "/SCADA/lib/?.lua;" .. package.path
+package.path = "./?.lua;./lib/?.lua;./lib/?/init.lua;" .. package.path
+
+-- Minimal ComputerCraft shims for ccryptolib's standalone Ed25519 verifier.
+package.preload["cc.expect"] = function()
+    return {
+        expect = function(_, value)
+            return value
+        end
+    }
+end
+
+if not os.epoch then
+    os.epoch = function()
+        return 1700000000000
+    end
+end
 
 local Crypto = require("KeycardCrypto")
 local ed25519 = require("ccryptolib.ed25519")
