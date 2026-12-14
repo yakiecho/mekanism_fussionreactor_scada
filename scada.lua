@@ -481,7 +481,7 @@ local function renderReactor(entry, data)
 
     local state = not data and "NO TELEMETRY" or
         (reactor.emergency and "SCRAM" or (data.status and "RUNNING" or "STANDBY"))
-    local stateColor = reactor.emergency or not data and colors.red or
+    local stateColor = (reactor.emergency or not data) and colors.red or
         (data and data.status and colors.lime or colors.orange)
     writeAt(m, 2, 4, "REACTOR: " .. state ..
         "  |  " .. (data and data.formed and "FORMED" or "NOT FORMED"),
