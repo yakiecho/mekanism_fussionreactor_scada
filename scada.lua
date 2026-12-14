@@ -120,12 +120,15 @@ end
 
 local function cardHandler()
     while true do
-        local _, readerName, scanId, card_raw = os.pullEvent("keycard_scan")
+        local _, readerName, scanId, card = os.pullEvent("keycard_scan")
         local keycardConfig = config.keycards or {}
+
         local reader = type(readerName) == "string" and peripheral.wrap(readerName) or nil
 
-        local decodeOk, card = pcall(encoder_lib.decodeBase64, encoder_lib, card_raw)
+        local decodeOk, card_data = pcall(encoder_lib.decodeBase64, encoder_lib, card.data)
         local allowed, result = false, "INVALID KEYCARD PAYLOAD"
+
+        card.data = card_data
 
         if decodeOk and type(card) == "table" then
             result = "ED25519 PUBLIC KEY UNAVAILABLE"
@@ -163,18 +166,19 @@ local function cardHandler()
                 reader.respond,
                 scanId,
                 allowed == true,
-                allowed and accessSeconds or 0
+                allowed and accessSeconds or 3
             )
 
             if not responseOk or responseResult == false then
-                logger:error("Keycard response failed: " .. tostring(responseResult))
+                logger:error("Keycard response failed: " .. tostring(responseResult) .. " " .. result)
             elseif allowed then
                 local record = result
                 local identity = tostring(record.holder or "unknown") ..
                     " / " .. tostring(record.name or record.id)
-                unlockPanel(record.role, identity)
-                logger:info("Keycard accepted: holder=" .. tostring(record.holder) ..
-                    " role=" .. tostring(record.role) .. " id=" .. tostring(record.id))
+                if panelLocked then
+                    unlockPanel(record.role, identity)
+                end
+                logger:info("Keycard accepted: holder=" .. tostring(record.holder))
             else
                 logger:warn("Keycard denied from " .. tostring(readerName) ..
                     ": " .. tostring(result))

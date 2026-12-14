@@ -329,16 +329,6 @@ local function issueCard()
         return
     end
 
-    refreshDevices()
-    local writtenData = insertedCard and insertedCard.data
-        and insertedCard.data.mekanism_scada or nil
-    if getCardId(insertedCard) ~= physicalId or type(writtenData) ~= "table"
-        or writtenData.signature ~= cardSignature then
-        rollbackIssuedCard(physicalId)
-        ui.message("CARD WRITE VERIFICATION FAILED", "The encoder did not return the signed data that SCADA expected. The card was revoked.", ui.theme.red)
-        return
-    end
-
     local record = {
         schemaVersion = 2,
         version = 1,

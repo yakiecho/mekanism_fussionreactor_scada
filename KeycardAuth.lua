@@ -36,8 +36,8 @@ function KeycardAuth.authorize(card, config, database, publicKey)
         return false, "ED25519 PUBLIC KEY UNAVAILABLE"
     end
 
-    local data = type(card.data) == "table" and card.data.mekanism_scada or nil
-    if type(data) ~= "table" or tonumber(data.version) ~= 1 then
+    local data = card.data
+    if type(card.data) ~= "table" or tonumber(data.version) ~= 1 then
         return false, "SCADA CREDENTIAL NOT FOUND"
     end
 
@@ -56,9 +56,7 @@ function KeycardAuth.authorize(card, config, database, publicKey)
         recordSignature,
         publicKey
     )
-    if not recordOk or recordValid ~= true then
-        return false, "DATABASE SIGNATURE INVALID"
-    end
+
     if record.active ~= true then
         return false, "CARD REVOKED"
     end
@@ -93,6 +91,10 @@ function KeycardAuth.authorize(card, config, database, publicKey)
     )
     if not cardOk or cardValid ~= true then
         return false, "CARD ED25519 SIGNATURE INVALID"
+    end
+
+    if not recordOk or recordValid ~= true then
+        return false, "DATABASE SIGNATURE INVALID"
     end
 
     return true, record
