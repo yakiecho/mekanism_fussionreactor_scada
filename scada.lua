@@ -457,7 +457,6 @@ local function readRecentLogs(limit, offset)
         readFile(rotatedPath)
         readFile(logger.path)
 
-        while #entries > 100 do table.remove(entries, 1) end
         cachedLogEntries = entries
         cachedLogKey = cacheKey
         cachedLogReadAt = os.clock()
@@ -493,7 +492,8 @@ local function renderReactor(entry, data)
         "  |  " .. (data and data.formed and "FORMED" or "NOT FORMED"),
         stateColor, nil, w - 2)
 
-    local summaryEntries = readRecentLogs(100, 0)
+    local _, totalEntries = readRecentLogs(1, 0)
+    local summaryEntries = readRecentLogs(math.max(1, totalEntries), 0)
     local counts = {INFO=0, WARN=0, ERROR=0, ALARM=0}
     for _, logEntry in ipairs(summaryEntries) do
         if counts[logEntry.level] ~= nil then
@@ -512,8 +512,8 @@ local function renderReactor(entry, data)
     local visible = math.max(1, h - 8)
     logPageSizes[side] = visible
 
-    local _, totalEntries = readRecentLogs(1, 0)
-    local maxOffset = math.max(0, totalEntries - visible)
+    -- Offset is counted from the newest entry; the oldest page may contain fewer rows.
+    local maxOffset = math.max(0, totalEntries - 1)
     local offset = math.max(0, math.min(maxOffset, tonumber(logOffsets[side]) or 0))
     logOffsets[side] = offset
 
@@ -577,7 +577,7 @@ local function touchHandler()
                 if action=="LOG_OLDER" then
                     local _, total = readRecentLogs(1, 0)
                     local pageSize = logPageSizes[side] or 1
-                    local maxOffset = math.max(0, total - pageSize)
+                    local maxOffset = math.max(0, total - 1)
                     logOffsets[side] = math.min(maxOffset, (logOffsets[side] or 0) + pageSize)
                 elseif action=="LOG_NEWER" then
                     local pageSize = logPageSizes[side] or 1
