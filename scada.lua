@@ -12,6 +12,11 @@ if config.systemSetupPrompted ~= true then
     config = dofile("/SCADA/config.lua")
 end
 
+local codec = require("cc.base64")
+local Base64 = require("Base64")
+
+local encoder_lib = Base64:new(codec)
+
 local Logger = require("Logger")
 local AlarmManager = require("AlarmManager")
 local ReactorClass = require("FissionReactor")
@@ -115,9 +120,11 @@ end
 
 local function cardHandler()
     while true do
-        local _, readerName, scanId, card = os.pullEvent("keycard_scan")
+        local _, readerName, scanId, card_raw = os.pullEvent("keycard_scan")
         local keycardConfig = config.keycards or {}
         local reader = type(readerName) == "string" and peripheral.wrap(readerName) or nil
+
+        card = encoder_lib:decodeBase64(card_raw)
 
         local allowed, result = false, "ED25519 PUBLIC KEY UNAVAILABLE"
         if keycardPublicKey then
