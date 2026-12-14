@@ -439,7 +439,7 @@ local function readRecentLogs(limit)
             pcall(handle.close)
             if not readOk or type(content) ~= "string" then return end
 
-            for line in content:gmatch("[^\\r\\n]+") do
+            for line in content:gmatch("[^\r\n]+") do
                 local timestamp, level, message =
                     line:match("^%[([^%]]+)%]%s*%[([^%]]+)%]%s*(.*)$")
                 if timestamp then
