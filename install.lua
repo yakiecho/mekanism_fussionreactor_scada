@@ -305,8 +305,8 @@ local function install()
     end
 
     migrateConfig()
-    swapInstallation()
     installStartup()
+    swapInstallation()
 
     if fs.exists(CONFIG_BACKUP) then
         fs.delete(CONFIG_BACKUP)
@@ -326,5 +326,4 @@ if not ok then
     local message = tostring(reason or "Unknown error")
     drawProgress("INSTALLATION FAILED", message, 0, 0, false,
         "Previous SCADA files were kept when possible.")
-    printError(message)
 end
