@@ -90,7 +90,10 @@ function SafetyController:precheck(data, mode)
     end
 
     local ok = #issues == 0
-    local message = ok and nil or table.concat(issues, "; ")
+    local message
+    if not ok then
+        message = table.concat(issues, "; ")
+    end
 
     if not ok then
         if message ~= self.lastFailure and self.logger then
