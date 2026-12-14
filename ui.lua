@@ -263,18 +263,12 @@ function ui.button(x,y,w,text,color,enabled,action)
     term.setCursorPos(x,y)
     write(string.rep(" ",w))
 
-    term.setCursorPos(
-        x+math.floor((w-#text)/2),
-        y
-    )
+    local displayText = tostring(text):sub(1, math.max(1, w))
+    local textX = x + math.max(0, math.floor((w - #displayText) / 2))
+    term.setCursorPos(textX, y)
 
-    if enabled then
-        term.setTextColor(ui.theme.text)
-    else
-        term.setTextColor(ui.theme.text)
-    end
-
-    write(text)
+    term.setTextColor(ui.theme.text)
+    write(displayText)
 
     table.insert(buttons,{
         x=x,
