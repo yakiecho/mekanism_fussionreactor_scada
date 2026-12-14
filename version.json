@@ -1,13 +1,12 @@
 {
-    "version": "1.4.0",
-    "build": 6,
-    "date": "2026-12-14",
+    "version": "1.4.1",
+    "build": 7,
+    "date": "2026-12-15",
     "changelog": [
-        "Add a separate signed keycard database",
-        "Add Ed25519 card and database signatures using CCryptoLib 1.3.1",
-        "Add holder, card name, role, physical ID, issue time and active status records",
-        "Enforce viewer, operator and admin permissions in SCADA controls",
-        "Add card revocation and reactivation with signed database state",
-        "Vendor CCryptoLib modules and preserve its license"
+        "Keep Ed25519 card signatures only in RFID card data",
+        "Add migration for existing keycard database records",
+        "Correct terminal and monitor touch hitbox coordinates",
+        "Replace the virtual keyboard with standard keyboard text editing",
+        "Handle malformed RFID scan payloads without stopping SCADA"
     ]
 }
