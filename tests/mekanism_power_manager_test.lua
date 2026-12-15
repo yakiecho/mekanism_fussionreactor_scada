@@ -24,8 +24,7 @@ local devices = {
         getEnergyUsage = function() return 60 end,
     },
     mekanism_machine_without_usage_api = {
-        getEnergy = function() return 10 end,
-        getMaxEnergy = function() return 100 end,
+        getComparatorLevel = function() return 7 end,
     },
     induction_matrix = {
         getLastInput = function() return 50 end,
