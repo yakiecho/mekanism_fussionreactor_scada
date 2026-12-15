@@ -1,6 +1,8 @@
 local AutoController = {}
 AutoController.__index = AutoController
 
+local EPSILON = 0.000001
+
 local function finite(value)
     return type(value) == "number"
         and value == value
@@ -8,20 +10,58 @@ local function finite(value)
         and value ~= -math.huge
 end
 
+local function number(value, fallback)
+    value = tonumber(value)
+    if finite(value) then return value end
+    return fallback
+end
+
 local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))
 end
 
+local function lowResourceFactor(value, threshold)
+    if not finite(value) then return 1 end
+    if threshold <= 0 then return value > 0 and 1 or 0 end
+    return clamp(value / threshold, 0, 1)
+end
+
+local function highBufferFactor(value, threshold)
+    if not finite(value) then return 1 end
+    if value <= threshold then return 1 end
+    if threshold >= 1 then return 0 end
+    return clamp((1 - value) / (1 - threshold), 0, 1)
+end
+
+local function getStorageState(mek, cfg)
+    local highThreshold = clamp(number(cfg.autoStorageHigh, 0.90), 0, 1)
+    local lowThreshold = clamp(number(cfg.autoStorageLow, 0.20), 0, 1)
+    local high, low, count = false, false, 0
+
+    for _, storage in ipairs(mek.storage or {}) do
+        if type(storage) == "table" and finite(storage.chargePercent) then
+            count = count + 1
+            high = high or storage.chargePercent >= highThreshold
+            low = low or storage.chargePercent <= lowThreshold
+        end
+    end
+
+    return high, low, count
+end
+
 function AutoController:new(config, reactor, logger, moreRed)
+    config = type(config) == "table" and config or {}
     return setmetatable({
-        config = config or {},
+        config = config,
         reactor = reactor,
         logger = logger,
         moreRed = moreRed,
-        enabled = config and config.autoEnabled == true or false,
+        enabled = config.autoEnabled == true,
         lastAction = 0,
         lastReason = "IDLE",
-        lastDecision = "IDLE"
+        lastDecision = "IDLE",
+        lastTargetRate = nil,
+        lastCalculation = nil
     }, self)
 end
 
@@ -30,6 +70,8 @@ function AutoController:setEnabled(value)
     if self.enabled == nextValue then return self.enabled end
     self.enabled = nextValue
     self.lastReason = self.enabled and "WAITING FOR TELEMETRY" or "DISABLED"
+    self.lastTargetRate = nil
+    self.lastCalculation = nil
     if self.logger then
         self.logger:info("Automatic burn control " .. (self.enabled and "enabled" or "disabled"))
     end
@@ -53,130 +95,174 @@ function AutoController:step(data, energy)
     end
 
     local cfg = self.config
-    local current = tonumber(data.burnRate)
-    local temperature = tonumber(data.temperature)
-    local maxRate = tonumber(data.maxBurnRate)
-    if not finite(current) or not finite(temperature) or not finite(maxRate) then
+    local current = number(data.burnRate)
+    local temperature = number(data.temperature)
+    local maxRate = number(data.maxBurnRate)
+    if not finite(current) or not finite(temperature) or not finite(maxRate)
+        or maxRate < 0 then
         self.lastReason = "INVALID REACTOR TELEMETRY"
         return false, self.lastReason
     end
 
-    local step = math.max(0.01, tonumber(cfg.autoBurnStep) or 0.1)
-    local minCoolant = tonumber(cfg.minCoolant) or 0.2
-    local maxWaste = tonumber(cfg.maxWaste) or 0.9
-    local minFuel = tonumber(cfg.minFuel) or 0.1
+    local targetTemperature = number(cfg.autoTargetTemperature, 650)
+    local deadband = math.max(0, number(cfg.autoDeadband, 15))
+    local temperatureGain = math.max(0, number(cfg.autoTemperatureGain, 0.01))
+    local now = os.clock and os.clock() or 0
+    local minInterval = math.max(0, number(cfg.autoActionInterval, 1))
 
-    local coolantWarn = clamp(
-        tonumber(cfg.autoCoolantWarn) or math.max(minCoolant + 0.15, 0.35), 0.05, 0.95)
-    local fuelWarn = clamp(
-        tonumber(cfg.autoFuelWarn) or math.min(minFuel + 0.15, 0.25), 0.01, 0.95)
-    local wasteWarn = clamp(
-        tonumber(cfg.autoWasteWarn) or math.min(maxWaste - 0.12, 0.75), 0.05, 0.99)
-    local heatedWarn = clamp(tonumber(cfg.autoHeatedCoolantWarn) or 0.85, 0.05, 0.99)
-    local steamWarn = clamp(tonumber(cfg.autoHighSteamPercent) or 0.85, 0.05, 0.99)
-    local reserveWarn = clamp(tonumber(cfg.autoEmergencyCoolantWarn) or 0.35, 0.05, 0.99)
+    local coolantWarn = clamp(number(cfg.autoCoolantWarn, 0.35), 0.01, 0.99)
+    local fuelWarn = clamp(number(cfg.autoFuelWarn, 0.25), 0.01, 0.99)
+    local wasteWarn = clamp(number(cfg.autoWasteWarn, 0.75), 0.01, 0.99)
+    local heatedWarn = clamp(number(cfg.autoHeatedCoolantWarn, 0.85), 0.01, 0.99)
+    local steamWarn = clamp(number(cfg.autoHighSteamPercent, 0.85), 0.01, 0.99)
+    local reserveWarn = clamp(number(cfg.autoEmergencyCoolantWarn, 0.35), 0.01, 0.99)
 
-    local direction, reason = 0, "TEMPERATURE CONTROL"
-    local reserveLow = type(energy) == "table"
-        and finite(energy.reserveCoolantMinimumPercent)
-        and energy.reserveCoolantMinimumPercent <= reserveWarn
-    local coolantLow = finite(tonumber(data.coolantPercent))
-        and data.coolantPercent <= coolantWarn
-    local fuelLow = finite(tonumber(data.fuelPercent))
-        and data.fuelPercent <= fuelWarn
-    local wasteHigh = finite(tonumber(data.wastePercent))
-        and data.wastePercent >= wasteWarn
-    local heatedHigh = finite(tonumber(data.heatedCoolantPercent))
-        and data.heatedCoolantPercent >= heatedWarn
+    local coolant = number(data.coolantPercent)
+    local fuel = number(data.fuelPercent)
+    local waste = number(data.wastePercent)
+    local heated = number(data.heatedCoolantPercent)
+    local reserve = type(energy) == "table"
+        and number(energy.reserveCoolantMinimumPercent) or nil
 
-    local steamHigh = false
+    local steam = nil
     if type(energy) == "table" and type(energy.devices) == "table" then
         for _, device in ipairs(energy.devices) do
-            if device.kind == "mekanism_turbine"
-                and finite(device.steamPercent)
-                and device.steamPercent >= steamWarn then
-                steamHigh = true
-                break
+            if type(device) == "table" and device.kind == "mekanism_turbine"
+                and finite(device.steamPercent) then
+                steam = steam and math.max(steam, device.steamPercent) or device.steamPercent
             end
         end
     end
+
+    local reserveLow = reserve ~= nil and reserve <= reserveWarn
+    local coolantLow = coolant ~= nil and coolant <= coolantWarn
+    local fuelLow = fuel ~= nil and fuel <= fuelWarn
+    local wasteHigh = waste ~= nil and waste >= wasteWarn
+    local heatedHigh = heated ~= nil and heated >= heatedWarn
+    local steamHigh = steam ~= nil and steam >= steamWarn
 
     self:setOutput("emergencyCoolant", reserveLow or coolantLow)
     self:setOutput("steamBypass", steamHigh)
 
-    -- Resource and waste warnings take priority over production targets.
-    if reserveLow then
-        direction, reason = -1, "EMERGENCY COOLANT RESERVE LOW"
-    elseif coolantLow then
-        direction, reason = -1, "REACTOR COOLANT LOW"
-    elseif heatedHigh then
-        direction, reason = -1, "HEATED COOLANT BUFFER HIGH"
-    elseif steamHigh then
-        direction, reason = -1, "TURBINE STEAM BUFFER HIGH"
-    elseif wasteHigh then
-        direction, reason = -1, "WASTE BUFFER HIGH"
-    elseif fuelLow then
-        direction, reason = -1, "FUEL RESERVE LOW"
-    else
-        local target = tonumber(cfg.autoTargetTemperature) or 650
-        local deadband = math.max(1, tonumber(cfg.autoDeadband) or 15)
+    -- Temperature controller: calculate the full setpoint from the measured error.
+    local temperatureError = targetTemperature - temperature
+    local targetRate = current
+    local reason = "WITHIN CONTROL BAND"
 
-        -- The operator explicitly enables this only after checking that the attached
-        -- Mekanism generators, turbines and consumers belong to one electrical system.
-        local mek = type(energy) == "table" and energy.mek or nil
-        local useBalance = cfg.power and cfg.power.autoBalanceMekanism == true
-            and type(mek) == "table"
-            and (tonumber(mek.generatorCount) or 0) + (tonumber(mek.turbineCount) or 0) > 0
-            and (tonumber(mek.consumerCount) or 0) > 0
-            and finite(mek.production) and finite(mek.consumption)
+    if temperatureError > deadband then
+        targetRate = current + (temperatureError - deadband) * temperatureGain
+        reason = "TEMPERATURE BELOW TARGET"
+    elseif temperatureError < -deadband then
+        targetRate = current - (math.abs(temperatureError) - deadband) * temperatureGain
+        reason = "TEMPERATURE ABOVE TARGET"
+    end
+    targetRate = clamp(targetRate, 0, maxRate)
 
-        if useBalance then
-            local balance = mek.production - mek.consumption
-            local margin = math.max(1, mek.consumption * (tonumber(cfg.autoEnergyMargin) or 0.15))
-            local storageHigh, storageLow = false, false
-            local storageCount = 0
+    -- Power balancing estimates the required reactor rate from the measured
+    -- generation/load ratio. A full storage system and idle load are treated
+    -- as a surplus condition, so AUTO does not keep producing into a full grid.
+    local mek = type(energy) == "table" and energy.mek or nil
+    local useBalance = cfg.power and cfg.power.autoBalanceMekanism == true
+        and type(mek) == "table"
+        and (number(mek.generatorCount, 0) + number(mek.turbineCount, 0)) > 0
+        and number(mek.consumerCount, 0) > 0
+        and finite(mek.production) and finite(mek.consumption)
 
-            for _, storage in ipairs(mek.storage or {}) do
-                if finite(storage.chargePercent) then
-                    storageCount = storageCount + 1
-                    storageHigh = storageHigh or storage.chargePercent >=
-                        (tonumber(cfg.autoStorageHigh) or 0.9)
-                    storageLow = storageLow or storage.chargePercent <=
-                        (tonumber(cfg.autoStorageLow) or 0.2)
-                end
-            end
+    if useBalance then
+        local production = math.max(0, mek.production)
+        local consumption = math.max(0, mek.consumption)
+        local margin = math.max(1, consumption * math.max(0, number(cfg.autoEnergyMargin, 0.15)))
+        local storageHigh, storageLow, storageCount = getStorageState(mek, cfg)
 
-            if balance > margin and (storageHigh or storageCount == 0) then
-                direction, reason = -1, "MEKANISM GENERATION EXCEEDS LOAD"
-            elseif balance < -margin and (storageLow or storageCount == 0) then
-                direction, reason = 1, "MEKANISM LOAD EXCEEDS GENERATION"
-            end
-        end
-
-        if direction == 0 then
-            if temperature > target + deadband then
-                direction, reason = -1, "TEMPERATURE ABOVE TARGET"
-            elseif temperature < target - deadband then
-                direction, reason = 1, "TEMPERATURE BELOW TARGET"
+        if production > consumption + margin and (storageHigh or storageCount == 0) then
+            if production > 0 then
+                targetRate = math.min(targetRate, current * consumption / production)
             else
-                reason = "WITHIN CONTROL BAND"
+                targetRate = 0
             end
+            reason = consumption <= 0 and "MEKANISM LOAD IDLE" or
+                "MEKANISM GENERATION EXCEEDS LOAD"
+        elseif consumption > production + margin and (storageLow or storageCount == 0) then
+            if production > EPSILON then
+                targetRate = math.max(targetRate, current * consumption / production)
+            else
+                targetRate = maxRate
+            end
+            reason = "MEKANISM LOAD EXCEEDS GENERATION"
         end
     end
 
+    -- Resource limits are applied after temperature and power demand. Each
+    -- buffer produces a continuous rate limit instead of a fixed -1 step.
+    local limits = {}
+    if reserve ~= nil then
+        limits[#limits + 1] = {
+            factor = lowResourceFactor(reserve, reserveWarn),
+            reason = "EMERGENCY COOLANT RESERVE LOW"
+        }
+    end
+    if coolant ~= nil then
+        limits[#limits + 1] = {
+            factor = lowResourceFactor(coolant, coolantWarn),
+            reason = "REACTOR COOLANT LOW"
+        }
+    end
+    if fuel ~= nil then
+        limits[#limits + 1] = {
+            factor = lowResourceFactor(fuel, fuelWarn),
+            reason = "FUEL RESERVE LOW"
+        }
+    end
+    if waste ~= nil then
+        limits[#limits + 1] = {
+            factor = highBufferFactor(waste, wasteWarn),
+            reason = "WASTE BUFFER HIGH"
+        }
+    end
+    if heated ~= nil then
+        limits[#limits + 1] = {
+            factor = highBufferFactor(heated, heatedWarn),
+            reason = "HEATED COOLANT BUFFER HIGH"
+        }
+    end
+    if steam ~= nil then
+        limits[#limits + 1] = {
+            factor = highBufferFactor(steam, steamWarn),
+            reason = "TURBINE STEAM BUFFER HIGH"
+        }
+    end
+
+    local limitingFactor, limitingReason = 1, nil
+    for _, limit in ipairs(limits) do
+        if limit.factor < limitingFactor then
+            limitingFactor = limit.factor
+            limitingReason = limit.reason
+        end
+    end
+
+    if limitingFactor < 1 then
+        targetRate = math.min(targetRate, maxRate * limitingFactor)
+        reason = limitingReason or reason
+    end
+
+    targetRate = clamp(targetRate, 0, maxRate)
     self.lastReason = reason
     self.lastDecision = reason
-    if direction == 0 then return true, reason end
+    self.lastTargetRate = targetRate
+    self.lastCalculation = {
+        currentRate = current,
+        targetRate = targetRate,
+        temperatureError = temperatureError,
+        resourceFactor = limitingFactor,
+        reason = reason
+    }
 
-    local now = os.clock and os.clock() or 0
-    local minInterval = math.max(0, tonumber(cfg.autoActionInterval) or 1)
-    if now - self.lastAction < minInterval then
-        return true, "RATE LIMITED: " .. reason
+    if math.abs(targetRate - current) < EPSILON then
+        return true, reason
     end
 
-    local targetRate = clamp(current + direction * step, 0, maxRate)
-    if math.abs(targetRate - current) < 0.000001 then
-        return true, "BURN LIMIT REACHED: " .. reason
+    if now - self.lastAction < minInterval then
+        return true, "RATE LIMITED: " .. reason
     end
 
     local ok, result = self.reactor:setBurnRate(targetRate)
@@ -184,12 +270,15 @@ function AutoController:step(data, energy)
         self.lastAction = now
         if self.logger then
             self.logger:info(string.format(
-                "AUTO set burn rate %.3f -> %.3f: %s", current, targetRate, reason))
+                "AUTO calculated burn rate %.3f -> %.3f (resource factor %.3f): %s",
+                current, targetRate, limitingFactor, reason))
         end
         return true, reason
     end
 
-    if self.logger then self.logger:warn("AUTO burn-rate change failed: " .. tostring(result)) end
+    if self.logger then
+        self.logger:warn("AUTO burn-rate change failed: " .. tostring(result))
+    end
     return false, result
 end
 
