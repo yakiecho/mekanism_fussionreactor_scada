@@ -61,43 +61,36 @@ end
 
 
 function ui.title(text)
-
     local w = term.getSize()
+    text = tostring(text or ""):sub(1, w)
 
     term.setBackgroundColor(ui.theme.panel)
     term.setTextColor(ui.theme.text)
+    term.setCursorPos(1, 1)
+    write(string.rep(" ", w))
 
-    term.setCursorPos(1,1)
-    write(string.rep(" ",w))
-
-    term.setCursorPos(
-        math.floor((w-#text)/2)+1,
-        1
-    )
-
-    write(text)
-
-    term.setBackgroundColor(ui.theme.bg)
-
-end
-
-
-function ui.status(text,color)
-
-    local w,h = term.getSize()
-
-    term.setBackgroundColor(color or ui.theme.panel)
-    term.setTextColor(colors.white)
-
-    term.setCursorPos(1,h)
-    write(string.rep(" ",w))
-
-    term.setCursorPos(1,h)
+    local x = math.max(1, math.floor((w - #text) / 2) + 1)
+    term.setCursorPos(x, 1)
     write(text)
 
     term.setBackgroundColor(ui.theme.bg)
     term.setTextColor(ui.theme.text)
+end
 
+
+function ui.status(text, color)
+    local w, h = term.getSize()
+    text = tostring(text or ""):sub(1, w)
+
+    term.setBackgroundColor(color or ui.theme.panel)
+    term.setTextColor(colors.white)
+    term.setCursorPos(1, h)
+    write(string.rep(" ", w))
+    term.setCursorPos(1, h)
+    write(text)
+
+    term.setBackgroundColor(ui.theme.bg)
+    term.setTextColor(ui.theme.text)
 end
 
 
@@ -139,21 +132,16 @@ end
 
 
 function ui.label(x, y, text, color, bgcolor)
+    local w, h = term.getSize()
+    x, y = math.floor(tonumber(x) or 1), math.floor(tonumber(y) or 1)
+    if y < 1 or y > h or x > w then return end
+    x = math.max(1, x)
+    text = tostring(text or ""):sub(1, math.max(0, w - x + 1))
 
     term.setCursorPos(x, y)
-
-    if color then
-        term.setTextColor(color)
-    else
-        term.setTextColor(ui.theme.text)
-    end
-
-    if bgcolor then
-        term.setBackgroundColor(bgcolor)
-    end
-
+    term.setTextColor(color or ui.theme.text)
+    if bgcolor then term.setBackgroundColor(bgcolor) end
     write(text)
-
     term.setTextColor(ui.theme.text)
 end
 
