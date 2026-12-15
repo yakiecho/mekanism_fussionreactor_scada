@@ -53,8 +53,6 @@ local failedPins, lockoutUntil = 0, 0
 local buttons, monitors = {}, {}
 local latestData, lastTelemetry = nil, 0
 local latestEnergy = mekPower:getSnapshot()
-local desiredRunning = false
-local unauthorizedStartLatched = false
 local pollHealthy, pollReason, safetyHealthy = false, "WAITING FOR FIRST POLL", false
 local pollBeat, pollCount = false, 0
 local history, graphLastSample = {}, {}
@@ -981,13 +979,11 @@ local function touchHandler()
                         auto:setEnabled(false)
                         local ok,msg=reactor:start()
                         if ok then
-                            desiredRunning=true
                             moreRed:setSignal("emergencyStop", false)
                             moreRed:setSignal("emergencyCoolant", false)
                         end
                         logResult(ok,msg,"START")
                     elseif action=="STOP" then
-                        desiredRunning=false
                         auto:setEnabled(false)
                         local ok,msg=reactor:stop()
                         if not reactor.emergency then moreRed:setSignal("emergencyStop", false) end
@@ -1004,7 +1000,6 @@ local function touchHandler()
                         auto:setEnabled(false)
                         local ok,msg=reactor:resetAlarm()
                         if ok then
-                            desiredRunning=false
                             moreRed:setSignal("emergencyStop", false)
                             moreRed:setSignal("emergencyCoolant", false)
                             moreRed:setSignal("steamBypass", false)
@@ -1013,7 +1008,7 @@ local function touchHandler()
                     elseif action=="AUTO" then
                         if auto.enabled then
                             auto:setEnabled(false)
-                        elseif desiredRunning and latestData and latestData.status == true
+                        elseif latestData and latestData.status == true
                             and reactor.emergency ~= true then
                             auto:setEnabled(true)
                         else
@@ -1073,42 +1068,20 @@ local function safetyLoop()
             reactor:scram(pollReason, true)
             moreRed:setSignal("emergencyStop", true)
             moreRed:setSignal("emergencyCoolant", true)
-            unauthorizedStartLatched = false
         else
             latestData = data
             lastTelemetry = os.clock()
             pollHealthy = type(data.telemetryErrors) ~= "table" or next(data.telemetryErrors) == nil
 
-            if data.status == false then
-                unauthorizedStartLatched = false
-            end
-
-            if data.status == true and not desiredRunning then
-                pollReason = "UNAUTHORIZED MANUAL ACTIVATION"
+            local ok, reason = safety:precheck(data)
+            if not ok then
+                pollReason = reason
                 safetyHealthy = false
                 desiredRunning = false
                 auto:setEnabled(false)
-                if not unauthorizedStartLatched then
-                    logger:alarm("Manual reactor activation detected outside SCADA. Issuing SCRAM.")
-                    unauthorizedStartLatched = true
-                end
-                reactor:scram(pollReason, true)
-            else
-                if data.status == false and desiredRunning and not reactor.emergency then
-                    desiredRunning = false
-                    auto:setEnabled(false)
-                    logger:warn("Reactor was stopped outside SCADA. AUTO disabled.")
-                end
-
-                local ok, reason = safety:precheck(data)
-                if not ok then
-                    pollReason = reason
-                    safetyHealthy = false
-                    desiredRunning = false
-                    auto:setEnabled(false)
-                    reactor:scram(reason, true)
-                end
+                reactor:scram(reason, true)
             end
+
             updateRedstoneInterlocks(data)
         end
 
