@@ -68,7 +68,7 @@ AUTO calculates a complete burn-rate target on every control cycle instead of ch
 
 Optional Mekanism power balancing adjusts the calculated target using measured generation and machine load. It reduces production when generation exceeds demand and storage is high. It increases production when demand exceeds generation and storage is low. If measured load is idle and storage is high, AUTO calculates a zero target. Resource constraints always override a power deficit.
 
-Power balancing is optional. Enable it only when the scanned generators, turbines, machines and storage devices belong to the same electrical system. Peripheral discovery does not reveal the physical cable topology. AUTO never starts a stopped reactor.
+Power balancing is optional. Enable it only when the scanned generators, turbines, machines and storage devices belong to the same electrical system. Peripheral discovery does not reveal the physical cable topology. If a required Mekanism reading is missing, AUTO disables power balancing for that cycle instead of calculating demand from incomplete data. Temperature and reactor-resource control remain active. AUTO never starts a stopped reactor.
 
 Common AUTO settings in `config.lua`:
 
