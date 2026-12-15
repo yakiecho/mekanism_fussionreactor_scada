@@ -171,6 +171,8 @@ local function updateFromManifest(remote, localVersion, localManifest, source)
         if localRevision then
             needsUpdate = needsUpdate or revision > localRevision
         else
+            -- Migration from pre-manifest installations uses the installed
+            -- semantic version/build, not file hashes.
             local itemCode = tonumber(item.version_code) or oldCode
             local itemBuild = tonumber(item.build) or oldBuild
             needsUpdate = needsUpdate or itemCode > oldCode or
