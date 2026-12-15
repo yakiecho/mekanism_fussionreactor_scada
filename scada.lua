@@ -43,6 +43,7 @@ local safety = SafetyController:new(reactor, logger)
 local mekPower = MekanismPowerManager:new(config, logger)
 local moreRed = MoreRedControl:new(config, logger)
 local auto = AutoController:new(config, reactor, logger, moreRed)
+local systemLoaded = false
 
 local shaFile = fs.exists("/SCADA/sha256.lua") and "/SCADA/sha256.lua" or "sha256.lua"
 dofile(shaFile)
@@ -261,10 +262,22 @@ local function drawLoading(entry)
         math.max(1, math.floor(h / 2) - 2), title, colors.cyan, nil, w)
     writeAt(m, math.max(1, math.floor((w - #loading) / 2) + 1),
         math.max(1, math.floor(h / 2)), loading, colors.white, nil, w)
-    writeAt(m, 2, math.min(h, math.floor(h / 2) + 2),
-        "INITIALIZING TELEMETRY / ACCESS / DEVICES", colors.gray, nil, w - 3)
     writeAt(m, w, 1, math.floor(os.clock() * 2) % 2 == 0 and "*" or ".",
         colors.lime, nil, 1)
+end
+
+local function drawTurnOff(entry)
+    local m = entry.object
+    local w, h = m.getSize()
+    m.setBackgroundColor(colors.black)
+    m.setTextColor(colors.white)
+    m.clear()
+    local title = "MEKANISM FISSION SCADA"
+    local shutdown = "SYSTEM IS OFFLINE"
+    writeAt(m, math.max(1, math.floor((w - #title) / 2) + 1),
+        math.max(1, math.floor(h / 2) - 2), title, colors.cyan, nil, w)
+    writeAt(m, math.max(1, math.floor((w - #shutdown) / 2) + 1),
+        math.max(1, math.floor(h / 2)), shutdown, colors.red, nil, w)
 end
 
 local function drawMonitorOverlay(entry, data)
@@ -1343,7 +1356,12 @@ local function touchHandler()
                             moreRed:setSignal("emergencyStop", true)
                             moreRed:setSignal("emergencyCoolant", true)
                             if requested=="reboot" then os.reboot()
-                            else os.shutdown() end
+                            else
+                                for _, entry in ipairs(monitors) do
+                                    local __, ok = pcall(drawTurnOff, entry)
+                                    end
+                                os.shutdown()
+                            end
                         end
                     elseif action=="SYSTEM_SETTINGS" and panelRole=="admin" then
                         logger:info("Opening system_setup from MainSCADA")
@@ -1579,7 +1597,6 @@ local function autoLoop()
     end
 end
 
-local startupUntil = os.clock() + math.max(0, tonumber(config.loadingScreenSeconds) or 1.5)
 for _, entry in ipairs(monitors) do
     local ok, err = pcall(drawLoading, entry)
     if not ok then logger:warn("Loading screen failed [" .. entry.name .. "]: " .. tostring(err)) end
@@ -1587,7 +1604,7 @@ end
 
 local function displayLoop()
     while true do
-        if os.clock() < startupUntil then
+        if not systemLoaded then
             for _, entry in ipairs(monitors) do
                 local ok, err = pcall(drawLoading, entry)
                 if not ok then logger:error("Loading screen failed [" .. entry.name .. "]: " .. tostring(err)) end
@@ -1613,5 +1630,6 @@ local function displayLoop()
 end
 
 logger:info("SCADA started with "..#monitors.." display(s)")
+systemLoaded = true
 parallel.waitForAll(safetyLoop,infoLoop,powerLoop,autoLoop,displayLoop,
-    touchHandler,cardHandler,function() alarm:run() end)
+touchHandler,cardHandler,function() alarm:run() end)
