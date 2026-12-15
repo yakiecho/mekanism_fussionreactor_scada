@@ -6,6 +6,7 @@ local roles = {
     {id="graph", label="Telemetry graph", description="Configurable live history charts"},
     {id="sensors", label="Sensor panel", description="Polling, safety, peripheral and alarm LEDs"},
     {id="reactor", label="Reactor status", description="Compact reactor state and diagnostics"},
+    {id="power", label="Power distribution", description="Live generator, load, battery, tank and turbine telemetry"},
     {id="unused", label="Unused", description="Do not render a SCADA screen here"},
 }
 
@@ -13,7 +14,9 @@ local selectedMonitor, selectedRole = 1, 1
 local monitorScroll, roleScroll = 0, 0
 local graphFields = {
     "temperature", "burnRate", "actualBurnRate", "fuelPercent",
-    "coolantPercent", "wastePercent", "heatedCoolantPercent", "damage"
+    "coolantPercent", "wastePercent", "heatedCoolantPercent", "damage",
+    "mekProduction", "mekConsumption", "powerGridSource", "powerGridLoad",
+    "reserveCoolantPercent"
 }
 
 local function detectMonitors()
@@ -125,10 +128,11 @@ local function draw(names)
 
     local desc=roles[selectedRole].description
     ui.label(3,h-4,desc,ui.theme.textDark,nil)
-    ui.button(2,h-2,8,"ASSIGN",ui.theme.green,#names>0)
-    ui.button(w-34,h-2,10,"< MON",ui.theme.gray,monitorScroll>0)
-    ui.button(w-23,h-2,10,"MON >",ui.theme.gray,monitorScroll+visible<#names)
-    ui.button(w-12,h-2,10,"FINISH",ui.theme.green,true)
+    ui.button(2,h-2,8,"ASSIGN",ui.theme.green,#names>0,"ASSIGN")
+    ui.button(10,h-2,7,"PWR CFG",ui.theme.blue,roles[selectedRole].id=="power","POWER_CONFIG")
+    ui.button(w-34,h-2,10,"< MON",ui.theme.gray,monitorScroll>0,"MON_PREV")
+    ui.button(w-23,h-2,10,"MON >",ui.theme.gray,monitorScroll+visible<#names,"MON_NEXT")
+    ui.button(w-12,h-2,10,"FINISH",ui.theme.green,true,"FINISH")
     ui.status(tostring(#names).." monitor(s) detected  |  "..tostring(selectedMonitor).."/"..tostring(math.max(1,#names)).." selected",ui.theme.blue)
 end
 
@@ -144,35 +148,125 @@ if #names==0 then
         "Connect at least one monitor to use the SCADA display.",
         "You can run this setup again after connecting monitors."
     })
-    ui.button(math.max(2,w-14),h-2,12,"FINISH",ui.theme.green,true)
+    ui.button(math.max(2,w-14),h-2,12,"FINISH",ui.theme.green,true,"FINISH")
     while true do
-        local _,_,x,y=os.pullEvent("mouse_click")
-        if ui.getButton(x,y)=="FINISH" then break end
+        local event,a,b,c=os.pullEvent()
+        if event=="mouse_click" and ui.getButton(b,c)=="FINISH" then break end
+        if event=="key" and a==keys.enter then break end
     end
 else
+    local focus="roles"
+
+    local function keepVisible()
+        local _,h=term.getSize()
+        local visible=math.max(1,h-9)
+        if selectedMonitor<=monitorScroll then
+            monitorScroll=math.max(0,selectedMonitor-1)
+        elseif selectedMonitor>monitorScroll+visible then
+            monitorScroll=selectedMonitor-visible
+        end
+        if selectedRole<=roleScroll then
+            roleScroll=math.max(0,selectedRole-1)
+        elseif selectedRole>roleScroll+visible then
+            roleScroll=selectedRole-visible
+        end
+        monitorScroll=math.max(0,math.min(math.max(0,#names-visible),monitorScroll))
+        roleScroll=math.max(0,math.min(math.max(0,#roles-visible),roleScroll))
+    end
+
+    local function assignSelected()
+        if #names==0 then return end
+        local name=names[selectedMonitor]
+        local role=roles[selectedRole].id
+        if role=="unused" then
+            config.displays[name]=nil
+        else
+            config.displays[name]=role
+        end
+    end
+
+    local function openPowerConfig()
+        dofile("/SCADA/setup_scenario/power_setup.lua")
+        local saved=dofile("/SCADA/config.lua")
+        config.power=saved.power or config.power
+        config.moreRed=saved.moreRed or config.moreRed
+    end
+
     while true do
         selectedMonitor=math.max(1,math.min(selectedMonitor,#names))
         selectedRole=math.max(1,math.min(selectedRole,#roles))
+        keepVisible()
         draw(names)
-        local _,_,x,y=os.pullEvent("mouse_click")
-        local b=ui.getButton(x,y)
-        local visible=math.max(1,select(2,term.getSize())-9)
-        if b=="ASSIGN" then
-            local name=names[selectedMonitor]
-            local role=roles[selectedRole].id
-            if role=="unused" then config.displays[name]=nil else config.displays[name]=role end
-        elseif b=="GRAPH" then
-            configureGraph(names[selectedMonitor])
-        elseif b=="REMOVE" then
-            config.displays[names[selectedMonitor]]=nil
-        elseif b=="< MON" then monitorScroll=math.max(0,monitorScroll-1)
-        elseif b=="MON >" then monitorScroll=math.min(math.max(0,#names-visible),monitorScroll+1)
-        elseif b=="FINISH" then break
-        else
-            if x<math.floor(select(1,term.getSize())*0.48) and y>=5 and y<5+visible then
-                selectedMonitor=math.max(1,math.min(#names,y-4+monitorScroll))
-            elseif x>=math.floor(select(1,term.getSize())*0.48)+2 and y>=5 and y<5+visible then
-                selectedRole=math.max(1,math.min(#roles,y-4+roleScroll))
+
+        local event,a,b,c=os.pullEvent()
+        local w,h=term.getSize()
+        local visible=math.max(1,h-9)
+        local split=math.floor(w*0.48)
+
+        if event=="key" then
+            if a==keys.up then
+                if focus=="monitors" then
+                    selectedMonitor=math.max(1,selectedMonitor-1)
+                else
+                    selectedRole=math.max(1,selectedRole-1)
+                end
+            elseif a==keys.down then
+                if focus=="monitors" then
+                    selectedMonitor=math.min(#names,selectedMonitor+1)
+                else
+                    selectedRole=math.min(#roles,selectedRole+1)
+                end
+            elseif a==keys.pageUp then
+                if focus=="monitors" then
+                    selectedMonitor=math.max(1,selectedMonitor-visible)
+                else
+                    selectedRole=math.max(1,selectedRole-visible)
+                end
+            elseif a==keys.pageDown then
+                if focus=="monitors" then
+                    selectedMonitor=math.min(#names,selectedMonitor+visible)
+                else
+                    selectedRole=math.min(#roles,selectedRole+visible)
+                end
+            elseif a==keys.tab then
+                focus=focus=="monitors" and "roles" or "monitors"
+            elseif a==keys.enter then
+                assignSelected()
+            elseif a==keys.escape then
+                break
+            end
+        elseif event=="mouse_scroll" then
+            local direction,x=b,a
+            x=b
+            if x and x<split then
+                focus="monitors"
+                selectedMonitor=math.max(1,math.min(#names,selectedMonitor+direction))
+            else
+                focus="roles"
+                selectedRole=math.max(1,math.min(#roles,selectedRole+direction))
+            end
+        elseif event=="mouse_click" then
+            local action=ui.getButton(b,c)
+            if action=="ASSIGN" then
+                assignSelected()
+            elseif action=="POWER_CONFIG" then
+                openPowerConfig()
+            elseif action=="MON_PREV" then
+                monitorScroll=math.max(0,monitorScroll-1)
+                selectedMonitor=math.max(1,selectedMonitor-1)
+                focus="monitors"
+            elseif action=="MON_NEXT" then
+                monitorScroll=math.min(math.max(0,#names-visible),monitorScroll+1)
+                selectedMonitor=math.min(#names,selectedMonitor+1)
+                focus="monitors"
+            elseif action=="FINISH" then
+                break
+            elseif b<split and c>=5 and c<5+visible then
+                focus="monitors"
+                selectedMonitor=math.max(1,math.min(#names,c-4+monitorScroll))
+            elseif b>=split+2 and c>=5 and c<5+visible then
+                focus="roles"
+                selectedRole=math.max(1,math.min(#roles,c-4+roleScroll))
             end
         end
     end
@@ -184,8 +278,8 @@ ui.clear()
 ui.title("MEKANISM FISSION SCADA  /  CONFIGURATION SAVED")
 ui.infoBox(2,4,math.max(20,select(1,term.getSize())-2),"DISPLAY ASSIGNMENTS",{
     "Monitor roles and graph fields have been saved.",
-    "Reactor limits and access credentials were preserved.",
-    "Start SCADA again to apply the new layout."
+    "Power telemetry and More Red channels are configured separately.",
+    "Restart SCADA to apply the new monitor layout."
 })
 ui.status("SETUP COMPLETE",ui.theme.green)
 sleep(2)
