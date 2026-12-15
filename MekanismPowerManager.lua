@@ -88,6 +88,7 @@ function MekanismPowerManager:new(config, logger)
                 production = 0, generatorProduction = 0, consumption = 0,
                 generatorCount = 0, turbineCount = 0, consumerCount = 0,
                 turbineProduction = 0,
+                matrixInput = 0, matrixOutput = 0, matrixCount = 0,
                 matrices = {}, storage = {}
             },
             tanks = {},
