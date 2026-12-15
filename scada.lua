@@ -427,47 +427,65 @@ local function renderMain(entry,data)
         end
 
         if h >= 19 and w >= 38 then
-            local function buttonRow(y, items)
-                local gap=1
-                local bw=math.max(4,math.floor((w-gap*(#items+1))/#items))
-                local x=gap+1
-                for _,item in ipairs(items) do
-                    drawButton(m,side,x,y,bw,item[1],item[2],item[3])
-                    x=x+bw+gap
+            local function buttonRow(y, items, startX, endX)
+                local left = startX or 2
+                local right = endX or (w - 1)
+                local gap = 1
+                local available = math.max(1, right - left + 1)
+                local bw = math.max(4, math.floor((available - gap * (#items - 1)) / #items))
+                local x = left
+                for index, item in ipairs(items) do
+                    local width = index == #items and math.min(bw, right - x + 1) or bw
+                    drawButton(m,side,x,y,width,item[1],item[2],item[3])
+                    x = x + width + gap
                 end
+            end
+
+            -- Password action is kept beside the operator identity, away from
+            -- reactor controls and system power actions.
+            if panelRole=="admin" then
+                drawButton(m,side,rightX,8,17,"PASSWORD","CHANGE_PASSWORD",colors.gray)
             end
 
             if panelRole=="viewer" then
                 buttonRow(h-5,{{"LOCK","LOCK",colors.gray}})
             else
-                local primary={
-                    {data and data.status and "STOP" or "START",data and data.status and "STOP" or "START",
-                        data and data.status and colors.red or colors.green},
-                    {auto.enabled and "AUTO ON" or "AUTO","AUTO",auto.enabled and colors.lime or colors.blue},
-                    {"LOCK","LOCK",colors.gray}
+                -- Main operation group: reactor start/stop beside computer reboot.
+                local runControls = {
+                    {data and data.status and "STOP" or "START",
+                        data and data.status and "STOP" or "START",
+                        data and data.status and colors.red or colors.green}
                 }
-                if panelRole=="admin" and reactor.emergency then
-                    primary[#primary+1]={"RESET","RESET",colors.red}
+                if panelRole=="admin" then
+                    runControls[#runControls+1]={"REBOOT","REBOOT",colors.orange}
                 end
-                buttonRow(h-5,primary)
+                runControls[#runControls+1]={auto.enabled and "AUTO ON" or "AUTO",
+                    "AUTO",auto.enabled and colors.lime or colors.blue}
+                runControls[#runControls+1]={"LOCK","LOCK",colors.gray}
+                buttonRow(h-5,runControls)
+
+                -- Burn-rate / control-rod adjustments are visually isolated.
                 buttonRow(h-3,{
                     {"-5","BURN:-5",colors.orange},{"+5","BURN:5",colors.green},
                     {"-10","BURN:-10",colors.orange},{"+10","BURN:10",colors.green},
                     {"-20","BURN:-20",colors.orange},{"+20","BURN:20",colors.green}
                 })
+
+                -- Administrative maintenance actions stay on the bottom row.
                 if panelRole=="admin" then
-                    if pendingSystemAction then
-                        buttonRow(h-1,{
-                            {"CONFIRM "..string.upper(pendingSystemAction),"CONFIRM_SYSTEM",colors.red},
-                            {"CANCEL","CANCEL_SYSTEM",colors.gray}
-                        })
-                    else
-                        buttonRow(h-1,{
-                            {"REBOOT","REBOOT",colors.orange},{"SHUTDOWN","SHUTDOWN",colors.red},
-                            {"SETTINGS","SYSTEM_SETTINGS",colors.blue},
-                            {"PASSWORD","CHANGE_PASSWORD",colors.gray}
-                        })
+                    local systemControls = {}
+                    if reactor.emergency then
+                        systemControls[#systemControls+1]={"RESET","RESET",colors.red}
                     end
+                    if pendingSystemAction then
+                        systemControls[#systemControls+1]={"CONFIRM "..string.upper(pendingSystemAction),
+                            "CONFIRM_SYSTEM",colors.red}
+                        systemControls[#systemControls+1]={"CANCEL","CANCEL_SYSTEM",colors.gray}
+                    else
+                        systemControls[#systemControls+1]={"SETTINGS","SYSTEM_SETTINGS",colors.blue}
+                        systemControls[#systemControls+1]={"SHUTDOWN","SHUTDOWN",colors.red}
+                    end
+                    buttonRow(h-1,systemControls)
                 end
             end
         else
