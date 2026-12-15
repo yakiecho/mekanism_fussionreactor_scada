@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "version": "1.4.5",
   "build": 12,
-  "sourceRef": "d920e58e4b06154186af163cb0f0f75859a76af4",
+  "sourceRef": "a3532ef8ce6fe8cae2f9e3662c6379d03b188a4f",
   "files": [
     {
       "path": "AlarmManager.lua",
@@ -156,8 +156,8 @@
     },
     {
       "path": "scada.lua",
-      "size": 51067,
-      "sha256": "71c578ba2afa5f6942098a0214a00a100fad434f6750d0a14ba31c3e28c1d56b"
+      "size": 49825,
+      "sha256": "d2304f8fc35db174a0fdbf85988643a626306ff19775cea38caee16d1b1118b3"
     },
     {
       "path": "setup_scenario/monitor_setup.lua",
