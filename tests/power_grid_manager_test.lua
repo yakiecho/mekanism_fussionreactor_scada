@@ -1,5 +1,6 @@
 package.path = "./?.lua;" .. package.path
 
+local turbineMode = "IDLE"
 local devices = {
     pg_source = {
         power = function() return 100 end,
@@ -39,14 +40,13 @@ local devices = {
         getMaxOutput = function() return 200 end,
     },
     mek_turbine = {
-        dumpingMode = "IDLE",
         getProductionRate = function() return 80 end,
         getMaxProduction = function() return 100 end,
         getSteamFilledPercentage = function() return 0.92 end,
         getLastSteamInputRate = function() return 500 end,
         getFlowRate = function() return 540 end,
-        getDumpingMode = function() return devices.mek_turbine.dumpingMode end,
-        setDumpingMode = function(mode) devices.mek_turbine.dumpingMode = mode end,
+        getDumpingMode = function() return turbineMode end,
+        setDumpingMode = function(mode) turbineMode = mode end,
     },
     mek_machine = {
         getEnergyUsage = function() return 60 end,
@@ -117,9 +117,9 @@ assert(snapshot.mek.turbineCount == 1)
 assert(snapshot.mek.turbineProduction == 80)
 assert(snapshot.mek.consumption == 60)
 local reliefOk = manager:setTurbineSteamRelief(true)
-assert(reliefOk == true and devices.mek_turbine.dumpingMode == "DUMPING_EXCESS")
+assert(reliefOk == true and turbineMode == "DUMPING_EXCESS")
 reliefOk = manager:setTurbineSteamRelief(false)
-assert(reliefOk == true and devices.mek_turbine.dumpingMode == "IDLE",
+assert(reliefOk == true and turbineMode == "IDLE",
     "steam relief must restore the turbine's original dumping mode")
 assert(snapshot.mek.consumerCount == 1)
 assert(#snapshot.mek.matrices == 1)
