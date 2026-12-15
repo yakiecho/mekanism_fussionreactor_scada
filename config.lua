@@ -31,7 +31,7 @@ return {
     top = {
       fields = {
         "temperature",
-        "burnRate",
+        "actualBurnRate",
       },
       history = 120,
       sampleInterval = 1,

@@ -85,3 +85,12 @@ A More Red signal is not a substitute for the Fission Reactor Logic Adapter's na
 - Fluid and chemical tanks are monitored. Filling, draining and routing them still require Mekanism pipes, pumps and valves.
 - Turbine steam telemetry is used to decide when to assert the external bypass signal and, when enabled, set selected turbines to `DUMPING_EXCESS`. Build the physical bypass path and verify its direction in the world.
 - Test More Red channel assignments with the reactor off before connecting them to safety-critical pumps or valves.
+
+
+## Telemetry units and limitations
+
+Native Mekanism ComputerCraft energy readings are expressed in Mekanism Joules per tick (J/t). They remain Joule values even when the in-game energy display is configured to Forge Energy. Do not apply the FE/J conversion to these native peripheral readings.
+
+Induction Matrix input and output are recorded separately as `matrixInput` and `matrixOutput`. They describe the matrix port's last-tick transfer rates, not a complete measurement of every machine's consumption. The native Generic Mekanism Machine computer API exposes stored energy and capacity, but does not provide a universal per-machine `getEnergyUsage` method. SCADA counts a machine as a consumer only when the attached peripheral actually exposes that method. Automatic generation/load balancing therefore remains inactive unless usable consumption telemetry is available.
+
+The default burn-rate graph uses `actualBurnRate`, which is the reactor's measured burn rate. `burnRate` remains available for graphing the configured target/setpoint. Power-only graph fields continue sampling while reactor telemetry is unavailable.
