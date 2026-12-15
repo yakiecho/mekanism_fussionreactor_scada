@@ -31,7 +31,7 @@ def runtime_paths() -> list[str]:
     )
     if not paths:
         raise RuntimeError("RUNTIME_FILES is empty")
-    return sorted(set(paths))
+    return sorted(path for path in set(paths) if path != "version.json")
 
 
 def digest(path: str) -> str:
