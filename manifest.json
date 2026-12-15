@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "version": "1.4.5",
   "build": 12,
-  "sourceRef": "a3532ef8ce6fe8cae2f9e3662c6379d03b188a4f",
+  "sourceRef": "2bef5c8a62efd43d33da094531352eb08ad49e06",
   "files": [
     {
       "path": "AlarmManager.lua",
@@ -46,8 +46,8 @@
     },
     {
       "path": "MekanismPowerManager.lua",
-      "size": 15821,
-      "sha256": "564bc64266ee3e143a36f53f55ed5fe2dca9f9463078f79cedf87619c5655984"
+      "size": 16386,
+      "sha256": "e6502ca4bece1c29d2d4274d2e32afd06eaaa0d787548050d835989e48bb88d0"
     },
     {
       "path": "MoreRedControl.lua",
@@ -76,8 +76,8 @@
     },
     {
       "path": "config.lua",
-      "size": 1651,
-      "sha256": "3d80916a862bcadd24c17c81cb5107660be2387687a56e5787f75a8e5fe43306"
+      "size": 1657,
+      "sha256": "65d9c63ea3324b15e4720883f7ad4e33288da653c8c35d829df249cc6a352538"
     },
     {
       "path": "lib/ccryptolib/LICENSE",
@@ -156,18 +156,18 @@
     },
     {
       "path": "scada.lua",
-      "size": 49825,
-      "sha256": "d2304f8fc35db174a0fdbf85988643a626306ff19775cea38caee16d1b1118b3"
+      "size": 50153,
+      "sha256": "fbaeb2e9962e1b82164b975da3c0d591193e1345689c664cfec6eb3f3b4b4341"
     },
     {
       "path": "setup_scenario/monitor_setup.lua",
-      "size": 13440,
-      "sha256": "8f9309d505c6c87a19458a9cf02bd0356526b5cd3d8ac0538b8973e8e181f626"
+      "size": 13471,
+      "sha256": "580f09782900198800aa1d78deef4a5c47ea07b92db626457af1f671402a38db"
     },
     {
       "path": "setup_scenario/power_setup.lua",
-      "size": 15195,
-      "sha256": "b866f2b0e34c28809536a0348e6c76d25542ee5876c9d34f8572884f426da166"
+      "size": 15375,
+      "sha256": "1ef767126263cc23b48b31827c060d4b58ef6aafc537e709f069d6071120f457"
     },
     {
       "path": "setup_scenario/system_setup.lua",
