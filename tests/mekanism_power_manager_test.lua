@@ -14,7 +14,12 @@ local devices = {
     mekanism_turbine = {
         getProductionRate = function() return 80 end,
         getMaxProduction = function() return 100 end,
+        getSteam = function() return 920 end,
+        getSteamCapacity = function() return 1000 end,
         getSteamFilledPercentage = function() return 0.92 end,
+        getEnergy = function() return 200 end,
+        getMaxEnergy = function() return 1000 end,
+        getEnergyFilledPercentage = function() return 0.2 end,
         getLastSteamInputRate = function() return 500 end,
         getFlowRate = function() return 540 end,
         getDumpingMode = function() return turbineMode end,
@@ -87,7 +92,7 @@ local devices = {
 local types = {
     mekanism_generator = "mekanism:generator",
     mekanism_gas_generator = "mekanismgenerators:gas_generator",
-    mekanism_turbine = "mekanismgenerators:industrial_turbine",
+    mekanism_turbine = "advancedperipherals:mekanism_turbine",
     mekanism_machine = "mekanism:combiner",
     mekanism_machine_without_usage_api = "mekanism:machine",
     inductionPort_0 = "mekanism:induction_port",
@@ -127,6 +132,15 @@ assert(snapshot.mek.production == 320,
 assert(snapshot.mek.generatorCount == 2)
 assert(snapshot.mek.turbineCount == 2)
 assert(snapshot.mek.turbineProduction == 160)
+assert(snapshot.devices[1] ~= nil)
+local turbine
+for _, device in ipairs(snapshot.devices) do
+    if device.name == "mekanism_turbine" then turbine = device break end
+end
+assert(turbine and turbine.kind == "mekanism_turbine",
+    "Advanced Peripherals turbine wrappers must be detected by their method signature")
+assert(turbine.steamAmount == 920 and turbine.steamCapacity == 1000)
+assert(turbine.energy == 200 and turbine.energyCapacity == 1000 and turbine.energyPercent == 0.2)
 assert(snapshot.mek.consumption == 60)
 assert(snapshot.mek.consumerCount == 1)
 assert(#snapshot.mek.matrices == 1)
