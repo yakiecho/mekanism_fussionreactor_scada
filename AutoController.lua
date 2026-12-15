@@ -126,7 +126,6 @@ function AutoController:step(data, energy)
         local mek = type(energy) == "table" and energy.mek or nil
         local useBalance = cfg.power and cfg.power.autoBalanceMekanism == true
             and type(mek) == "table"
-            and (tonumber(mek.turbineCount) or 0) > 0
             and (tonumber(mek.generatorCount) or 0) + (tonumber(mek.turbineCount) or 0) > 0
             and (tonumber(mek.consumerCount) or 0) > 0
             and finite(mek.production) and finite(mek.consumption)
