@@ -8,25 +8,12 @@ import datetime as dt
 import hashlib
 import json
 import re
-import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION_FILE = ROOT / "version.json"
 INSTALL_FILE = ROOT / "install.lua"
-
-
-def git(*args: str) -> str:
-    result = subprocess.run(
-        ["git", *args],
-        cwd=ROOT,
-        check=True,
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
-    return result.stdout.strip()
 
 
 def load_runtime_paths() -> list[str]:
@@ -43,14 +30,6 @@ def load_runtime_paths() -> list[str]:
     if not paths:
         raise RuntimeError("RUNTIME_FILES is empty")
     return sorted(set(paths))
-
-
-def file_revision(path: str) -> int:
-    try:
-        count = git("rev-list", "--count", "HEAD", "--", path)
-        return max(1, int(count))
-    except (subprocess.CalledProcessError, ValueError):
-        return 1
 
 
 def main() -> int:
@@ -91,16 +70,10 @@ def main() -> int:
     for path in runtime_paths:
         if not (ROOT / path).is_file():
             raise RuntimeError(f"Runtime file listed in install.lua does not exist: {path}")
-        files.append(
-            {
-                "path": path,
-                "revision": file_revision(path),
-                "version_code": version_code,
-                "build": build,
-                **({"sha256": hashlib.sha256((ROOT / path).read_bytes()).hexdigest()}
-                   if path != "version.json" else {}),
-            }
-        )
+        entry = {"path": path}
+        if path != "version.json":
+            entry["sha256"] = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+        files.append(entry)
 
     changelog = args.changelog or current.get("changelog", [])
     metadata = {
@@ -128,6 +101,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (RuntimeError, subprocess.CalledProcessError) as exc:
+    except RuntimeError as exc:
         print(f"update_version: {exc}", file=sys.stderr)
         raise SystemExit(1)
