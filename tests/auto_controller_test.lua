@@ -93,7 +93,7 @@ local _, fuelReactor, _, fuelOk, fuelReason =
 assert(fuelOk and fuelReason=="FUEL RESERVE LOW")
 assert(math.abs(fuelReactor.rate-2.5)<0.000001)
 
--- Overflowing buffers derate output towards zero as the buffer reaches 100%.
+-- Reactor output buffers derate burn. Turbine steam is a working feed buffer, not reactor waste.
 local _, wasteReactor, _, wasteOk, wasteReason =
     makeController({}, {wastePercent=0.875})
 assert(wasteOk and wasteReason=="WASTE BUFFER HIGH")
@@ -106,8 +106,9 @@ assert(math.abs(heatedReactor.rate-2.5)<0.000001)
 
 local _, steamReactor, steamOutputs, steamOk, steamReason =
     makeController({}, {}, {devices={{kind="mekanism_turbine",steamPercent=0.925}}})
-assert(steamOk and steamReason=="TURBINE STEAM BUFFER HIGH")
-assert(math.abs(steamReactor.rate-2.5)<0.000001)
+assert(steamOk and steamReason=="WITHIN CONTROL BAND")
+assert(math.abs(steamReactor.rate-5)<0.000001,
+    "A filling turbine steam buffer must not reduce reactor burn rate")
 assert(steamOutputs.steamBypass==true)
 
 local _, fullWasteReactor, _, fullWasteOk =
@@ -131,7 +132,8 @@ local _, surplusReactor, _, surplusOk, surplusReason = makeController({
     }
 })
 assert(surplusOk and surplusReason=="MEKANISM GENERATION EXCEEDS LOAD")
-assert(math.abs(surplusReactor.rate-2.5)<0.000001)
+assert(math.abs(surplusReactor.rate-4)<0.000001,
+    "Power surplus must ramp down gradually instead of applying the full generation/load ratio")
 
 local _, deficitReactor, _, deficitOk, deficitReason = makeController({
     power={autoBalanceMekanism=true}
@@ -143,7 +145,8 @@ local _, deficitReactor, _, deficitOk, deficitReason = makeController({
     }
 })
 assert(deficitOk and deficitReason=="MEKANISM LOAD EXCEEDS GENERATION")
-assert(deficitReactor.rate==10)
+assert(deficitReactor.rate==6,
+    "Power deficit must ramp up gradually instead of jumping to maximum burn rate")
 
 local _, generatorOnlyReactor, _, generatorOnlyOk, generatorOnlyReason =
     makeController({power={autoBalanceMekanism=true}}, {}, {
@@ -154,7 +157,7 @@ local _, generatorOnlyReactor, _, generatorOnlyOk, generatorOnlyReason =
         }
     })
 assert(generatorOnlyOk and generatorOnlyReason=="MEKANISM GENERATION EXCEEDS LOAD")
-assert(math.abs(generatorOnlyReactor.rate-2.5)<0.000001)
+assert(math.abs(generatorOnlyReactor.rate-4)<0.000001)
 
 local _, idleLoadReactor, _, idleLoadOk, idleLoadReason =
     makeController({power={autoBalanceMekanism=true}}, {}, {
@@ -164,9 +167,9 @@ local _, idleLoadReactor, _, idleLoadOk, idleLoadReason =
             storage={{chargePercent=0.95}}
         }
     })
-assert(idleLoadOk and idleLoadReason=="MEKANISM LOAD IDLE")
-assert(idleLoadReactor.rate==0,
-    "AUTO must stop producing when the measured load is idle and storage is full")
+assert(idleLoadOk and idleLoadReason=="WITHIN CONTROL BAND")
+assert(idleLoadReactor.rate==5,
+    "Zero measured load must not force a running reactor to zero burn")
 
 local _, unmeteredReactor, _, unmeteredOk, unmeteredReason =
     makeController({power={autoBalanceMekanism=true}}, {}, {
