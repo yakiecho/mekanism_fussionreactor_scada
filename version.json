@@ -1,9 +1,10 @@
 {
   "version": "1.4.8",
   "version_code": 148,
-  "build": 17,
+  "build": 18,
   "date": "2026-12-15",
   "changelog": [
+    "Disable Mekanism power balancing when required peripheral telemetry is incomplete",
     "Add reactor fuel, coolant, heated-coolant and waste capacities and calculated stored amounts",
     "Report missing reactor telemetry by field and peripheral method without masking failures with nil arithmetic",
     "Track missing telemetry from Mekanism generators, turbines, induction ports, boilers and configured reserve tanks",
@@ -18,280 +19,242 @@
     "Calculate power demand balancing from generation/load ratio and storage state",
     "Store release metadata and the complete runtime file manifest in version.json"
   ],
-  "manifest_version": 4,
-  "description": "Expanded reactor and Mekanism telemetry diagnostics, monitor startup indicators, and runtime integrity verification.",
+  "manifest_version": 5,
+  "description": "Expanded telemetry diagnostics, monitor status indicators, log maintenance and SHA-256 integrity checks.",
   "files": [
     {
       "path": "AlarmManager.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "2eeedde42ea146f70cccec8aeebdf5761bf17762f72bcebad0fdfc76a561e3f6"
+      "build": 14
     },
     {
       "path": "AutoController.lua",
-      "revision": 15,
+      "revision": 16,
       "version_code": 148,
-      "build": 16,
-      "sha256": "1bf137715d988f2fc3d3ca1eb7d88947258dac03c302c224e9ab7363e56d890c"
+      "build": 18
     },
     {
       "path": "Base64.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "dcf9002c8c762423c2afffbd029d210e2c004437e1dfcdce39039826613d3082"
+      "build": 14
     },
     {
       "path": "FissionReactor.lua",
       "revision": 15,
       "version_code": 148,
-      "build": 17,
-      "sha256": "533047b0a3488f54e6c646dda242ff1ee9aff803331c94100e7c2831e714ab43"
+      "build": 18
     },
     {
       "path": "KeycardAuth.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "cb1f42de42e2bcd027d7da95d5864a86108d2a63a28b66a6f1803867e918edef"
+      "build": 14
     },
     {
       "path": "KeycardCrypto.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "a86bdee3dc6209ea2ce16d2dbe97693ced68026f54bca945652df889c626a405"
+      "build": 14
     },
     {
       "path": "KeycardDB.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "45cf6975e1cdffd1d0ca79cab7cb9245bb56e1d7731af692bcc8efc1119a848c"
+      "build": 14
     },
     {
       "path": "Logger.lua",
       "revision": 15,
       "version_code": 148,
-      "build": 17,
-      "sha256": "05995fef56de2a2758a2df27031d17a1c82c3ef2e54ddf5ca32c79342ee84ed5"
+      "build": 18
     },
     {
       "path": "MekanismPowerManager.lua",
       "revision": 15,
       "version_code": 148,
-      "build": 17,
-      "sha256": "0dc2dbd88b1a17d293522d873a78b6c38bdb6c1db89081da50b62daa254d1c64"
+      "build": 18
     },
     {
       "path": "MoreRedControl.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "1b423472ed0bd6c11619747dd4e0162de81ad0176c26770dede37ef8c573bcf9"
+      "build": 14
     },
     {
       "path": "SafetyController.lua",
       "revision": 15,
       "version_code": 148,
-      "build": 17,
-      "sha256": "3dbba8cc6ea2f1b02832c82cefd2ee1ca94e6eed42aac04eba8366c67d9f1a0e"
+      "build": 18
     },
     {
       "path": "alarm.dfpwm",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "a8677b8a6b37bdf9980a969c01a3d6ccce75ab4bf1af723c75472880ce188b61"
+      "build": 14
     },
     {
       "path": "alarm2.dfpwm",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "79fc776fdf08c6eaea334f4397b5a6f52b66fdd70b8b0ed6fcf19ba1373c102a"
+      "build": 14
     },
     {
       "path": "cardConfigurator.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "5d996e0758521f4a707106b9de4d48e278c4736b1344ef4f23d7bc2b3c231845"
+      "build": 14
     },
     {
       "path": "config.lua",
       "revision": 16,
       "version_code": 148,
-      "build": 17,
-      "sha256": "bff034c153debe67d1e025f1d73b8080f41f50d359799cdab0e52147fe15e376"
+      "build": 18
     },
     {
       "path": "lib/ccryptolib/LICENSE",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "623ba31784b519f69723a296836782e8aedfaec3e9402dfc045bb735ed502824"
+      "build": 14
     },
     {
       "path": "lib/ccryptolib/README.md",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "828d0df1cadbfd1dcbb6aec334f0a9ba58d79d0285507c83908a008f11120550"
+      "build": 14
     },
     {
       "path": "lib/ccryptolib/blake3.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "a495f9ab1c7ffaeeb6a273788adce9ba2fbe2012a5ba46bd8bce0624698982d1"
+      "build": 14
     },
     {
       "path": "lib/ccryptolib/chacha20.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "a741161fba6bcf04556554aa42b7b304e4b639f01b53601d462907df39cd6dac"
+      "build": 14
     },
     {
       "path": "lib/ccryptolib/config.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "bc95f607825536e21f6bc8d936990cbd1c997fe6641ee031aaef972a11371287"
+      "build": 14
     },
     {
       "path": "lib/ccryptolib/ed25519.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "15af5a1773347460c59a47d2635e1d6e67ae7f9940b896b8f7740b1f378ea5e0"
+      "build": 14
     },
     {
       "path": "lib/ccryptolib/internal/edwards25519.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "c943e22757dcf339b847d699bb90662cec5f50c624921aef9fb7ffbbc66f59d8"
+      "build": 14
     },
     {
       "path": "lib/ccryptolib/internal/fp.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "543ac4a1f9cb374a707ed63f94ff32b0341e495ccbb8c6ef5d8a936039cd7c08"
+      "build": 14
     },
     {
       "path": "lib/ccryptolib/internal/fq.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "4161d0fe692ed3c8a82a4d72cce4e9ead7b7405a09c0b51d02d87c6054d7113b"
+      "build": 14
     },
     {
       "path": "lib/ccryptolib/internal/hw.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "c1420f387520ce054e0fb2e41c45e246daebda3d38c23a75a71fbfdec666b246"
+      "build": 14
     },
     {
       "path": "lib/ccryptolib/internal/mp.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "d6b955cdc6edbc7dcce667b612492f4e3620fee424ce4b8681fa3daa997a1074"
+      "build": 14
     },
     {
       "path": "lib/ccryptolib/internal/packing.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "12ceb7323c616289071a3d5e255cf0dade7a7532580155f91b7ac3047bb59476"
+      "build": 14
     },
     {
       "path": "lib/ccryptolib/internal/sha512.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "989affb1c13828a299195574faa56f3a5d6498c65c739ead7da5d8c50e4e7e37"
+      "build": 14
     },
     {
       "path": "lib/ccryptolib/internal/util.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "711be5e43900fc3af46c61e812bd64c48abcc6b78d698eb9fb82f0285eef6844"
+      "build": 14
     },
     {
       "path": "lib/ccryptolib/random.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "bd55dc49f579bf808ea3cca624218e8651fa1da658ba8242a2bd948212f59f48"
+      "build": 14
     },
     {
       "path": "scada.lua",
       "revision": 16,
       "version_code": 148,
-      "build": 17,
-      "sha256": "4eab2d9f405941e1aa8be5e13a374b28d83a73f1e0686378ddf3c0103b882263"
+      "build": 18
     },
     {
       "path": "setup_scenario/monitor_setup.lua",
       "revision": 15,
       "version_code": 148,
-      "build": 17,
-      "sha256": "8e54e7d762d694cba921951e9fd55c5bf8d9d2cdbae5d6627e60ed4755c501f8"
+      "build": 18
     },
     {
       "path": "setup_scenario/power_setup.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "d3b056f4ae310853dbf9d22dcd155d573d01559c2be7f584ea0ec094f6c5fe2b"
+      "build": 14
     },
     {
       "path": "setup_scenario/system_setup.lua",
       "revision": 15,
       "version_code": 148,
-      "build": 16,
-      "sha256": "fc8e2fc0dd7588b10370d6c0f7f2868c5952fec52c6b5f1fdf5bd5c27e4de952"
+      "build": 16
     },
     {
       "path": "setup_scenario/welcome.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "dd1d09d725a8714f22e7cb2dbdffe9e30ee26bcd4bd6c45402d3e944e67fa761"
+      "build": 14
     },
     {
       "path": "sha256.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "6931a9d243e824206dbae3fac8a418860c67f5b3610b4d33be987b7bceb0ac00"
+      "build": 14
     },
     {
       "path": "ui.lua",
       "revision": 14,
       "version_code": 147,
-      "build": 14,
-      "sha256": "68012950b940c4ed9cc6958f7e804a4ab22c3e62d2f2f2036f632c9b744d8813"
+      "build": 14
     },
     {
       "path": "updater.lua",
       "revision": 16,
       "version_code": 148,
-      "build": 17,
-      "sha256": "e384bf8100ca73a96e195b3dc38c2195743b5c0be73a66ce2544d3c4a896aedb"
+      "build": 18
     },
     {
       "path": "version.json",
-      "revision": 17,
+      "revision": 18,
       "version_code": 148,
-      "build": 17
+      "build": 18
     }
   ]
 }
