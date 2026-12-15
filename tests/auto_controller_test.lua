@@ -179,6 +179,19 @@ assert(unmeteredOk and unmeteredReason=="WITHIN CONTROL BAND")
 assert(unmeteredReactor.rate==5,
     "AUTO must not infer load when there is no consumer telemetry")
 
+local _, incompletePowerReactor, _, incompletePowerOk, incompletePowerReason =
+    makeController({power={autoBalanceMekanism=true}}, {}, {
+        telemetryErrors={{device="mekanism_generator",field="production",method="getProductionRate"}},
+        mek={
+            turbineCount=1, generatorCount=1, consumerCount=1,
+            production=20, consumption=100,
+            storage={{chargePercent=0.1}}
+        }
+    })
+assert(incompletePowerOk and incompletePowerReason=="WITHIN CONTROL BAND")
+assert(incompletePowerReactor.rate==5,
+    "AUTO must ignore power balancing when any required Mekanism telemetry is missing")
+
 -- Resource constraints must override a power deficit.
 local _, constrainedReactor, _, constrainedOk, constrainedReason =
     makeController({power={autoBalanceMekanism=true}}, {coolantPercent=0.175}, {
