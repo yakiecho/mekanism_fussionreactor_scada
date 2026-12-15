@@ -89,7 +89,7 @@ A More Red signal is not a substitute for the Fission Reactor Logic Adapter's na
 
 ## Telemetry units and limitations
 
-Mekanism generator and Industrial Turbine production readings are reported in FE/t by the ComputerCraft API. The SCADA displays those values as FE/t; do not interpret them as J/t without applying Mekanism's energy conversion.
+Native Mekanism ComputerCraft energy readings are expressed in Mekanism Joules per tick (J/t). They remain Joule values even when the in-game energy display is configured to Forge Energy. Do not apply the FE/J conversion to these native peripheral readings.
 
 Induction Matrix input and output are recorded separately as `matrixInput` and `matrixOutput`. They describe the matrix port's last-tick transfer rates, not a complete measurement of every machine's consumption. The native Generic Mekanism Machine computer API exposes stored energy and capacity, but does not provide a universal per-machine `getEnergyUsage` method. SCADA counts a machine as a consumer only when the attached peripheral actually exposes that method. Automatic generation/load balancing therefore remains inactive unless usable consumption telemetry is available.
 
