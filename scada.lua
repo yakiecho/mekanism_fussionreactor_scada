@@ -872,6 +872,15 @@ local function renderPower(entry, data)
         end
     end
 
+    local function chargeColor(value)
+        if type(value) ~= "number" then return colors.gray end
+        if value < 0.20 then return colors.red end
+        if value < 0.40 then return colors.orange end
+        if value < 0.60 then return colors.yellow end
+        if value < 0.80 then return colors.lime end
+        return colors.green
+    end
+
     local state = not data and "NO TELEMETRY" or
         (reactor.emergency and "SCRAM" or (data.status and "RUNNING" or "STANDBY"))
     line(3, "[REACTOR] " .. state .. "  TEMP " ..
@@ -880,16 +889,12 @@ local function renderPower(entry, data)
         reactor.emergency and colors.red or (data and data.status and colors.lime or colors.orange))
 
     line(4, "POWER BALANCE  |  MEKANISM PERIPHERAL TELEMETRY", colors.cyan)
-    line(5, "GENERATORS  " .. tostring(mek.generatorCount or 0) ..
-        "  OUT " .. compact(mek.generatorProduction, " FE/t"), colors.lime)
-    line(6, "TURBINES  " .. tostring(mek.turbineCount or 0) ..
+    line(5, "TURBINES  " .. tostring(mek.turbineCount or 0) ..
         "  OUT " .. compact(mek.turbineProduction, " FE/t"), colors.cyan)
-    line(7, "MACHINE LOADS  " .. tostring(mek.consumerCount or 0) ..
-        "  USE " .. compact(mek.consumption, " FE/t"), colors.orange)
-    line(8, "MATRIX  " .. tostring(mek.matrixCount or 0) ..
+    line(6, "MATRIX  " .. tostring(mek.matrixCount or 0) ..
         "  IN " .. compact(mek.matrixInput, " FE/t") ..
         "  OUT " .. compact(mek.matrixOutput, " FE/t"), colors.cyan)
-    line(9, "ENERGY STORAGE  " .. tostring(#(mek.storage or {})) ..
+    line(7, "ENERGY STORAGE  " .. tostring(#(mek.storage or {})) ..
         "  |  RESERVE TANKS  " .. tostring(energy.reserveCoolantCount or 0), colors.lightGray)
 
     local moreRedStatus = {}
@@ -933,12 +938,9 @@ local function renderPower(entry, data)
                 metric = "IN " .. compact(device.lastInput) .. " OUT " .. compact(device.lastOutput)
                 buffer = "ENERGY " .. (type(device.chargePercent) == "number" and
                     string.format("%.0f%%", device.chargePercent * 100) or "N/A")
-            elseif kind == "mekanism_generator" then
-                shortKind = "GEN"
-                metric = "OUT " .. compact(device.production, " FE/t")
-            elseif kind == "mekanism_consumer" then
-                shortKind = "LOAD"
-                metric = "USE " .. compact(device.energyUsage, " FE/t")
+            elseif kind == "mekanism_generator" or kind == "mekanism_consumer" then
+                -- Generator and machine-load rows are intentionally omitted from this monitor.
+                shortKind = nil
             elseif kind == "mekanism_energy_storage" then
                 shortKind = "STORE"
                 metric = compact(device.energy) .. "/" .. compact(device.capacity)
@@ -955,12 +957,17 @@ local function renderPower(entry, data)
                     string.format("%.0f%%", device.filledPercent * 100) or "N/A")
                 buffer = device.emergency and "RESERVE" or ""
             end
-            entries[#entries + 1] = {
-                name = displayName,
-                kind = shortKind,
-                metric = metric,
-                buffer = buffer
-            }
+            if shortKind then
+                entries[#entries + 1] = {
+                    name = displayName,
+                    kind = shortKind,
+                    metric = metric,
+                    buffer = buffer,
+                    chargePercent = kind == "induction_matrix" and device.chargePercent or nil,
+                    matrixEnergy = kind == "induction_matrix" and device.energy or nil,
+                    matrixCapacity = kind == "induction_matrix" and device.capacity or nil
+                }
+            end
         end
     end
 
@@ -987,8 +994,21 @@ local function renderPower(entry, data)
             writeAt(m, 2, y, item.name, colors.white, nil, nameWidth)
             writeAt(m, typeX, y, item.kind, colors.cyan, nil, 7)
             local rest = item.metric
+            if item.kind == "MATRIX" and type(item.matrixEnergy) == "number"
+                and type(item.matrixCapacity) == "number" then
+                rest = rest .. "  ENERGY " .. compact(item.matrixEnergy) ..
+                    "/" .. compact(item.matrixCapacity) .. " J"
+            end
             if item.buffer ~= "" then rest = rest .. "  " .. item.buffer end
             writeAt(m, metricX, y, rest, colors.lightGray, nil, math.max(1, w - metricX))
+            if item.kind == "MATRIX" and type(item.chargePercent) == "number" then
+                local pct = math.max(0, math.min(1, item.chargePercent))
+                local color = chargeColor(pct)
+                local percentText = string.format("%3.0f%%", pct * 100)
+                local barX = math.max(metricX, w - 13)
+                writeAt(m, barX, y, percentText, color, nil, 4)
+                drawBar(m, math.min(w - 7, barX + 5), y, 6, pct, color)
+            end
         end
     end
 
