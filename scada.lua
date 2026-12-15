@@ -69,8 +69,8 @@ local FIELD_INFO = {
     wastePercent = {label="Waste", unit="%", min=0, max=1, multiplier=100},
     heatedCoolantPercent = {label="Heated coolant", unit="%", min=0, max=1, multiplier=100},
     damage = {label="Damage", unit="%", min=0, max=1, multiplier=100},
-    mekProduction = {label="Mek generation", unit="J/t", min=0},
-    mekConsumption = {label="Mek load", unit="J/t", min=0},
+    mekProduction = {label="Mek generation", unit="FE/t", min=0},
+    mekConsumption = {label="Mek load", unit="FE/t", min=0},
     reserveCoolantPercent = {label="Reserve coolant", unit="%", min=0, max=1, multiplier=100},
 }
 
@@ -873,7 +873,7 @@ local function renderPower(entry, data)
                     "%/" .. tostring(d.dumpingMode or "N/A")
             end
         end
-        line(4, "[REACTOR] --steam--> [TURBINES] --J/t--> [MEK LOADS]", colors.cyan)
+        line(4, "[REACTOR] --steam--> [TURBINES] --FE/t--> [MEK LOADS]", colors.cyan)
         line(5, "TURBINES " .. tostring(mek.turbineCount or 0) ..
             " OUT " .. n(mek.turbineProduction) .. " FE/t STEAM " ..
             (#steamValues > 0 and table.concat(steamValues, "/") or "N/A"), colors.white)
