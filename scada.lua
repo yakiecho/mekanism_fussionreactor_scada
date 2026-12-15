@@ -925,6 +925,9 @@ local function renderPower(entry, data)
                     buffer = buffer .. " " .. compact(device.steamAmount) .. "/" ..
                         compact(device.steamCapacity) .. "B"
                 end
+                if type(device.energyPercent) == "number" then
+                    buffer = buffer .. " E " .. string.format("%.0f%%", device.energyPercent * 100)
+                end
             elseif kind == "induction_matrix" then
                 shortKind = "MATRIX"
                 metric = "IN " .. compact(device.lastInput) .. " OUT " .. compact(device.lastOutput)
