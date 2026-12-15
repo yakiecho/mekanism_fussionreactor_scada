@@ -54,6 +54,7 @@ local buttons, monitors = {}, {}
 local latestData, lastTelemetry = nil, 0
 local latestEnergy = powerGrid:getSnapshot()
 local desiredRunning = false
+local unauthorizedStartLatched = false
 local pollHealthy, pollReason, safetyHealthy = false, "WAITING FOR FIRST POLL", false
 local pollBeat, pollCount = false, 0
 local history, graphLastSample = {}, {}
@@ -837,7 +838,7 @@ local function renderPower(entry, data)
     m.clear()
 
     drawHeader(m, "POWER DISTRIBUTION / LIVE SCHEME",
-        "TELEMETRY MAP  |  LOGICAL FLOW, NOT WIRE DISCOVERY")
+        "PERIPHERAL TOTALS  |  NO CABLE TOPOLOGY SCAN")
 
     local energy = latestEnergy or {}
     local mek = energy.mek or {}
@@ -849,7 +850,7 @@ local function renderPower(entry, data)
         return string.format("%." .. tostring(decimals or 1) .. "f", value)
     end
     local function line(y, value, color)
-        if y >= 3 and y <= h then
+        if y >= 3 and y < h then
             writeAt(m, 2, y, value, color or colors.lightGray, nil, w - 2)
         end
     end
@@ -861,7 +862,8 @@ local function renderPower(entry, data)
         (data and n(data.actualBurnRate, 2) or "N/A") .. " mB/t",
         reactor.emergency and colors.red or (data and data.status and colors.lime or colors.orange))
 
-    if w >= 72 then
+    local wide = w >= 72 and h >= 23
+    if wide then
         line(4, "+----------------+   steam   +----------------+  J/t  +----------------+", colors.cyan)
         line(5, "| FISSION CORE   | --------> | INDUSTRIAL     | ----> | MEK GENERATION |", colors.white)
         line(6, "+----------------+           | TURBINES x" ..
@@ -884,7 +886,7 @@ local function renderPower(entry, data)
             (#steamValues > 0 and table.concat(steamValues, "/") or "N/A"), colors.white)
     end
 
-    local row = w >= 72 and 12 or 6
+    local row = wide and 12 or 6
     line(row, "MEK GENERATORS " .. tostring(mek.generatorCount or 0) ..
         "  OUTPUT " .. n(mek.production) .. " J/t", colors.lime)
     row = row + 1
@@ -1049,6 +1051,36 @@ local function touchHandler()
     end
 end
 
+local function updateRedstoneInterlocks(data)
+    local powerConfig = config.power or {}
+    local emergencyThreshold = tonumber(config.autoEmergencyCoolantWarn) or 0.35
+    local coolantThreshold = tonumber(config.autoCoolantWarn)
+        or math.max((reactor.config.minCoolant or 0.2) + 0.15, 0.35)
+    local steamThreshold = tonumber(config.autoHighSteamPercent) or 0.85
+
+    local reserveLow = type(latestEnergy) == "table"
+        and type(latestEnergy.reserveCoolantMinimumPercent) == "number"
+        and latestEnergy.reserveCoolantMinimumPercent <= emergencyThreshold
+    local reactorCoolantLow = type(data) == "table"
+        and type(data.coolantPercent) == "number"
+        and data.coolantPercent <= coolantThreshold
+    local emergency = reactor.emergency == true
+
+    local steamHigh = false
+    for _, device in ipairs((latestEnergy and latestEnergy.devices) or {}) do
+        if device.kind == "mekanism_turbine"
+            and type(device.steamPercent) == "number"
+            and device.steamPercent >= steamThreshold then
+            steamHigh = true
+            break
+        end
+    end
+
+    moreRed:setSignal("emergencyStop", emergency)
+    moreRed:setSignal("emergencyCoolant", emergency or reserveLow or reactorCoolantLow)
+    moreRed:setSignal("steamBypass", steamHigh)
+end
+
 local function safetyLoop()
     while true do
         local data, err = reactor:getData()
@@ -1065,20 +1097,26 @@ local function safetyLoop()
             reactor:scram(pollReason, true)
             moreRed:setSignal("emergencyStop", true)
             moreRed:setSignal("emergencyCoolant", true)
+            unauthorizedStartLatched = false
         else
             latestData = data
             lastTelemetry = os.clock()
             pollHealthy = type(data.telemetryErrors) ~= "table" or next(data.telemetryErrors) == nil
+
+            if data.status == false then
+                unauthorizedStartLatched = false
+            end
 
             if data.status == true and not desiredRunning then
                 pollReason = "UNAUTHORIZED MANUAL ACTIVATION"
                 safetyHealthy = false
                 desiredRunning = false
                 auto:setEnabled(false)
-                logger:alarm("Manual reactor activation detected outside SCADA. Issuing SCRAM.")
+                if not unauthorizedStartLatched then
+                    logger:alarm("Manual reactor activation detected outside SCADA. Issuing SCRAM.")
+                    unauthorizedStartLatched = true
+                end
                 reactor:scram(pollReason, true)
-                moreRed:setSignal("emergencyStop", true)
-                moreRed:setSignal("emergencyCoolant", true)
             else
                 if data.status == false and desiredRunning and not reactor.emergency then
                     desiredRunning = false
@@ -1093,15 +1131,9 @@ local function safetyLoop()
                     desiredRunning = false
                     auto:setEnabled(false)
                     reactor:scram(reason, true)
-                    moreRed:setSignal("emergencyStop", true)
-                    moreRed:setSignal("emergencyCoolant", true)
-                else
-                    pollReason = reactor.emergency and
-                        (reactor.alarm or "EMERGENCY LATCHED") or "OK"
-                    safetyHealthy = reactor.emergency ~= true
-                    moreRed:setSignal("emergencyStop", reactor.emergency == true)
                 end
             end
+            updateRedstoneInterlocks(data)
         end
 
         sleep(config.safetyInterval or 0.2)
