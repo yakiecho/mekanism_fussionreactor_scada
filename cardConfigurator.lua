@@ -503,7 +503,7 @@ local function inspectInsertedCard()
     local database = loadDatabase()
     if not database then return end
     local record = id and database.cards[id] or nil
-    local payload = insertedCard.data and insertedCard.data.mekanism_scada or nil
+    local payload = insertedCard.data or nil
 
     local cardSignatureValid = false
     if type(payload) == "table" and type(keys.publicKey) == "string" then
