@@ -25,7 +25,7 @@ The scanner recognizes the documented Create: Power Grid 0.6.2 ComputerCraft per
 - `powergrid_battery`: `energy()`, `capacity()`, `chargePercentage()`, `powerDraw()`.
 - `powergrid_generator_clutch`: `mode()`, `load()`, `rpm()`.
 
-Mekanism telemetry is read from attached peripherals that expose the corresponding methods. The scanner reads generator and Industrial Turbine production, turbine steam buffer, machine energy use, Induction Matrix input/output/transfer cap, energy storage and fluid tank fill levels. The exact data shown depends on which peripherals your modpack exposes and which devices are attached to the same CC network.
+Mekanism telemetry is read from attached peripherals that expose the corresponding methods. The scanner reads generator and Industrial Turbine production, turbine steam buffer and dumping mode, machine energy use, Induction Matrix input/output/transfer cap, energy storage, Universal Cable energy buffers and fluid tank fill levels. The exact data shown depends on which peripherals your modpack exposes and which devices are attached to the same CC network.
 
 ## AUTO behaviour
 
@@ -60,6 +60,14 @@ Key settings in `config.lua`:
 
 Percent thresholds use the range 0.0 to 1.0. AUTO checks them once per configured control interval.
 
+## Industrial Turbine steam relief
+
+The power setup scans Industrial Turbines and lets you mark each turbine that SCADA is allowed to control. The separate `STEAM` option enables automatic relief for those selected devices.
+
+When a selected turbine's steam buffer reaches `autoHighSteamPercent`, SCADA calls the documented Mekanism ComputerCraft method `setDumpingMode("DUMPING_EXCESS")`. When the buffer falls below the threshold, SCADA restores the dumping mode read before the override. Other detected turbines remain telemetry-only unless you explicitly select them.
+
+This is a way to let a configured turbine consume/relieve excess steam. It is not a reactor shutdown command and does not replace SCRAM. The reactor is still stopped through its Fission Reactor Logic Adapter. If the SCADA computer stops while a turbine is in `DUMPING_EXCESS`, the turbine retains that mode until it is changed again; check its mode after an unexpected computer shutdown.
+
 ## More Red outputs
 
 The setup wizard can map three logical signals to More Red bundled redstone outputs:
@@ -79,5 +87,5 @@ A More Red signal is not a substitute for the Fission Reactor Logic Adapter's na
 - The monitor shows a logical summary of detected peripheral readings. It cannot discover cable routes or prove that two blocks share one power/fluid network.
 - Only peripherals accessible through CC:Tweaked are measured. A block without a ComputerCraft peripheral or compatible adapter is not directly readable by this program.
 - Fluid tanks are monitored, but filling, draining and routing fluids require the corresponding Mekanism/More Red/Create pipes, pumps and valves.
-- Turbine steam telemetry is used to decide when to assert the external bypass signal. You must build the physical bypass path and verify its direction in the world.
+- Turbine steam telemetry is used to decide when to assert the external bypass signal and, when enabled, set selected turbines to `DUMPING_EXCESS`. You must build the physical bypass path and verify its direction in the world.
 - Test More Red channel assignments with the reactor off before connecting them to safety-critical pumps or valves.
