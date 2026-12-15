@@ -58,6 +58,18 @@ local function mapValue(map, key)
     return nil
 end
 
+local function addTelemetryError(snapshot, record, field, method)
+    record.telemetryErrors = record.telemetryErrors or {}
+    local message = tostring(method) .. ": no valid response"
+    record.telemetryErrors[field] = message
+    snapshot.telemetryErrors[#snapshot.telemetryErrors + 1] = {
+        device = record.name,
+        field = field,
+        method = method,
+        message = message
+    }
+end
+
 local function sortedNames()
     local names = {}
     local ok, found = pcall(peripheral.getNames)
@@ -85,6 +97,7 @@ function MekanismPowerManager:new(config, logger)
         snapshot = {
             updatedAt = 0,
             devices = {},
+            telemetryErrors = {},
             mek = {
                 production = 0, generatorProduction = 0, consumption = 0,
                 generatorCount = 0, turbineCount = 0, consumerCount = 0,
@@ -103,6 +116,7 @@ function MekanismPowerManager:poll()
     local snapshot = {
         updatedAt = os.clock and os.clock() or 0,
         devices = {},
+        telemetryErrors = {},
         mek = {
             production = 0, generatorProduction = 0, consumption = 0,
             generatorCount = 0, turbineCount = 0, consumerCount = 0,
@@ -151,6 +165,7 @@ function MekanismPowerManager:poll()
             -- signature, not namespace alone (which also excludes valid wrappers).
             local isTurbine = not isBoilerValve and (
                 isTurbineValve
+                or lowerType:find("mekanism_turbine", 1, true) ~= nil
                 or (steamPercent ~= nil and steamInput ~= nil
                     and hasMethod(device, "getDumpingMode"))
                 or (steamPercent ~= nil and flowRate ~= nil
@@ -162,6 +177,9 @@ function MekanismPowerManager:poll()
                 record.isInductionPort = true
                 local modeOk, mode = call(device, "getMode")
                 record.portMode = modeOk and mode or nil
+                if not modeOk then
+                    addTelemetryError(snapshot, record, "portMode", "getMode")
+                end
             end
 
             if isTurbine then
@@ -184,32 +202,50 @@ function MekanismPowerManager:poll()
                 record.maxFlowRate = readNumber(device, "getMaxFlowRate")
                 local modeOk, mode = call(device, "getDumpingMode")
                 record.dumpingMode = modeOk and tostring(mode) or nil
+                if steamPercent == nil then
+                    addTelemetryError(snapshot, record, "steamPercent", "getSteamFilledPercentage")
+                end
+                if production == nil then
+                    addTelemetryError(snapshot, record, "production", "getProductionRate")
+                end
+                if not modeOk then
+                    addTelemetryError(snapshot, record, "dumpingMode", "getDumpingMode")
+                end
                 snapshot.mek.turbineCount = snapshot.mek.turbineCount + 1
                 if production ~= nil then
                     snapshot.mek.turbineProduction = snapshot.mek.turbineProduction + math.max(0, production)
                     snapshot.mek.production = snapshot.mek.production + math.max(0, production)
                 end
                 kind = record.kind
-            elseif production ~= nil and (isMekanismPeripheral
-                or (hasMethod(device, "getMaxProduction") and
-                    (hasMethod(device, "getFuel") or hasMethod(device, "getFuelFilledPercentage")))) then
+            elseif (isMekanismPeripheral and lowerType:find("generator", 1, true) ~= nil)
+                or (production ~= nil and hasMethod(device, "getMaxProduction")
+                    and (hasMethod(device, "getFuel") or hasMethod(device, "getFuelFilledPercentage"))) then
                 record.kind = "mekanism_generator"
                 record.production = production
                 record.maxProduction = maxOutput
                 snapshot.mek.generatorCount = snapshot.mek.generatorCount + 1
-                snapshot.mek.generatorProduction = snapshot.mek.generatorProduction + math.max(0, production)
-                snapshot.mek.production = snapshot.mek.production + math.max(0, production)
+                if production ~= nil then
+                    snapshot.mek.generatorProduction = snapshot.mek.generatorProduction + math.max(0, production)
+                    snapshot.mek.production = snapshot.mek.production + math.max(0, production)
+                else
+                    addTelemetryError(snapshot, record, "production", "getProductionRate")
+                end
                 kind = record.kind
             end
 
             -- Mekanism machines expose last-tick energy consumption as J/t.
+            local hasUsageApi = hasMethod(device, "getEnergyUsage")
             local usage = readNumber(device, "getEnergyUsage")
-            if usage ~= nil and production == nil then
+            if hasUsageApi and production == nil then
                 record.energyUsage = usage
                 record.kind = record.kind or "mekanism_consumer"
                 kind = kind or record.kind
-                snapshot.mek.consumption = snapshot.mek.consumption + math.max(0, usage)
                 snapshot.mek.consumerCount = snapshot.mek.consumerCount + 1
+                if usage ~= nil then
+                    snapshot.mek.consumption = snapshot.mek.consumption + math.max(0, usage)
+                else
+                    addTelemetryError(snapshot, record, "energyUsage", "getEnergyUsage")
+                end
             end
 
             -- Induction Matrix telemetry is separate from generator output totals.
@@ -233,7 +269,15 @@ function MekanismPowerManager:poll()
                 snapshot.mek.matrixOutput = snapshot.mek.matrixOutput + math.max(0, matrixOutput or 0)
                 snapshot.mek.matrixTransferCap = snapshot.mek.matrixTransferCap + math.max(0, transferCap or 0)
                 snapshot.mek.matrixCount = snapshot.mek.matrixCount + 1
+                if matrixInput == nil then addTelemetryError(snapshot, record, "lastInput", "getLastInput") end
+                if matrixOutput == nil then addTelemetryError(snapshot, record, "lastOutput", "getLastOutput") end
+                if transferCap == nil then addTelemetryError(snapshot, record, "transferCap", "getTransferCap") end
                 kind = "induction_matrix"
+            elseif isInductionPort then
+                record.kind = "induction_matrix"
+                addTelemetryError(snapshot, record, "lastInput", "getLastInput")
+                addTelemetryError(snapshot, record, "lastOutput", "getLastOutput")
+                addTelemetryError(snapshot, record, "transferCap", "getTransferCap")
             end
 
             -- Boiler Valve exposes formed Thermoelectric Boiler telemetry.
@@ -255,6 +299,10 @@ function MekanismPowerManager:poll()
                 record.superheaters = readNumber(device, "getSuperheaters")
                 snapshot.mek.boilers[#snapshot.mek.boilers + 1] = record
                 snapshot.mek.boilerCount = snapshot.mek.boilerCount + 1
+                if boilRate == nil then addTelemetryError(snapshot, record, "boilRate", "getBoilRate") end
+                if boilCapacity == nil then addTelemetryError(snapshot, record, "boilCapacity", "getBoilCapacity") end
+                if record.temperature == nil then addTelemetryError(snapshot, record, "temperature", "getTemperature") end
+                if record.waterPercent == nil then addTelemetryError(snapshot, record, "waterPercent", "getWaterFilledPercentage") end
                 kind = record.kind
             end
 
@@ -331,6 +379,10 @@ function MekanismPowerManager:poll()
                 record.filledPercent, record.capacity = tankPercent, tankCapacity
                 kind = kind or "fluid_tank"
 
+                if tank.emergency and tankPercent == nil then
+                    addTelemetryError(snapshot, record, "filledPercent",
+                        hasFluidAPI and "getFluidFilledPercentage" or "getFilledPercentage")
+                end
                 if tank.emergency and tankPercent ~= nil then
                     reserveTotal = reserveTotal + tankPercent
                     reserveCapacity = reserveCapacity + 1
