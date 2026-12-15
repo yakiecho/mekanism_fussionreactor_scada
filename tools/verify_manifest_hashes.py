@@ -67,9 +67,16 @@ def main() -> int:
     errors = []
     for path in expected_paths:
         item = by_path[path]
+
+        # Per-file release metadata is intentionally forbidden.
+        # Release/version_code/build belong only to the root object.
+        for key in ("revision", "version_code", "build"):
+            item.pop(key, None)
+
         if path == "version.json":
             item.pop("sha256", None)
             continue
+
         actual = digest(path)
         stored = item.get("sha256")
         if args.write:
@@ -79,7 +86,23 @@ def main() -> int:
                 f"{path}: expected {stored or '<missing>'}, actual {actual}"
             )
 
+        if not args.write and set(item) != {"path", "sha256"}:
+            errors.append(
+                f"{path}: manifest entry must contain only path and sha256"
+            )
+
     if args.write:
+        for path in expected_paths:
+            item = by_path[path]
+            if path == "version.json":
+                item.clear()
+                item["path"] = path
+            else:
+                item_keys = {"path": item["path"], "sha256": item["sha256"]}
+                item.clear()
+                item.update(item_keys)
+
+
         VERSION_FILE.write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
