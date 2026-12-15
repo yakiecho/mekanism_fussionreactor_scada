@@ -47,6 +47,12 @@ function FissionReactor:getData()
         {"status", "getStatus"},
         {"temperature", "getTemperature"},
         {"damage", "getDamagePercent"},
+        {"coolantCapacity", "getCoolantCapacity"},
+        {"coolantNeeded", "getCoolantNeeded"},
+        {"heatedCoolantCapacity", "getHeatedCoolantCapacity"},
+        {"heatedCoolantNeeded", "getHeatedCoolantNeeded"},
+        {"fuelCapacity", "getFuelCapacity"},
+        {"wasteCapacity", "getWasteCapacity"},
         {"actualBurnRate", "getActualBurnRate"},
         {"maxBurnRate", "getMaxBurnRate"},
         {"fuelPercent", "getFuelFilledPercentage"},
@@ -136,11 +142,11 @@ function FissionReactor:getInfoData()
     return result, errors
 end
 
-function FissionReactor:scram(reason)
-    if self.emergency then return true end
+function FissionReactor:scram(reason, force)
+    if self.emergency and force ~= true then return true end
     local ok, err = call(self.device, "scram")
     self.emergency = true
-    self.alarm = tostring(reason or err or "UNKNOWN EMERGENCY")
+    self.alarm = tostring(reason or err or self.alarm or "UNKNOWN EMERGENCY")
     if self.logger then self.logger:alarm(self.alarm) end
     if self.alarmManager then self.alarmManager:trigger(self.alarm) end
     return ok, err
