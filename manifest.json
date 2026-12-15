@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "version": "1.4.5",
-  "build": 12,
-  "sourceRef": "2bef5c8a62efd43d33da094531352eb08ad49e06",
+  "version": "1.4.6",
+  "build": 13,
+  "sourceRef": "36819dd5af8ece1ce4a061114442650843d72e17",
   "files": [
     {
       "path": "AlarmManager.lua",
@@ -46,8 +46,8 @@
     },
     {
       "path": "MekanismPowerManager.lua",
-      "size": 16386,
-      "sha256": "e6502ca4bece1c29d2d4274d2e32afd06eaaa0d787548050d835989e48bb88d0"
+      "size": 18888,
+      "sha256": "e10469e72f9643c987fd7ab87de285c966aa62b6adf1e3ce077dd58da5698f8a"
     },
     {
       "path": "MoreRedControl.lua",
@@ -166,8 +166,8 @@
     },
     {
       "path": "setup_scenario/power_setup.lua",
-      "size": 15375,
-      "sha256": "1ef767126263cc23b48b31827c060d4b58ef6aafc537e709f069d6071120f457"
+      "size": 17001,
+      "sha256": "0afdf9541c821d6d578f70136f241d58b40afe91ac366b8843d2dba5658d42da"
     },
     {
       "path": "setup_scenario/system_setup.lua",
@@ -196,8 +196,8 @@
     },
     {
       "path": "version.json",
-      "size": 898,
-      "sha256": "1d38fad1b8bbb21bee886f405ac3397751a8bda0498ad13e63858ab6588a195e"
+      "size": 1004,
+      "sha256": "e495e6dd8f990c09ea79f20d399d91109160747fe066cef1d70cc2b0587580c4"
     }
   ]
 }
