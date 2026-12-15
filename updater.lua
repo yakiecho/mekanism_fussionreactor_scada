@@ -78,6 +78,29 @@ local function isNewer(remote, localVersion)
     return (tonumber(remote.build) or 0) > (tonumber(localVersion.build) or 0)
 end
 
+local function validateManifestFiles(files)
+    local seen = {}
+    for _, item in ipairs(files) do
+        if type(item) ~= "table" or not validPath(item.path) then
+            error("Manifest contains an invalid file path", 0)
+        end
+        if seen[item.path] then
+            error("Manifest contains a duplicate path: " .. item.path, 0)
+        end
+        seen[item.path] = true
+
+        if item.path == "version.json" then
+            if item.sha256 ~= nil then
+                error("version.json must not contain its own SHA-256 hash", 0)
+            end
+        elseif type(item.sha256) ~= "string"
+            or not item.sha256:match("^[%da-fA-F]+$")
+            or #item.sha256 ~= 64 then
+            error("Manifest has an invalid or missing SHA-256 for " .. item.path, 0)
+        end
+    end
+end
+
 local function loadLocalVersion()
     local version = readJson(VERSION_FILE) or {}
     version.version = tostring(version.version or "0.0.0")
@@ -274,6 +297,8 @@ local function run()
         error("Remote manifest is missing required fields", 0)
     end
     remote.version_code = tonumber(remote.version_code) or versionNumber(remote.version)
+    remote.build = tonumber(remote.build) or 0
+    validateManifestFiles(remote.files)
 
     local localVersion = loadLocalVersion()
     local hasNewRelease = isNewer(remote, localVersion)
