@@ -856,7 +856,7 @@ local function renderPower(entry, data)
 
     local wide = w >= 72 and h >= 24
     if wide then
-        line(4, "+----------------+   steam   +----------------+  J/t  +----------------+", colors.cyan)
+        line(4, "+----------------+   steam   +----------------+  FE/t  +----------------+", colors.cyan)
         line(5, "| FISSION CORE   | --------> | INDUSTRIAL     | ----> | MEK GENERATION |", colors.white)
         line(6, "+----------------+           | TURBINES x" ..
             tostring(mek.turbineCount or 0) .. " |        +----------------+", colors.cyan)
@@ -875,13 +875,13 @@ local function renderPower(entry, data)
         end
         line(4, "[REACTOR] --steam--> [TURBINES] --J/t--> [MEK LOADS]", colors.cyan)
         line(5, "TURBINES " .. tostring(mek.turbineCount or 0) ..
-            " OUT " .. n(mek.turbineProduction) .. " J/t STEAM " ..
+            " OUT " .. n(mek.turbineProduction) .. " FE/t STEAM " ..
             (#steamValues > 0 and table.concat(steamValues, "/") or "N/A"), colors.white)
     end
 
     local row = wide and 12 or 6
     line(row, "MEK GENERATORS " .. tostring(mek.generatorCount or 0) ..
-        "  OUTPUT " .. n(mek.generatorProduction) .. " J/t", colors.lime)
+        "  OUTPUT " .. n(mek.generatorProduction) .. " FE/t", colors.lime)
     row = row + 1
 
     local turbineSteam = {}
@@ -892,17 +892,17 @@ local function renderPower(entry, data)
         end
     end
     line(row, "MEK TURBINES " .. tostring(mek.turbineCount or 0) ..
-        "  OUTPUT " .. n(mek.turbineProduction) .. " J/t  STEAM " ..
+        "  OUTPUT " .. n(mek.turbineProduction) .. " FE/t  STEAM " ..
         (#turbineSteam > 0 and table.concat(turbineSteam, "/") or "N/A"), colors.cyan)
     row = row + 1
     line(row, "MEK MACHINE LOAD " .. tostring(mek.consumerCount or 0) ..
-        "  CONSUMPTION " .. n(mek.consumption) .. " J/t", colors.orange)
+        "  CONSUMPTION " .. n(mek.consumption) .. " FE/t", colors.orange)
     row = row + 1
     local balance
     if type(mek.production) == "number" and type(mek.consumption) == "number" then
         balance = mek.production - mek.consumption
     end
-    line(row, "MEK BALANCE " .. (balance and n(balance) or "N/A") .. " J/t", colors.cyan)
+    line(row, "MEK BALANCE " .. (balance and n(balance) or "N/A") .. " FE/t", colors.cyan)
     row = row + 1
 
     local matrix = mek.matrices and mek.matrices[1]
@@ -1178,7 +1178,7 @@ local function displayLoop()
             moreRed:setSignal("emergencyStop", true)
             moreRed:setSignal("emergencyCoolant", true)
         end
-        if latestData then appendHistory(latestData, latestEnergy) end
+        appendHistory(latestData, latestEnergy)
         alarmActive=alarm:isPlaying()
         for _,entry in ipairs(monitors) do
             local ok,err=pcall(render,entry,latestData)
