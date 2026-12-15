@@ -895,21 +895,23 @@ local function renderPower(entry, data)
         "  OUTPUT " .. n(mek.turbineProduction) .. " FE/t  STEAM " ..
         (#turbineSteam > 0 and table.concat(turbineSteam, "/") or "N/A"), colors.cyan)
     row = row + 1
-    line(row, "MEK MACHINE LOAD " .. tostring(mek.consumerCount or 0) ..
-        "  CONSUMPTION " .. n(mek.consumption) .. " FE/t", colors.orange)
+    local consumerCount = tonumber(mek.consumerCount) or 0
+    line(row, "MACHINE ENERGY SENSORS " .. tostring(consumerCount) ..
+        "  CONSUMPTION " .. (consumerCount > 0 and n(mek.consumption) .. " FE/t" or "N/A"),
+        colors.orange)
     row = row + 1
     local balance
-    if type(mek.production) == "number" and type(mek.consumption) == "number" then
+    if consumerCount > 0 and type(mek.production) == "number"
+        and type(mek.consumption) == "number" then
         balance = mek.production - mek.consumption
     end
     line(row, "MEK BALANCE " .. (balance and n(balance) or "N/A") .. " FE/t", colors.cyan)
     row = row + 1
 
-    local matrix = mek.matrices and mek.matrices[1]
-    line(row, "INDUCTION MATRIX " .. tostring(#(mek.matrices or {})) ..
-        "  IN " .. n(matrix and matrix.lastInput) ..
-        "  OUT " .. n(matrix and matrix.lastOutput) ..
-        "  CAP " .. n(matrix and matrix.transferCap), colors.cyan)
+    line(row, "INDUCTION MATRICES " .. tostring(mek.matrixCount or 0) ..
+        "  IN " .. n(mek.matrixInput) ..
+        "  OUT " .. n(mek.matrixOutput) ..
+        "  CAP " .. n(mek.matrixTransferCap), colors.cyan)
     row = row + 1
 
     local storage = mek.storage or {}
