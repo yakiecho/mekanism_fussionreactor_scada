@@ -862,7 +862,7 @@ local function renderPower(entry, data)
         (data and n(data.actualBurnRate, 2) or "N/A") .. " mB/t",
         reactor.emergency and colors.red or (data and data.status and colors.lime or colors.orange))
 
-    local wide = w >= 72 and h >= 23
+    local wide = w >= 72 and h >= 24
     if wide then
         line(4, "+----------------+   steam   +----------------+  J/t  +----------------+", colors.cyan)
         line(5, "| FISSION CORE   | --------> | INDUSTRIAL     | ----> | MEK GENERATION |", colors.white)
