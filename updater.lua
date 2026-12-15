@@ -166,10 +166,14 @@ local function hasRuntimeHashChanges(remote, localVersion)
     end
 
     for _, item in ipairs(remote.files) do
-        if type(item) == "table" and type(item.path) == "string"
-            and type(item.sha256) == "string"
-            and localHashes[item.path] ~= item.sha256 then
-            return true
+        if type(item) == "table" and type(item.path) == "string" then
+            if not fs.exists(fs.combine(INSTALL_DIR, item.path)) then
+                return true
+            end
+            if type(item.sha256) == "string"
+                and localHashes[item.path] ~= item.sha256 then
+                return true
+            end
         end
     end
     return false
