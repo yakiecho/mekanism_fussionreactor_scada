@@ -877,7 +877,8 @@ local function renderPower(entry, data)
         local steamValues = {}
         for _, d in ipairs(devices) do
             if d.kind == "mekanism_turbine" and type(d.steamPercent) == "number" then
-                steamValues[#steamValues + 1] = n(d.steamPercent * 100, 0) .. "%"
+                steamValues[#steamValues + 1] = n(d.steamPercent * 100, 0) ..
+                    "%/" .. tostring(d.dumpingMode or "N/A")
             end
         end
         line(4, "[REACTOR] --steam--> [TURBINES] --J/t--> [MEK LOADS]", colors.cyan)
@@ -1169,6 +1170,42 @@ local function powerLoop()
             end
         end
         local powerConfig = config.power or {}
+        if powerConfig.autoSteamRelief == true then
+            local steamHigh = false
+            local steamThreshold = tonumber(config.autoHighSteamPercent) or 0.85
+            for _, device in ipairs(latestEnergy.devices or {}) do
+                if device.kind == "mekanism_turbine"
+                    and type(device.steamPercent) == "number"
+                    and device.steamPercent >= steamThreshold then
+                    steamHigh = true
+                    break
+                end
+            end
+
+            local ok, applied, reason = pcall(
+                powerGrid.setTurbineSteamRelief, powerGrid, steamHigh)
+            if not ok then
+                if lastError ~= tostring(applied) then
+                    logger:warn("Turbine steam relief failed: " .. tostring(applied))
+                    lastError = tostring(applied)
+                end
+            elseif not applied then
+                if lastError ~= tostring(reason) then
+                    logger:warn("Turbine steam relief: " .. tostring(reason))
+                    lastError = tostring(reason)
+                end
+            else
+                lastError = nil
+            end
+        elseif powerGrid.steamReliefActive then
+            local ok, applied, reason = pcall(
+                powerGrid.setTurbineSteamRelief, powerGrid, false)
+            if not ok or not applied then
+                logger:warn("Cannot restore original turbine mode: " ..
+                    tostring(ok and reason or applied))
+            end
+            lastError = nil
+        end
         sleep(math.max(0.5, tonumber(powerConfig.sampleInterval) or 1))
     end
 end
