@@ -89,7 +89,7 @@ function MekanismPowerManager:new(config, logger)
                 generatorCount = 0, turbineCount = 0, consumerCount = 0,
                 turbineProduction = 0,
                 matrixInput = 0, matrixOutput = 0, matrixTransferCap = 0, matrixCount = 0,
-                matrices = {}, storage = {}
+                matrices = {}, boilers = {}, boilerCount = 0, storage = {}
             },
             tanks = {},
             reserveCoolantPercent = nil,
@@ -107,7 +107,7 @@ function MekanismPowerManager:poll()
             generatorCount = 0, turbineCount = 0, consumerCount = 0,
             turbineProduction = 0,
             matrixInput = 0, matrixOutput = 0, matrixTransferCap = 0, matrixCount = 0,
-            matrices = {}, storage = {}
+            matrices = {}, boilers = {}, boilerCount = 0, storage = {}
         },
         tanks = {},
         reserveCoolantPercent = nil,
@@ -124,31 +124,46 @@ function MekanismPowerManager:poll()
             and isMekanismPeripheral(peripheralType) then
             local record = {name = name, peripheralType = peripheralType or "unknown"}
             local kind
+            local lowerName = string.lower(name)
+            local isInductionPort = lowerName:find("inductionport", 1, true) ~= nil
 
-            -- Mekanism generators and Industrial Turbines expose production in J/t.
+            -- Multiblock telemetry is exposed through functional ports and valves.
             local production = readNumber(device, "getProductionRate")
             local maxOutput = readNumber(device, "getMaxOutput") or readNumber(device, "getMaxProduction")
             local steamPercent = percent(readNumber(device, "getSteamFilledPercentage"))
             local steamInput = readNumber(device, "getLastSteamInputRate")
             local flowRate = readNumber(device, "getFlowRate")
             local isTurbine = steamPercent ~= nil or steamInput ~= nil or flowRate ~= nil
+                or (hasMethod(device, "getDumpingMode") and hasMethod(device, "getMaxFlowRate"))
 
-            if production ~= nil then
-                record.kind = isTurbine and "mekanism_turbine" or "mekanism_generator"
+            if isInductionPort then
+                record.isInductionPort = true
+                local modeOk, mode = call(device, "getMode")
+                record.portMode = modeOk and mode or nil
+            end
+
+            if isTurbine then
+                record.kind = "mekanism_turbine"
                 record.production = production
                 record.maxProduction = maxOutput
-                if isTurbine then
-                    record.steamPercent = steamPercent
-                    record.steamInputRate = steamInput
-                    record.flowRate = flowRate
-                    local modeOk, mode = call(device, "getDumpingMode")
-                    record.dumpingMode = modeOk and tostring(mode) or nil
-                    snapshot.mek.turbineCount = snapshot.mek.turbineCount + 1
+                record.steamPercent = steamPercent
+                record.steamInputRate = steamInput
+                record.flowRate = flowRate
+                record.maxFlowRate = readNumber(device, "getMaxFlowRate")
+                local modeOk, mode = call(device, "getDumpingMode")
+                record.dumpingMode = modeOk and tostring(mode) or nil
+                snapshot.mek.turbineCount = snapshot.mek.turbineCount + 1
+                if production ~= nil then
                     snapshot.mek.turbineProduction = snapshot.mek.turbineProduction + math.max(0, production)
-                else
-                    snapshot.mek.generatorCount = snapshot.mek.generatorCount + 1
-                    snapshot.mek.generatorProduction = snapshot.mek.generatorProduction + math.max(0, production)
+                    snapshot.mek.production = snapshot.mek.production + math.max(0, production)
                 end
+                kind = record.kind
+            elseif production ~= nil then
+                record.kind = "mekanism_generator"
+                record.production = production
+                record.maxProduction = maxOutput
+                snapshot.mek.generatorCount = snapshot.mek.generatorCount + 1
+                snapshot.mek.generatorProduction = snapshot.mek.generatorProduction + math.max(0, production)
                 snapshot.mek.production = snapshot.mek.production + math.max(0, production)
                 kind = record.kind
             end
@@ -169,6 +184,7 @@ function MekanismPowerManager:poll()
             local transferCap = readNumber(device, "getTransferCap")
             if matrixInput ~= nil or matrixOutput ~= nil or transferCap ~= nil then
                 record.kind = "induction_matrix"
+                record.isInductionPort = true
                 record.lastInput, record.lastOutput, record.transferCap =
                     matrixInput, matrixOutput, transferCap
                 snapshot.mek.matrices[#snapshot.mek.matrices + 1] = record
@@ -177,6 +193,28 @@ function MekanismPowerManager:poll()
                 snapshot.mek.matrixTransferCap = snapshot.mek.matrixTransferCap + math.max(0, transferCap or 0)
                 snapshot.mek.matrixCount = snapshot.mek.matrixCount + 1
                 kind = "induction_matrix"
+            end
+
+            -- Boiler Valve exposes formed Thermoelectric Boiler telemetry.
+            local boilRate = readNumber(device, "getBoilRate")
+            local boilCapacity = readNumber(device, "getBoilCapacity")
+            local isBoiler = boilRate ~= nil or boilCapacity ~= nil
+                or hasMethod(device, "getHeatedCoolantFilledPercentage")
+                or hasMethod(device, "getCooledCoolantFilledPercentage")
+            if isBoiler then
+                record.kind = "mekanism_boiler"
+                record.boilRate = boilRate
+                record.boilCapacity = boilCapacity
+                record.temperature = readNumber(device, "getTemperature")
+                record.waterPercent = percent(readNumber(device, "getWaterFilledPercentage"))
+                record.heatedCoolantPercent = percent(readNumber(device, "getHeatedCoolantFilledPercentage"))
+                record.cooledCoolantPercent = percent(readNumber(device, "getCooledCoolantFilledPercentage"))
+                record.steamPercent = percent(readNumber(device, "getSteamFilledPercentage"))
+                record.maxBoilRate = readNumber(device, "getMaxBoilRate")
+                record.superheaters = readNumber(device, "getSuperheaters")
+                snapshot.mek.boilers[#snapshot.mek.boilers + 1] = record
+                snapshot.mek.boilerCount = snapshot.mek.boilerCount + 1
+                kind = record.kind
             end
 
             -- Mekanism energy storage blocks and Universal Cables expose energy buffers.

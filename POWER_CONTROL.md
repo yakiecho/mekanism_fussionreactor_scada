@@ -2,7 +2,7 @@
 
 The power monitor and peripheral inventory read Mekanism and Mekanism Generators devices exposed to CC:Tweaked through wired modems. Other mod namespaces are ignored, even when their peripherals expose methods with similar names. The display is a logical summary of reported values. It does not map physical cable routes or prove that two blocks share the same network.
 
-## Configure the Mekanism power display
+## Physical connection points\n\nFor multiblock structures, attach the CC:Tweaked wired modem to a functional port or valve, not to casing: use an Induction Port (`inductionPort_0`), Industrial Turbine Valve (`turbineValve_0`) or Thermoelectric Boiler Valve (`boilerValve_0`). The exact peripheral name receives a numeric suffix on the wired network. `reinforcedInductionPort_0` is also recognized as an induction port. Its telemetry depends on the Mekanism/Mekanism Extras version. If it exposes only `getMode` and `setMode`, SCADA lists the port but does not invent matrix readings.\n\n## Configure the Mekanism power display
 
 1. Run `/SCADA/setup_scenario/monitor_setup.lua`.
 2. Assign one monitor the `Power distribution` role.
@@ -11,16 +11,16 @@ The power monitor and peripheral inventory read Mekanism and Mekanism Generators
 5. Mark Mekanism tanks as emergency coolant reserves when they feed the reserve loop.
 6. Save the configuration.
 
-The scanner accepts the `mekanism:` and `mekanismgenerators:` peripheral namespaces. It reads the exposed ComputerCraft methods, including:
+The scanner accepts the `mekanism:` and `mekanismgenerators:` peripheral namespaces. It reads the exposed ComputerCraft methods from formed multiblocks through their ports and valves, including:
 
 - Mekanism Generators: `getProductionRate()` and `getMaxOutput()`.
-- Industrial Turbine: `getProductionRate()`, `getSteamFilledPercentage()`, `getLastSteamInputRate()`, `getFlowRate()`, `getDumpingMode()` and `setDumpingMode()`.
+- Industrial Turbine Valve: `getProductionRate()`, `getSteamFilledPercentage()`, `getLastSteamInputRate()`, `getFlowRate()`, `getMaxFlowRate()`, `getDumpingMode()` and `setDumpingMode()`.\n- Thermoelectric Boiler Valve: `getBoilRate()`, `getBoilCapacity()`, `getWaterFilledPercentage()`, `getHeatedCoolantFilledPercentage()`, `getCooledCoolantFilledPercentage()`, `getSteamFilledPercentage()`, `getTemperature()`, `getMaxBoilRate()` and `getSuperheaters()`.\n- Induction Port: formed-matrix telemetry such as `getLastInput()`, `getLastOutput()` and `getTransferCap()` when exposed by the installed Mekanism version.
 - Mekanism machines: `getEnergyUsage()`.
 - Induction Matrix: `getLastInput()`, `getLastOutput()` and `getTransferCap()`.
 - Mekanism energy storage and Universal Cable: `getEnergy()`, `getMaxEnergy()`, `getEnergyFilledPercentage()`, or the cable buffer methods when exposed.
 - Mekanism fluid and chemical tanks/pipes: `getFluid()`, `getStored()`, `getFilledPercentage()` and `getCapacity()` when exposed.
 
-The exact devices and readings depend on the block's ComputerCraft peripheral methods and whether it is attached to the computer's wired network. An attached Mekanism device without supported telemetry methods still appears in the inventory as an unclassified Mekanism peripheral.
+The exact devices and readings depend on the block's ComputerCraft peripheral methods and whether it is attached to the computer's wired network. An attached Mekanism port/valve without supported telemetry methods still appears in the inventory with its detected role. Casing blocks are not valid connection points for these multiblock APIs.
 
 ## AUTO behaviour
 
