@@ -314,8 +314,10 @@ function MekanismPowerManager:poll()
                 tankCapacity = tankCapacity or readNumber(device, "getCapacity")
             end
 
-            if (hasFluidAPI or genericTank) and
-                (tankPercent ~= nil or tankCapacity ~= nil or tankStoredOk) then
+            local explicitlySelectedReserve = mapValue(self.config.power.emergencyTanks, name) == true
+            if (isMekanismPeripheral or explicitlySelectedReserve)
+                and (hasFluidAPI or genericTank)
+                and (tankPercent ~= nil or tankCapacity ~= nil or tankStoredOk) then
                 local tank = {
                     name = name,
                     peripheralType = peripheralType or "unknown",
@@ -338,7 +340,13 @@ function MekanismPowerManager:poll()
             end
 
             record.kind = record.kind or kind or "peripheral"
-            snapshot.devices[#snapshot.devices + 1] = record
+            -- Keep the power inventory scoped to Mekanism devices and recognized
+            -- Advanced Peripherals turbine wrappers. Unrelated mod peripherals may
+            -- expose similarly named methods but must not pollute the power monitor.
+            if isMekanismPeripheral or isTurbine or isInductionPort or isBoilerValve
+                or explicitlySelectedReserve then
+                snapshot.devices[#snapshot.devices + 1] = record
+            end
         end
     end
 
