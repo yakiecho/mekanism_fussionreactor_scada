@@ -36,17 +36,18 @@ end
 local function getStorageState(mek, cfg)
     local highThreshold = clamp(number(cfg.autoStorageHigh, 0.90), 0, 1)
     local lowThreshold = clamp(number(cfg.autoStorageLow, 0.20), 0, 1)
-    local high, low, count = false, false, 0
+    local total, count = 0, 0
 
     for _, storage in ipairs(mek.storage or {}) do
         if type(storage) == "table" and finite(storage.chargePercent) then
+            total = total + clamp(storage.chargePercent, 0, 1)
             count = count + 1
-            high = high or storage.chargePercent >= highThreshold
-            low = low or storage.chargePercent <= lowThreshold
         end
     end
 
-    return high, low, count
+    if count == 0 then return false, false, 0, nil end
+    local average = total / count
+    return average >= highThreshold, average <= lowThreshold, count, average
 end
 
 function AutoController:new(config, reactor, logger, moreRed)
@@ -172,27 +173,33 @@ function AutoController:step(data, energy)
         and number(mek.consumerCount, 0) > 0
         and finite(mek.production) and finite(mek.consumption)
 
-    if useBalance then
+    if useBalance and mek.consumerCount > 0 then
         local production = math.max(0, mek.production)
         local consumption = math.max(0, mek.consumption)
         local margin = math.max(1, consumption * math.max(0, number(cfg.autoEnergyMargin, 0.15)))
         local storageHigh, storageLow, storageCount = getStorageState(mek, cfg)
 
-        if production > consumption + margin and (storageHigh or storageCount == 0) then
-            if production > 0 then
-                targetRate = math.min(targetRate, current * consumption / production)
-            else
-                targetRate = 0
+        -- A zero/near-zero load is not enough evidence to stop a running reactor.
+        -- Power balancing is only active when both load and storage telemetry are useful.
+        if consumption > EPSILON and storageCount > 0 then
+            local desiredRate
+            if production > consumption + margin and storageHigh then
+                desiredRate = temperatureTargetRate * clamp(consumption / math.max(production, EPSILON), 0, 1)
+                reason = "MEKANISM GENERATION EXCEEDS LOAD"
+            elseif consumption > production + margin and storageLow then
+                desiredRate = temperatureTargetRate * clamp(consumption / math.max(production, EPSILON), 1, 2)
+                reason = "MEKANISM LOAD EXCEEDS GENERATION"
             end
-            reason = consumption <= 0 and "MEKANISM LOAD IDLE" or
-                "MEKANISM GENERATION EXCEEDS LOAD"
-        elseif consumption > production + margin and (storageLow or storageCount == 0) then
-            if production > EPSILON then
-                targetRate = math.max(targetRate, current * consumption / production)
-            else
-                targetRate = maxRate
+
+            if desiredRate ~= nil then
+                -- Power balancing is deliberately slow. Turbine output can change sharply
+                -- as steam accumulates, so one sample must never collapse the burn setpoint.
+                local minimumPowerRate = math.min(temperatureTargetRate, maxRate * 0.15)
+                desiredRate = math.max(minimumPowerRate, math.min(maxRate, desiredRate))
+                local maxPowerChange = math.max(0.01, maxRate * 0.10)
+                local delta = desiredRate - temperatureTargetRate
+                targetRate = temperatureTargetRate + clamp(delta, -maxPowerChange, maxPowerChange)
             end
-            reason = "MEKANISM LOAD EXCEEDS GENERATION"
         end
     end
 
@@ -227,12 +234,6 @@ function AutoController:step(data, energy)
         limits[#limits + 1] = {
             factor = highBufferFactor(heated, heatedWarn),
             reason = "HEATED COOLANT BUFFER HIGH"
-        }
-    end
-    if steam ~= nil then
-        limits[#limits + 1] = {
-            factor = highBufferFactor(steam, steamWarn),
-            reason = "TURBINE STEAM BUFFER HIGH"
         }
     end
 
