@@ -274,20 +274,24 @@ local function drawMonitorOverlay(entry, data)
     -- every assigned monitor, including graph and diagnostics screens.
     writeAt(m, w, 1, blink and "*" or ".", blink and colors.lime or colors.gray, nil, 1)
 
-    local keycards = config.keycards or {}
-    if panelLocked and keycards.enabled == true then
-        local readerName = keycards.reader
-        local readerReady = false
-        if type(readerName) == "string" and readerName ~= "" then
-            readerReady = peripheral.isPresent(readerName)
-                and peripheral.getType(readerName) == "rfid_reader"
-        else
-            readerReady = peripheral.find("rfid_reader") ~= nil
+    -- RFID scan status belongs to the operator-facing main SCADA display.
+    -- Graph, sensor, reactor and power monitors keep their own telemetry layouts.
+    if entry.role == "mainscada" then
+        local keycards = config.keycards or {}
+        if panelLocked and keycards.enabled == true then
+            local readerName = keycards.reader
+            local readerReady = false
+            if type(readerName) == "string" and readerName ~= "" then
+                readerReady = peripheral.isPresent(readerName)
+                    and peripheral.getType(readerName) == "rfid_reader"
+            else
+                readerReady = peripheral.find("rfid_reader") ~= nil
+            end
+            local accessText = not readerReady and "RFID [OFFLINE]" or
+                (blink and "RFID [SCAN]" or "RFID [WAIT]")
+            writeAt(m, math.max(1, w - #accessText + 1), math.min(2, h),
+                accessText, readerReady and colors.lime or colors.red, nil, #accessText)
         end
-        local accessText = not readerReady and "RFID [OFFLINE]" or
-            (blink and "RFID [SCAN]" or "RFID [WAIT]")
-        writeAt(m, math.max(1, w - #accessText + 1), math.min(2, h),
-            accessText, readerReady and colors.lime or colors.red, nil, #accessText)
     end
 
     local failed = {}
@@ -1017,6 +1021,27 @@ local function renderPower(entry, data)
     line(7, "ENERGY STORAGE  " .. tostring(#(mek.storage or {})) ..
         "  |  RESERVE TANKS  " .. tostring(energy.reserveCoolantCount or 0), colors.lightGray)
 
+    local boilerRate, boilerCapacity, boilerWater, boilerCount = 0, 0, 0, 0
+    local boilerWaterCount = 0
+    for _, boiler in ipairs(mek.boilers or {}) do
+        boilerCount = boilerCount + 1
+        boilerRate = boilerRate + (tonumber(boiler.boilRate) or 0)
+        boilerCapacity = boilerCapacity + (tonumber(boiler.boilCapacity) or 0)
+        if type(boiler.waterPercent) == "number" then
+            boilerWater = boilerWater + boiler.waterPercent
+            boilerWaterCount = boilerWaterCount + 1
+        end
+    end
+    local averageBoilerWater = boilerWaterCount > 0
+        and string.format("%.0f%%", boilerWater / boilerWaterCount * 100) or "N/A"
+    line(8, "BOILERS  " .. tostring(boilerCount) ..
+        "  RATE " .. compact(boilerRate, " mB/t") ..
+        " / " .. compact(boilerCapacity, " mB/t") ..
+        "  WATER " .. averageBoilerWater, colors.cyan)
+    line(9, "GENERATION  " .. tostring(mek.generatorCount or 0) ..
+        " GEN  " .. compact(mek.generatorProduction, " FE/t") ..
+        "  |  LOAD " .. compact(mek.consumption, " FE/t"), colors.lightGray)
+
     local moreRedStatus = {}
     for _, name in ipairs({"emergencyStop", "emergencyCoolant", "steamBypass"}) do
         if moreRed:configured(name) then
@@ -1067,9 +1092,25 @@ local function renderPower(entry, data)
                     string.format("%.0f%%", device.chargePercent * 100) or ""
             elseif kind == "mekanism_boiler" then
                 shortKind = "BOILER"
-                metric = "BOIL " .. compact(device.boilRate, " mB/t")
-                buffer = type(device.steamPercent) == "number" and
-                    string.format("STM %.0f%%", device.steamPercent * 100) or ""
+                metric = "BOIL " .. compact(device.boilRate, " mB/t") ..
+                    " / " .. compact(device.boilCapacity, " mB/t")
+                local boilerParts = {}
+                if type(device.waterPercent) == "number" then
+                    boilerParts[#boilerParts + 1] = string.format("W %.0f%%", device.waterPercent * 100)
+                end
+                if type(device.heatedCoolantPercent) == "number" then
+                    boilerParts[#boilerParts + 1] = string.format("HOT %.0f%%", device.heatedCoolantPercent * 100)
+                end
+                if type(device.cooledCoolantPercent) == "number" then
+                    boilerParts[#boilerParts + 1] = string.format("COLD %.0f%%", device.cooledCoolantPercent * 100)
+                end
+                if type(device.steamPercent) == "number" then
+                    boilerParts[#boilerParts + 1] = string.format("STM %.0f%%", device.steamPercent * 100)
+                end
+                if type(device.temperature) == "number" then
+                    boilerParts[#boilerParts + 1] = string.format("%.0fK", device.temperature)
+                end
+                buffer = table.concat(boilerParts, "  ")
             elseif kind == "fluid_tank" then
                 shortKind = "TANK"
                 metric = "FLUID " .. (type(device.filledPercent) == "number" and

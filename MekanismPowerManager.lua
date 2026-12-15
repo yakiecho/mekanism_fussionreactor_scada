@@ -144,8 +144,12 @@ function MekanismPowerManager:poll()
                 or lowerType:find("induction_port", 1, true) ~= nil
             local isTurbineValve = lowerName:find("turbinevalve", 1, true) ~= nil
                 or lowerType:find("turbine_valve", 1, true) ~= nil
-            local isBoilerValve = lowerName:find("boilervalve", 1, true) ~= nil
+            local isReactorAdapter = lowerName:find("fissionreactorlogicadapter", 1, true) ~= nil
+                or lowerType:find("fission_reactor_logic_adapter", 1, true) ~= nil
+            local isBoilerValve = not isReactorAdapter and (
+                lowerName:find("boilervalve", 1, true) ~= nil
                 or lowerType:find("boiler_valve", 1, true) ~= nil
+            )
             local isMekanismPeripheral = lowerType:match("^mekanism:") ~= nil
                 or lowerType:match("^mekanismgenerators:") ~= nil
 
@@ -278,9 +282,14 @@ function MekanismPowerManager:poll()
             -- Boiler Valve exposes formed Thermoelectric Boiler telemetry.
             local boilRate = readNumber(device, "getBoilRate")
             local boilCapacity = readNumber(device, "getBoilCapacity")
-            local isBoiler = isBoilerValve or boilRate ~= nil or boilCapacity ~= nil
-                or hasMethod(device, "getHeatedCoolantFilledPercentage")
-                or hasMethod(device, "getCooledCoolantFilledPercentage")
+            -- A reactor adapter can expose coolant percentage methods too.
+            -- Boiler classification requires a Boiler Valve identity or its core
+            -- boil-rate + boil-capacity API; coolant methods alone are not enough.
+            local isBoiler = not isReactorAdapter and (
+                isBoilerValve
+                or (hasMethod(device, "getBoilRate")
+                    and hasMethod(device, "getBoilCapacity"))
+            )
             if isBoiler then
                 record.kind = "mekanism_boiler"
                 record.boilRate = boilRate

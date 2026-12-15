@@ -31,7 +31,7 @@ def runtime_paths() -> list[str]:
     )
     if not paths:
         raise RuntimeError("RUNTIME_FILES is empty")
-    return sorted(set(paths))
+    return sorted(path for path in set(paths) if path != "version.json")
 
 
 def digest(path: str) -> str:
@@ -54,6 +54,13 @@ def main() -> int:
         for item in entries
         if isinstance(item, dict) and isinstance(item.get("path"), str)
     }
+    if "version.json" in by_path and args.write:
+        entries[:] = [
+            item for item in entries
+            if not (isinstance(item, dict) and item.get("path") == "version.json")
+        ]
+        by_path.pop("version.json", None)
+
     missing = sorted(set(expected_paths) - set(by_path))
     extra = sorted(set(by_path) - set(expected_paths))
     if missing or extra:
@@ -67,24 +74,40 @@ def main() -> int:
     errors = []
     for path in expected_paths:
         item = by_path[path]
+        expected_keys = {"path"} if path == "version.json" else {"path", "sha256"}
+
         if path == "version.json":
-            item.pop("sha256", None)
+            if args.write:
+                item.clear()
+                item["path"] = path
+            elif set(item) != expected_keys:
+                errors.append("version.json: manifest entry must contain only path")
             continue
+
         actual = digest(path)
         stored = item.get("sha256")
         if args.write:
+            item.clear()
+            item["path"] = path
             item["sha256"] = actual
-        elif stored != actual:
-            errors.append(
-                f"{path}: expected {stored or '<missing>'}, actual {actual}"
-            )
+        else:
+            if set(item) != expected_keys:
+                errors.append(
+                    f"{path}: manifest entry must contain only path and sha256"
+                )
+            if stored != actual:
+                errors.append(
+                    f"{path}: expected {stored or '<missing>'}, actual {actual}"
+                )
 
     if args.write:
+
+
         VERSION_FILE.write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
-        print(f"Updated SHA-256 values for {len(expected_paths) - 1} runtime files.")
+        print(f"Updated SHA-256 values for {len(expected_paths)} runtime files.")
         return 0
 
     if errors:

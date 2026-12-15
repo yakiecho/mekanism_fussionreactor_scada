@@ -70,6 +70,11 @@ local function isNewer(remote, localVersion)
     if ra ~= la then return ra > la end
     if rb ~= lb then return rb > lb end
     if rc ~= lc then return rc > lc end
+
+    local remoteCode = tonumber(remote.version_code) or versionNumber(remote.version)
+    local localCode = tonumber(localVersion.version_code) or versionNumber(localVersion.version)
+    if remoteCode ~= localCode then return remoteCode > localCode end
+
     return (tonumber(remote.build) or 0) > (tonumber(localVersion.build) or 0)
 end
 
@@ -131,6 +136,27 @@ local function validPath(path)
         path:sub(-1) ~= "/"
 end
 
+
+local function validateManifestFiles(files)
+    local seen = {}
+    for _, item in ipairs(files) do
+        if type(item) ~= "table" or not validPath(item.path) then
+            error("Manifest contains an invalid file path", 0)
+        end
+        if seen[item.path] then
+            error("Manifest contains a duplicate path: " .. item.path, 0)
+        end
+        seen[item.path] = true
+
+        if type(item.sha256) ~= "string"
+            or not item.sha256:match("^[%da-fA-F]+$")
+            or #item.sha256 ~= 64 then
+            error("Manifest has an invalid or missing SHA-256 for " .. item.path, 0)
+        end
+    end
+end
+
+
 local function showRelease(remote, localVersion)
     term.clear()
     term.setCursorPos(1, 1)
@@ -153,25 +179,23 @@ local function showRelease(remote, localVersion)
     return string.lower((read() or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
-local function hasRuntimeHashChanges(remote, localVersion)
-    if type(remote.files) ~= "table" or type(localVersion.files) ~= "table" then
-        return false
-    end
+local function readLocalHash(path)
+    local fullPath = fs.combine(INSTALL_DIR, path)
+    if not fs.exists(fullPath) or fs.isDir(fullPath) then return nil end
+    local file = fs.open(fullPath, "r")
+    if not file then return nil end
+    local body = file.readAll()
+    file.close()
+    return sha256(body)
+end
 
-    local localHashes = {}
-    for _, item in ipairs(localVersion.files) do
-        if type(item) == "table" and type(item.path) == "string" then
-            localHashes[item.path] = item.sha256
-        end
-    end
-
+local function hasRuntimeHashChanges(remote)
+    if type(remote.files) ~= "table" then return false end
     for _, item in ipairs(remote.files) do
         if type(item) == "table" and type(item.path) == "string" then
-            if not fs.exists(fs.combine(INSTALL_DIR, item.path)) then
-                return true
-            end
-            if type(item.sha256) == "string"
-                and localHashes[item.path] ~= item.sha256 then
+            local actualHash = readLocalHash(item.path)
+            if actualHash == nil or
+                (type(item.sha256) == "string" and actualHash ~= item.sha256) then
                 return true
             end
         end
@@ -181,43 +205,15 @@ end
 
 local function updateFromManifest(remote, localVersion, source)
     if type(remote.files) ~= "table" then error("version.json has no files list", 0) end
-    local localFiles = {}
-    local hasLocalManifest = type(localVersion.files) == "table"
-    local localFileList = hasLocalManifest and localVersion.files or {}
-    for _, item in ipairs(localFileList) do
-        if type(item) == "table" and type(item.path) == "string" then
-            localFiles[item.path] = {
-                revision = tonumber(item.revision),
-                sha256 = item.sha256
-            }
-        end
-    end
-    local oldCode = tonumber(localVersion.version_code) or versionNumber(localVersion.version)
-    local oldBuild = tonumber(localVersion.build) or 0
     local changed = {}
 
     for _, item in ipairs(remote.files) do
         if type(item) ~= "table" or not validPath(item.path) then
             error("Manifest contains an invalid file path", 0)
         end
-        local revision = tonumber(item.revision) or 0
-        local localEntry = localFiles[item.path]
-        local localRevision = localEntry and localEntry.revision or nil
-        local needsUpdate = not fs.exists(fs.combine(INSTALL_DIR, item.path))
-        if localEntry ~= nil then
-            needsUpdate = needsUpdate or revision > (localRevision or 0)
-            if type(item.sha256) == "string" then
-                needsUpdate = needsUpdate or localEntry.sha256 ~= item.sha256
-            end
-        elseif not hasLocalManifest then
-            -- Seed the unified manifest on the first update from an older install.
-            needsUpdate = true
-        else
-            local itemCode = tonumber(item.version_code) or oldCode
-            local itemBuild = tonumber(item.build) or oldBuild
-            needsUpdate = needsUpdate or itemCode > oldCode or
-                (itemCode == oldCode and itemBuild > oldBuild)
-        end
+
+        local actualHash = readLocalHash(item.path)
+        local needsUpdate = actualHash == nil or actualHash ~= item.sha256
         if needsUpdate then changed[#changed + 1] = item end
     end
 
@@ -289,12 +285,14 @@ local function run()
         error("Remote manifest is missing required fields", 0)
     end
     remote.version_code = tonumber(remote.version_code) or versionNumber(remote.version)
+    remote.build = tonumber(remote.build) or 0
+    validateManifestFiles(remote.files)
 
     local localVersion = loadLocalVersion()
     local hasNewRelease = isNewer(remote, localVersion)
     local manifestChanged = tonumber(remote.manifest_version or 0) ~=
         tonumber(localVersion.manifest_version or 0)
-    local runtimeHashesChanged = hasRuntimeHashChanges(remote, localVersion)
+    local runtimeHashesChanged = hasRuntimeHashChanges(remote)
 
     if not hasNewRelease and not manifestChanged and not runtimeHashesChanged then
         print("SCADA is up to date: " .. localVersion.version ..

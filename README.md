@@ -189,7 +189,7 @@ When an update is available, it displays the installed and available versions an
 - `n`: skip this update. The next check is scheduled in 24 hours.
 - `noupdate`: permanently disable automatic updates in `config.lua`.
 
-Only runtime files with a newer per-file revision, a changed SHA-256 value, or a missing local copy are downloaded. Each downloaded file with a SHA-256 entry in `version.json` is verified before it replaces the installed file. GitHub Actions refreshes the runtime hashes on every push and verifies the manifest on pushes and pull requests. The release metadata and file manifest remain together in `version.json`.
+Each runtime file is represented by only `path` and `sha256` in `version.json`. The updater compares the hash of the installed file with the remote hash and downloads only missing or changed files. Every downloaded file is verified before it replaces the installed copy. GitHub Actions refreshes the hashes on every push and verifies the manifest on pushes and pull requests.
 
 ## Maintaining release metadata
 
@@ -204,7 +204,7 @@ python tools/update_version.py --version 1.4.9 --build 16 \
   --changelog "Second change"
 ```
 
-The helper reads the runtime file list from `RUNTIME_FILES` in `install.lua`, fills `version_code`, date, manifest version and per-file revisions based on Git commit counts, then writes the complete `version.json`. The build defaults to the current build plus one. The manifest revision also increments automatically.
+The helper reads the runtime file list from `RUNTIME_FILES` in `install.lua`, fills the global `version`, `version_code`, `build`, date and manifest version, then writes each file entry as `path` plus its SHA-256 hash. `version.json` is excluded from its own file list because a file cannot contain its own stable hash. The build and manifest version default to the current value plus one.
 
 Commit the generated `version.json` together with the code changes. The updater downloads the root `version.json` directly from the selected source.
 
