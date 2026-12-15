@@ -62,7 +62,7 @@ local alarmActive = false
 
 local FIELD_INFO = {
     temperature = {label="Temperature", unit="C", min=0, max="reactor"},
-    burnRate = {label="Burn rate", unit="mB/t", min=0},
+    burnRate = {label="Burn target", unit="mB/t", min=0},
     actualBurnRate = {label="Actual burn", unit="mB/t", min=0},
     fuelPercent = {label="Fuel", unit="%", min=0, max=1, multiplier=100},
     coolantPercent = {label="Coolant", unit="%", min=0, max=1, multiplier=100},
@@ -342,7 +342,9 @@ local function getGraphValue(field, data, energy)
     if type(energy) ~= "table" then return nil end
     local mek = energy.mek or {}
     if field == "mekProduction" then return mek.production end
-    if field == "mekConsumption" then return mek.consumption end
+    if field == "mekConsumption" and (tonumber(mek.consumerCount) or 0) > 0 then
+        return mek.consumption
+    end
     if field == "reserveCoolantPercent" then return energy.reserveCoolantPercent end
     return nil
 end
