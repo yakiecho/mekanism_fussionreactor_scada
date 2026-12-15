@@ -71,6 +71,8 @@ local FIELD_INFO = {
     damage = {label="Damage", unit="%", min=0, max=1, multiplier=100},
     mekProduction = {label="Mek generation", unit="FE/t", min=0},
     mekConsumption = {label="Mek load", unit="FE/t", min=0},
+    matrixInput = {label="Matrix input", unit="FE/t", min=0},
+    matrixOutput = {label="Matrix output", unit="FE/t", min=0},
     reserveCoolantPercent = {label="Reserve coolant", unit="%", min=0, max=1, multiplier=100},
 }
 
@@ -345,6 +347,8 @@ local function getGraphValue(field, data, energy)
     if field == "mekConsumption" and (tonumber(mek.consumerCount) or 0) > 0 then
         return mek.consumption
     end
+    if field == "matrixInput" then return mek.matrixInput end
+    if field == "matrixOutput" then return mek.matrixOutput end
     if field == "reserveCoolantPercent" then return energy.reserveCoolantPercent end
     return nil
 end
