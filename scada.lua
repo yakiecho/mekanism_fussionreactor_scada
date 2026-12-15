@@ -22,6 +22,8 @@ local AlarmManager = require("AlarmManager")
 local ReactorClass = require("FissionReactor")
 local SafetyController = require("SafetyController")
 local AutoController = require("AutoController")
+local PowerGridManager = require("PowerGridManager")
+local MoreRedControl = require("MoreRedControl")
 local KeycardAuth = require("KeycardAuth")
 local KeycardDB = require("KeycardDB")
 local KeycardCrypto = require("KeycardCrypto")
@@ -38,7 +40,9 @@ local logger = Logger:new(config.logFile, config.maxLogBytes)
 local alarm = AlarmManager:new(config.alarmFile, config.alarmRepeats, config.speaker)
 local reactor = ReactorClass:new(config, logger, alarm)
 local safety = SafetyController:new(reactor, logger)
-local auto = AutoController:new(config, reactor, logger)
+local powerGrid = PowerGridManager:new(config, logger)
+local moreRed = MoreRedControl:new(config, logger)
+local auto = AutoController:new(config, reactor, logger, moreRed)
 
 local shaFile = fs.exists("/SCADA/sha256.lua") and "/SCADA/sha256.lua" or "sha256.lua"
 dofile(shaFile)
@@ -48,6 +52,8 @@ local panelRole, panelIdentity = nil, nil
 local failedPins, lockoutUntil = 0, 0
 local buttons, monitors = {}, {}
 local latestData, lastTelemetry = nil, 0
+local latestEnergy = powerGrid:getSnapshot()
+local desiredRunning = false
 local pollHealthy, pollReason, safetyHealthy = false, "WAITING FOR FIRST POLL", false
 local pollBeat, pollCount = false, 0
 local history, graphLastSample = {}, {}
@@ -64,6 +70,11 @@ local FIELD_INFO = {
     wastePercent = {label="Waste", unit="%", min=0, max=1, multiplier=100},
     heatedCoolantPercent = {label="Heated coolant", unit="%", min=0, max=1, multiplier=100},
     damage = {label="Damage", unit="%", min=0, max=1, multiplier=100},
+    mekProduction = {label="Mek generation", unit="J/t", min=0},
+    mekConsumption = {label="Mek load", unit="J/t", min=0},
+    powerGridSource = {label="PG source", unit="units", min=0},
+    powerGridLoad = {label="PG load", unit="units", min=0},
+    reserveCoolantPercent = {label="Reserve coolant", unit="%", min=0, max=1, multiplier=100},
 }
 
 
@@ -76,7 +87,8 @@ local function addMonitor(name, role, object)
 end
 
 for name, role in pairs(config.displays or {}) do
-    if role == "mainscada" or role == "graph" or role == "sensors" or role == "reactor" then
+    if role == "mainscada" or role == "graph" or role == "sensors"
+        or role == "reactor" or role == "power" then
         addMonitor(name, role, peripheral.wrap(name))
     end
 end
@@ -326,7 +338,22 @@ local function renderMain(entry,data)
         pollHealthy and colors.lime or colors.red,nil,w-2)
 end
 
-local function appendHistory(data)
+local function getGraphValue(field, data, energy)
+    if type(data) == "table" and type(data[field]) == "number" then
+        return data[field]
+    end
+    if type(energy) ~= "table" then return nil end
+    local mek = energy.mek or {}
+    local pg = energy.powerGrid or {}
+    if field == "mekProduction" then return mek.production end
+    if field == "mekConsumption" then return mek.consumption end
+    if field == "powerGridSource" then return pg.source end
+    if field == "powerGridLoad" then return pg.load end
+    if field == "reserveCoolantPercent" then return energy.reserveCoolantPercent end
+    return nil
+end
+
+local function appendHistory(data, energy)
     for _,entry in ipairs(monitors) do
         if entry.role=="graph" then
             local cfg=config.graphs and config.graphs[entry.name] or {}
@@ -336,9 +363,10 @@ local function appendHistory(data)
                 history[entry.name]=history[entry.name] or {}
                 local maxCount=math.max(30,math.min(600,tonumber(cfg.history) or 120))
                 for _,field in ipairs(cfg.fields or {"temperature"}) do
-                    if type(data[field])=="number" then
+                    local value = getGraphValue(field, data, energy)
+                    if type(value) == "number" then
                         local list=history[entry.name][field] or {}
-                        list[#list+1]=data[field]
+                        list[#list+1]=value
                         while #list>maxCount do table.remove(list,1) end
                         history[entry.name][field]=list
                     end
@@ -800,10 +828,150 @@ local function renderReactor(entry, data)
     end
 end
 
+local function renderPower(entry, data)
+    local m, side = entry.object, entry.name
+    local w, h = m.getSize()
+    buttons[side] = {}
+    m.setBackgroundColor(colors.black)
+    m.setTextColor(colors.white)
+    m.clear()
+
+    drawHeader(m, "POWER DISTRIBUTION / LIVE SCHEME",
+        "TELEMETRY MAP  |  LOGICAL FLOW, NOT WIRE DISCOVERY")
+
+    local energy = latestEnergy or {}
+    local mek = energy.mek or {}
+    local pg = energy.powerGrid or {}
+    local devices = energy.devices or {}
+
+    local function n(value, decimals)
+        if type(value) ~= "number" then return "N/A" end
+        return string.format("%." .. tostring(decimals or 1) .. "f", value)
+    end
+    local function line(y, value, color)
+        if y >= 3 and y <= h then
+            writeAt(m, 2, y, value, color or colors.lightGray, nil, w - 2)
+        end
+    end
+
+    local state = not data and "NO TELEMETRY" or
+        (reactor.emergency and "SCRAM" or (data.status and "RUNNING" or "STANDBY"))
+    line(3, "[REACTOR] " .. state .. "  TEMP " ..
+        (data and n(data.temperature) or "N/A") .. " C  BURN " ..
+        (data and n(data.actualBurnRate, 2) or "N/A") .. " mB/t",
+        reactor.emergency and colors.red or (data and data.status and colors.lime or colors.orange))
+
+    if w >= 72 then
+        line(4, "+----------------+   steam   +----------------+  J/t  +----------------+", colors.cyan)
+        line(5, "| FISSION CORE   | --------> | INDUSTRIAL     | ----> | MEK GENERATION |", colors.white)
+        line(6, "+----------------+           | TURBINES x" ..
+            tostring(mek.turbineCount or 0) .. " |        +----------------+", colors.cyan)
+        line(7, "                                  |                      |", colors.gray)
+        line(8, "                                  v                      v", colors.gray)
+        line(9, "                            +----------------+   +----------------+", colors.cyan)
+        line(10, "                            | STEAM BUFFER   |   | MACHINE LOADS  |", colors.white)
+        line(11, "                            +----------------+   +----------------+", colors.cyan)
+    else
+        local steamValues = {}
+        for _, d in ipairs(devices) do
+            if d.kind == "mekanism_turbine" and type(d.steamPercent) == "number" then
+                steamValues[#steamValues + 1] = n(d.steamPercent * 100, 0) .. "%"
+            end
+        end
+        line(4, "[REACTOR] --steam--> [TURBINES] --J/t--> [MEK LOADS]", colors.cyan)
+        line(5, "TURBINES " .. tostring(mek.turbineCount or 0) ..
+            " OUT " .. n(mek.turbineProduction) .. " J/t STEAM " ..
+            (#steamValues > 0 and table.concat(steamValues, "/") or "N/A"), colors.white)
+    end
+
+    local row = w >= 72 and 12 or 6
+    line(row, "MEK GENERATORS " .. tostring(mek.generatorCount or 0) ..
+        "  OUTPUT " .. n(mek.production) .. " J/t", colors.lime)
+    row = row + 1
+    line(row, "MEK MACHINE LOAD " .. tostring(mek.consumerCount or 0) ..
+        "  CONSUMPTION " .. n(mek.consumption) .. " J/t", colors.orange)
+    row = row + 1
+    local balance
+    if type(mek.production) == "number" and type(mek.consumption) == "number" then
+        balance = mek.production - mek.consumption
+    end
+    line(row, "MEK BALANCE " .. (balance and n(balance) or "N/A") .. " J/t", colors.cyan)
+    row = row + 1
+
+    local matrix = mek.matrices and mek.matrices[1]
+    line(row, "INDUCTION MATRIX " .. tostring(#(mek.matrices or {})) ..
+        "  IN " .. n(matrix and matrix.lastInput) ..
+        "  OUT " .. n(matrix and matrix.lastOutput) ..
+        "  CAP " .. n(matrix and matrix.transferCap), colors.cyan)
+    row = row + 1
+
+    local storage = mek.storage or {}
+    local storageText = {}
+    for i = 1, math.min(2, #storage) do
+        storageText[#storageText + 1] = tostring(storage[i].name) .. " " ..
+            (storage[i].chargePercent and n(storage[i].chargePercent * 100, 0) .. "%" or "N/A")
+    end
+    line(row, "MEK STORAGE " .. tostring(#storage) .. "  " ..
+        (#storageText > 0 and table.concat(storageText, " | ") or "NO METERED STORAGE"), colors.lightGray)
+    row = row + 1
+
+    line(row, "EMERGENCY TANKS " .. tostring(energy.reserveCoolantCount or 0) ..
+        "  LOWEST " .. (energy.reserveCoolantMinimumPercent and
+            n(energy.reserveCoolantMinimumPercent * 100, 1) .. "%" or "N/A"), colors.cyan)
+    row = row + 1
+
+    if row <= h then
+        line(row, "CREATE POWER GRID  /  SEPARATE ELECTRICAL NETWORK", colors.blue)
+        row = row + 1
+    end
+    line(row, "SOURCES " .. tostring(pg.sourceCount or 0) .. " = " .. n(pg.source) ..
+        "  |  LOADS " .. tostring(pg.loadCount or 0) .. " = " .. n(pg.load), colors.white)
+    row = row + 1
+
+    local batteryText = {}
+    for i = 1, math.min(2, #(pg.batteries or {})) do
+        local battery = pg.batteries[i]
+        batteryText[#batteryText + 1] = tostring(battery.name) .. " " ..
+            (battery.chargePercent and n(battery.chargePercent * 100, 0) .. "%" or "N/A")
+    end
+    line(row, "POWER GRID BATTERIES " .. tostring(#(pg.batteries or {})) ..
+        "  " .. (#batteryText > 0 and table.concat(batteryText, " | ") or "NONE"), colors.lightGray)
+    row = row + 1
+
+    local voltage = pg.voltage and pg.voltage[1]
+    local current = pg.current and pg.current[1]
+    line(row, "VOLTAGE " .. n(voltage and voltage.value) ..
+        "  CURRENT " .. n(current and current.value), colors.cyan)
+    row = row + 1
+
+    local clutch = pg.generatorClutches and pg.generatorClutches[1]
+    line(row, "GENERATOR CLUTCH " .. tostring(#(pg.generatorClutches or {})) ..
+        "  RPM " .. n(clutch and clutch.rpm, 0) ..
+        "  LOAD " .. n(clutch and clutch.load) ..
+        "  MODE " .. tostring(clutch and clutch.mode or "N/A"), colors.lightGray)
+    row = row + 1
+
+    local moreRedStatus = {}
+    for _, name in ipairs({"emergencyStop", "emergencyCoolant", "steamBypass"}) do
+        if moreRed:configured(name) then
+            local stateValue = moreRed:getSignal(name)
+            moreRedStatus[#moreRedStatus + 1] = name .. "=" ..
+                (stateValue == nil and "IDLE" or (stateValue and "ON" or "OFF"))
+        end
+    end
+    line(row, "MORE RED " .. (#moreRedStatus > 0 and table.concat(moreRedStatus, "  ") or "NOT CONFIGURED"),
+        colors.orange)
+
+    writeAt(m, 2, h, "DEVICES " .. tostring(#devices) ..
+        "  |  AUTO " .. (auto.enabled and "ON" or "OFF") ..
+        "  |  " .. tostring(auto.lastReason or "IDLE"), colors.lightGray, nil, w - 2)
+end
+
 local function render(entry,data)
     if entry.role=="graph" then renderGraph(entry)
     elseif entry.role=="sensors" then renderSensors(entry,data)
     elseif entry.role=="reactor" then renderReactor(entry,data)
+    elseif entry.role=="power" then renderPower(entry,data)
     else renderMain(entry,data) end
 end
 
@@ -831,12 +999,49 @@ local function touchHandler()
                     elseif not KeycardAuth.canPerform(panelRole, action) then
                         logger:warn("Access denied for role " .. tostring(panelRole) ..
                             " on action " .. tostring(action))
-                    elseif action=="START" then local ok,msg=reactor:start();logResult(ok,msg,"START")
-                    elseif action=="STOP" then auto:setEnabled(false);local ok,msg=reactor:stop();logResult(ok,msg,"STOP")
-                    elseif action=="+" then auto:setEnabled(false);local ok,msg=reactor:changeBurnRate(config.burnStep or 0.1);logResult(ok,msg,"BURN RATE")
-                    elseif action=="-" then auto:setEnabled(false);local ok,msg=reactor:changeBurnRate(-(config.burnStep or 0.1));logResult(ok,msg,"BURN RATE")
-                    elseif action=="RESET" then auto:setEnabled(false);local ok,msg=reactor:resetAlarm();logResult(ok,msg,"ALARM RESET")
-                    elseif action=="AUTO" then auto:setEnabled(not auto.enabled) end
+                    elseif action=="START" then
+                        auto:setEnabled(false)
+                        local ok,msg=reactor:start()
+                        if ok then
+                            desiredRunning=true
+                            moreRed:setSignal("emergencyStop", false)
+                            moreRed:setSignal("emergencyCoolant", false)
+                        end
+                        logResult(ok,msg,"START")
+                    elseif action=="STOP" then
+                        desiredRunning=false
+                        auto:setEnabled(false)
+                        local ok,msg=reactor:stop()
+                        if not reactor.emergency then moreRed:setSignal("emergencyStop", false) end
+                        logResult(ok,msg,"STOP")
+                    elseif action=="+" then
+                        auto:setEnabled(false)
+                        local ok,msg=reactor:changeBurnRate(config.burnStep or 0.1)
+                        logResult(ok,msg,"BURN RATE")
+                    elseif action=="-" then
+                        auto:setEnabled(false)
+                        local ok,msg=reactor:changeBurnRate(-(config.burnStep or 0.1))
+                        logResult(ok,msg,"BURN RATE")
+                    elseif action=="RESET" then
+                        auto:setEnabled(false)
+                        local ok,msg=reactor:resetAlarm()
+                        if ok then
+                            desiredRunning=false
+                            moreRed:setSignal("emergencyStop", false)
+                            moreRed:setSignal("emergencyCoolant", false)
+                            moreRed:setSignal("steamBypass", false)
+                        end
+                        logResult(ok,msg,"ALARM RESET")
+                    elseif action=="AUTO" then
+                        if auto.enabled then
+                            auto:setEnabled(false)
+                        elseif desiredRunning and latestData and latestData.status == true
+                            and reactor.emergency ~= true then
+                            auto:setEnabled(true)
+                        else
+                            logger:warn("AUTO requires a reactor started through SCADA")
+                        end
+                    end
                 end
                 break
             end
@@ -854,20 +1059,48 @@ local function safetyLoop()
             pollHealthy = false
             pollReason = tostring(err or "NO TELEMETRY")
             latestData = nil
+            desiredRunning = false
             safetyHealthy = false
-            reactor:scram(pollReason)
+            auto:setEnabled(false)
+            reactor:scram(pollReason, true)
+            moreRed:setSignal("emergencyStop", true)
+            moreRed:setSignal("emergencyCoolant", true)
         else
             latestData = data
             lastTelemetry = os.clock()
             pollHealthy = type(data.telemetryErrors) ~= "table" or next(data.telemetryErrors) == nil
 
-            local ok, reason = safety:precheck(data)
-            safetyHealthy = ok
-            if not ok then
-                pollReason = reason
-                reactor:scram(reason)
+            if data.status == true and not desiredRunning then
+                pollReason = "UNAUTHORIZED MANUAL ACTIVATION"
+                safetyHealthy = false
+                desiredRunning = false
+                auto:setEnabled(false)
+                logger:alarm("Manual reactor activation detected outside SCADA. Issuing SCRAM.")
+                reactor:scram(pollReason, true)
+                moreRed:setSignal("emergencyStop", true)
+                moreRed:setSignal("emergencyCoolant", true)
             else
-                pollReason = "OK"
+                if data.status == false and desiredRunning and not reactor.emergency then
+                    desiredRunning = false
+                    auto:setEnabled(false)
+                    logger:warn("Reactor was stopped outside SCADA. AUTO disabled.")
+                end
+
+                local ok, reason = safety:precheck(data)
+                if not ok then
+                    pollReason = reason
+                    safetyHealthy = false
+                    desiredRunning = false
+                    auto:setEnabled(false)
+                    reactor:scram(reason, true)
+                    moreRed:setSignal("emergencyStop", true)
+                    moreRed:setSignal("emergencyCoolant", true)
+                else
+                    pollReason = reactor.emergency and
+                        (reactor.alarm or "EMERGENCY LATCHED") or "OK"
+                    safetyHealthy = reactor.emergency ~= true
+                    moreRed:setSignal("emergencyStop", reactor.emergency == true)
+                end
             end
         end
 
@@ -889,10 +1122,29 @@ local function infoLoop()
     end
 end
 
+local function powerLoop()
+    local lastError
+    while true do
+        local ok, result = pcall(powerGrid.poll, powerGrid)
+        if ok and type(result) == "table" then
+            latestEnergy = result
+            lastError = nil
+        elseif not ok then
+            local message = tostring(result)
+            if message ~= lastError then
+                logger:warn("Power telemetry unavailable: " .. message)
+                lastError = message
+            end
+        end
+        local powerConfig = config.power or {}
+        sleep(math.max(0.5, tonumber(powerConfig.sampleInterval) or 1))
+    end
+end
+
 local function autoLoop()
     while true do
         if latestData and auto.enabled then
-            local ok,err=auto:step(latestData)
+            local ok,err=auto:step(latestData, latestEnergy)
             if not ok and err~="AUTO DISABLED" then logger:warn("AUTO: "..tostring(err)) end
         end
         sleep(config.autoInterval or 1)
@@ -903,9 +1155,13 @@ local function displayLoop()
     while true do
         if latestData and os.clock()-lastTelemetry>(config.telemetryTimeout or 1) then
             latestData=nil;pollHealthy=false;pollReason="TELEMETRY TIMEOUT";safetyHealthy=false
-            reactor:scram(pollReason)
+            desiredRunning=false
+            auto:setEnabled(false)
+            reactor:scram(pollReason, true)
+            moreRed:setSignal("emergencyStop", true)
+            moreRed:setSignal("emergencyCoolant", true)
         end
-        if latestData then appendHistory(latestData) end
+        if latestData then appendHistory(latestData, latestEnergy) end
         alarmActive=alarm:isPlaying()
         for _,entry in ipairs(monitors) do
             local ok,err=pcall(render,entry,latestData)
@@ -916,4 +1172,5 @@ local function displayLoop()
 end
 
 logger:info("SCADA started with "..#monitors.." display(s)")
-parallel.waitForAll(safetyLoop,infoLoop,autoLoop,displayLoop,touchHandler,cardHandler,function() alarm:run() end)
+parallel.waitForAll(safetyLoop,infoLoop,powerLoop,autoLoop,displayLoop,
+    touchHandler,cardHandler,function() alarm:run() end)
