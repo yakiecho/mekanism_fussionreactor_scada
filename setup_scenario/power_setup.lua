@@ -208,10 +208,12 @@ local function configureMoreRed()
     if selected > scroll + visible then scroll = selected - visible end
     scroll = math.max(0, math.min(maxScroll, scroll))
 
-    ui.label(4, 4, "PERIPHERAL", ui.theme.cyan)
-    ui.label(math.max(20, math.floor(w * 0.43)), 4, "TYPE", ui.theme.cyan)
-    ui.label(math.max(31, math.floor(w * 0.66)), 4, "MON", ui.theme.cyan)
-    ui.label(math.max(37, w - 13), 4, "DISPLAY NAME", ui.theme.cyan)
+    local nameX, typeX = 5, 21
+    local showX, displayX = 33, 38
+    ui.label(nameX, 4, "PERIPHERAL", ui.theme.cyan)
+    ui.label(typeX, 4, "TYPE", ui.theme.cyan)
+    ui.label(showX, 4, "MON", ui.theme.cyan)
+    ui.label(displayX, 4, "DISPLAY NAME", ui.theme.cyan)
 
     if #devices == 0 then
         ui.label(4, 7, "No peripherals detected. Connect modems and press RESCAN.", ui.theme.orange)
@@ -223,12 +225,14 @@ local function configureMoreRed()
             local typeLabel = tostring(device.kind or "peripheral"):gsub("mekanism_", ""):gsub("_", " ")
             local shown = settings.show and "YES" or "NO"
             local displayName = settings.displayName ~= "" and settings.displayName or device.name
-            local label = tostring(device.name):sub(1, 16) .. "  |  " ..
-                typeLabel:sub(1, 13) .. "  |  " .. shown .. "  |  " ..
-                displayName:sub(1, math.max(1, w - 43))
-            ui.button(4, 4 + i, w - 8, label,
-                index == selected and colors.blue or ui.theme.panelDark,
-                true, "DEVICE:" .. tostring(index))
+            local y = 4 + i
+            local background = index == selected and colors.blue or ui.theme.panelDark
+            ui.button(4, y, w - 8, "", background, true, "DEVICE:" .. tostring(index))
+            ui.label(nameX, y, tostring(device.name):sub(1, 15), colors.white, background)
+            ui.label(typeX, y, typeLabel:sub(1, 11), ui.theme.cyan, background)
+            ui.label(showX, y, shown, settings.show and ui.theme.green or ui.theme.orange, background)
+            ui.label(displayX, y, tostring(displayName):sub(1, math.max(1, w - displayX - 2)),
+                colors.white, background)
         end
     end
 
