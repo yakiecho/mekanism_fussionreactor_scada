@@ -174,7 +174,7 @@
     },
     {
       "path": "updater.lua",
-      "sha256": "88da54536643f6d0dc6e9830ee8e21f1fdfbd0e9be4a7dba8ff648c4d3390a60"
+      "sha256": "fa62f0067f168920722b631706108a9cd61cea420cc87cf7962f72257b7021ed"
     },
     {
       "path": "version.json"
