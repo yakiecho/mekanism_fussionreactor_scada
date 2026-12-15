@@ -13,6 +13,15 @@ local RAW_BASE = ("https://raw.githubusercontent.com/%s/%s/%s/"):format(USER, RE
 local CDN_BASE = ("https://cdn.jsdelivr.net/gh/%s/%s@%s/"):format(USER, REPO, BRANCH)
 local DAY_MS = 24 * 60 * 60 * 1000
 
+local arguments = {...}
+local useGithub = false
+local forceupdate = false
+for _, argument in ipairs(arguments) do
+    if argument == "--github" then useGithub = true end
+    if argument == "--force" then forceupdate = true end
+end
+
+
 local function requestBody(url)
     local response, reason = http.get(url)
     if not response then error("HTTP request failed: " .. tostring(reason or url), 0) end
@@ -270,11 +279,14 @@ local function run()
     local now = os.epoch("utc")
     local cache = loadCache()
     if type(cache.lastCheck) == "number" and now - cache.lastCheck < DAY_MS then
-        return
+        if not forceupdate then
+        return end
     end
 
     local source = string.lower(tostring(config.updateSource or "jsdelivr"))
     if source ~= "github" and source ~= "jsdelivr" then source = "jsdelivr" end
+    if useGithub then
+        source = "github" end
     local versionUrl = source == "github" and
         (RAW_BASE .. "version.json") or
         (CDN_BASE .. "version.json")
