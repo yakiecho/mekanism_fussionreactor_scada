@@ -189,7 +189,7 @@ When an update is available, it displays the installed and available versions an
 - `n`: skip this update. The next check is scheduled in 24 hours.
 - `noupdate`: permanently disable automatic updates in `config.lua`.
 
-Each runtime file is represented by only `path` and `sha256` in `version.json`. The updater compares the hash of the installed file with the remote hash and downloads only missing or changed files. Every downloaded file is verified before it replaces the installed copy. GitHub Actions refreshes the hashes on every push and verifies the manifest on pushes and pull requests.
+The updater compares the local `manifest_version` in `/SCADA/version.json` with the remote `manifest_version`. If the release or manifest revision changes, it downloads the runtime file list from the remote manifest. It does not calculate or compare SHA-256 hashes of installed files. GitHub Actions checks that the manifest file list matches `RUNTIME_FILES` in `install.lua`.
 
 ## Maintaining release metadata
 
@@ -204,7 +204,7 @@ python tools/update_version.py --version 1.4.9 --build 16 \
   --changelog "Second change"
 ```
 
-The helper reads the runtime file list from `RUNTIME_FILES` in `install.lua`, fills the global `version`, `version_code`, `build`, date and manifest version, then writes each file entry as `path` plus its SHA-256 hash. `version.json` is excluded from its own file list because a file cannot contain its own stable hash. The build and manifest version default to the current value plus one.
+The helper reads the runtime file list from `RUNTIME_FILES` in `install.lua`, fills the global `version`, `version_code`, `build`, date and manifest version, then writes each file entry as a `path`. `version.json` is excluded from its own file list. The build and manifest version default to the current value plus one.
 
 Commit the generated `version.json` together with the code changes. The updater downloads the root `version.json` directly from the selected source.
 
