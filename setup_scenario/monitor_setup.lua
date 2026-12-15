@@ -49,55 +49,98 @@ end
 local function configureGraph(name)
     config.graphs = config.graphs or {}
     local current = config.graphs[name] or {}
-    local selected = {}
-    local old = {}
-    for _,field in ipairs(current.fields or {"temperature","burnRate"}) do old[field]=true end
-    for i,field in ipairs(graphFields) do selected[i]=old[field] == true end
+    local selected, old = {}, {}
+    for _, field in ipairs(current.fields or {"temperature", "burnRate"}) do
+        old[field] = true
+    end
+    for i, field in ipairs(graphFields) do selected[i] = old[field] == true end
 
-    local cursor = 1
+    local cursor, scroll = 1, 0
     local history = math.max(30, math.min(600, tonumber(current.history) or 120))
     local interval = math.max(0.2, math.min(60, tonumber(current.sampleInterval) or 1))
+    local keyCodes = keys or {}
+
+    local function save()
+        local fields = {}
+        for i, field in ipairs(graphFields) do
+            if selected[i] then fields[#fields + 1] = field end
+        end
+        if #fields == 0 then fields = {"temperature"} end
+        config.graphs[name] = {fields=fields, history=history, sampleInterval=interval}
+    end
 
     while true do
         ui.clear()
-        local w,h=term.getSize()
+        local w, h = term.getSize()
         ui.title("DISPLAY CONFIGURATION  /  GRAPH FIELDS")
-        ui.panel(2,3,w-2,h-5,"SELECT TELEMETRY SERIES  :  "..name)
-        local visible=math.max(1,math.min(#graphFields,h-11))
-        for i=1,visible do
-            local index=i
-            local y=4+i
-            local mark=selected[index] and "[X]" or "[ ]"
-            local bg=cursor==index and colors.blue or ui.theme.panelDark
-            ui.label(5,y,mark.."  "..graphFields[index],colors.white,bg)
+        ui.panel(2, 3, w - 2, h - 5, "SELECT TELEMETRY SERIES  :  " .. name)
+        local visible = math.max(1, math.min(#graphFields, h - 11))
+        if cursor <= scroll then scroll = cursor - 1 end
+        if cursor > scroll + visible then scroll = cursor - visible end
+        scroll = math.max(0, math.min(math.max(0, #graphFields - visible), scroll))
+
+        for i = 1, math.min(visible, #graphFields - scroll) do
+            local index = i + scroll
+            local field = graphFields[index]
+            local mark = selected[index] and "[X] " or "[ ] "
+            local label = (index == cursor and "> " or "  ") .. mark .. field
+            ui.button(4, 4 + i, w - 8, label,
+                index == cursor and colors.blue or ui.theme.panelDark,
+                true, "FIELD:" .. tostring(index))
         end
-        ui.label(4,h-4,"History: "..history.." samples",ui.theme.cyan)
-        ui.label(27,h-4,"Interval: "..string.format("%.1fs",interval),ui.theme.cyan)
-        ui.button(2,h-2,7,"HIST -",ui.theme.gray,true)
-        ui.button(10,h-2,7,"HIST +",ui.theme.gray,true)
-        ui.button(18,h-2,7,"RATE -",ui.theme.gray,true)
-        ui.button(26,h-2,7,"RATE +",ui.theme.gray,true)
-        ui.button(w-17,h-2,8,"SAVE",ui.theme.green,true)
-        ui.button(w-9,h-2,8,"CANCEL",ui.theme.red,true)
-        ui.status("Select series and tune history depth / sample interval",ui.theme.blue)
-        local _,_,x,y=os.pullEvent("mouse_click")
-        local b=ui.getButton(x,y)
-        if b=="HIST -" then history=math.max(30,history-30)
-        elseif b=="HIST +" then history=math.min(600,history+30)
-        elseif b=="RATE -" then interval=math.max(0.2,math.floor((interval-0.2)*10+0.5)/10)
-        elseif b=="RATE +" then interval=math.min(60,math.floor((interval+0.2)*10+0.5)/10)
-        elseif b=="SAVE" then
-            local fields={}
-            for i,field in ipairs(graphFields) do if selected[i] then fields[#fields+1]=field end end
-            if #fields==0 then fields={"temperature"} end
-            config.graphs[name]={fields=fields,history=history,sampleInterval=interval}
-            return
-        elseif b=="CANCEL" then return
-        else
-            local index=y-4
-            if index>=1 and index<=visible then
-                cursor=index
-                selected[index]=not selected[index]
+
+        ui.label(4, h - 4, "History: " .. history .. " samples", ui.theme.cyan)
+        ui.label(27, h - 4, "Interval: " .. string.format("%.1fs", interval), ui.theme.cyan)
+        ui.button(2, h - 2, 7, "HIST -", ui.theme.gray, true, "HIST_MINUS")
+        ui.button(10, h - 2, 7, "HIST +", ui.theme.gray, true, "HIST_PLUS")
+        ui.button(18, h - 2, 7, "RATE -", ui.theme.gray, true, "RATE_MINUS")
+        ui.button(26, h - 2, 7, "RATE +", ui.theme.gray, true, "RATE_PLUS")
+        ui.button(w - 17, h - 2, 8, "SAVE", ui.theme.green, true, "GRAPH_SAVE")
+        ui.button(w - 9, h - 2, 8, "CANCEL", ui.theme.red, true, "GRAPH_CANCEL")
+        ui.status("UP/DOWN select  |  SPACE toggles  |  ENTER saves  |  ESC cancels", ui.theme.blue)
+
+        local event, a, b, c = os.pullEvent()
+        if event == "key" then
+            if a == keyCodes.up then
+                cursor = math.max(1, cursor - 1)
+            elseif a == keyCodes.down then
+                cursor = math.min(#graphFields, cursor + 1)
+            elseif a == keyCodes.pageUp then
+                cursor = math.max(1, cursor - visible)
+            elseif a == keyCodes.pageDown then
+                cursor = math.min(#graphFields, cursor + visible)
+            elseif a == keyCodes.space then
+                selected[cursor] = not selected[cursor]
+            elseif a == keyCodes.enter then
+                save()
+                return
+            elseif a == keyCodes.escape then
+                return
+            end
+        elseif event == "char" and a == " " then
+            selected[cursor] = not selected[cursor]
+        elseif event == "mouse_scroll" then
+            if a < 0 then cursor = math.max(1, cursor - 1)
+            elseif a > 0 then cursor = math.min(#graphFields, cursor + 1) end
+        elseif event == "mouse_click" then
+            local action = ui.getButton(b, c)
+            if action == "HIST_MINUS" then history = math.max(30, history - 30)
+            elseif action == "HIST_PLUS" then history = math.min(600, history + 30)
+            elseif action == "RATE_MINUS" then
+                interval = math.max(0.2, math.floor((interval - 0.2) * 10 + 0.5) / 10)
+            elseif action == "RATE_PLUS" then
+                interval = math.min(60, math.floor((interval + 0.2) * 10 + 0.5) / 10)
+            elseif action == "GRAPH_SAVE" then
+                save()
+                return
+            elseif action == "GRAPH_CANCEL" then
+                return
+            elseif action and action:sub(1, 6) == "FIELD:" then
+                local index = tonumber(action:sub(7))
+                if index and graphFields[index] then
+                    cursor = index
+                    selected[index] = not selected[index]
+                end
             end
         end
     end
