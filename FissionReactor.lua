@@ -41,7 +41,16 @@ function FissionReactor:isConnected()
 end
 
 function FissionReactor:getData()
-    if not self:isConnected() then return nil, "REACTOR ADAPTER DISCONNECTED" end
+    if not self:isConnected() then
+        self.device = nil
+        return nil, "REACTOR ADAPTER DISCONNECTED: " .. tostring(self.name)
+    end
+
+    -- Refresh the wrapper so a peripheral reconnect does not leave a stale handle.
+    self.device = peripheral.wrap(self.name)
+    if not self.device then
+        return nil, "REACTOR ADAPTER UNAVAILABLE: " .. tostring(self.name)
+    end
 
     local methods = {
         {"status", "getStatus"},
@@ -62,25 +71,24 @@ function FissionReactor:getData()
         {"heatedCoolantPercent", "getHeatedCoolantFilledPercentage"}
     }
 
-    local data, telemetryErrors = {}, {}
-
-    -- Continue reading after a failure so one poll can report every bad sensor.
+    local data, telemetryErrors, telemetryMethods = {}, {}, {}
     for _, item in ipairs(methods) do
         local key, method = item[1], item[2]
+        telemetryMethods[key] = method
         local ok, value = call(self.device, method)
 
         if not ok then
-            telemetryErrors[key] = tostring(value)
+            telemetryErrors[key] = method .. ": " .. tostring(value)
         elseif key == "status" then
             if value == true or tostring(value) == "true" then
                 data.status = true
             elseif value == false or tostring(value) == "false" then
                 data.status = false
             else
-                telemetryErrors.status = "unexpected value from " .. method
+                telemetryErrors.status = method .. ": unexpected value"
             end
         elseif not finite(value) then
-            telemetryErrors[key] = "invalid value from " .. method
+            telemetryErrors[key] = method .. ": invalid or empty response"
         else
             data[key] = value
         end
@@ -90,19 +98,43 @@ function FissionReactor:getData()
         data.temperature = data.temperature - 273.15
     end
 
-    if data.damage ~= 0 then
+    -- getDamagePercent returns percentage points, while the UI and safety
+    -- thresholds use a 0..1 fraction. Never operate on a missing sensor value.
+    if finite(data.damage) then
         data.damage = data.damage / 100
-        end
+    end
 
     local formedOk, formed = call(self.device, "isFormed")
+    telemetryMethods.formed = "isFormed"
     if not formedOk then
-        telemetryErrors.formed = tostring(formed)
+        telemetryErrors.formed = "isFormed: " .. tostring(formed)
     elseif formed == true or formed == false then
         data.formed = formed
     else
-        telemetryErrors.formed = "unexpected value from isFormed"
+        telemetryErrors.formed = "isFormed: unexpected value"
     end
 
+    -- Derived amounts are useful for diagnostics and graphs. Keep raw capacity,
+    -- required amount and fill fraction as separate fields as well.
+    if finite(data.fuelCapacity) and finite(data.fuelPercent) then
+        data.fuelAmount = data.fuelCapacity * data.fuelPercent
+        data.fuelRemaining = data.fuelAmount
+    end
+    if finite(data.wasteCapacity) and finite(data.wastePercent) then
+        data.wasteAmount = data.wasteCapacity * data.wastePercent
+        data.wasteStored = data.wasteAmount
+    end
+    if finite(data.coolantCapacity) and finite(data.coolantPercent) then
+        data.coolantAmount = data.coolantCapacity * data.coolantPercent
+        data.coolantFreeCapacity = math.max(0, data.coolantCapacity - data.coolantAmount)
+    end
+    if finite(data.heatedCoolantCapacity) and finite(data.heatedCoolantPercent) then
+        data.heatedCoolantAmount = data.heatedCoolantCapacity * data.heatedCoolantPercent
+        data.heatedCoolantFreeCapacity = math.max(
+            0, data.heatedCoolantCapacity - data.heatedCoolantAmount)
+    end
+
+    data.telemetryMethods = telemetryMethods
     if next(telemetryErrors) ~= nil then
         data.telemetryErrors = telemetryErrors
     else
