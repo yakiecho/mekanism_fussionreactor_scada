@@ -1,19 +1,15 @@
 {
-  "version": "1.4.7",
-  "build": 14,
+  "version": "1.4.8",
+  "version_code": 148,
+  "build": 15,
   "date": "2026-12-15",
   "changelog": [
-    "Replace manifest updates with Git Tree SHA tracking and configurable GitHub/jsDelivr transport",
-    "Detect Mekanism multiblock telemetry through Induction Ports, Turbine Valves and Boiler Valves",
-    "Switch initial installation and updates to jsDelivr CDN",
-    "Add SHA-256 checksums and pinned commit downloads through a generated manifest",
-    "Preserve settings during CDN-based updates and remove obsolete modules",
-    "Restrict power telemetry and turbine control to Mekanism and Mekanism Generators",
-    "Remove Create Power Grid peripherals, gauges, and graph fields",
-    "Add Mekanism-only generator, Industrial Turbine, machine, matrix, storage and tank telemetry",
-    "Restore tracked Industrial Turbine dumping modes safely after selection changes",
-    "Add More Red bundled redstone interlocks for coolant and steam valves",
-    "SCRAM reactors activated outside SCADA control",
-    "Fix RFID payload extraction in keycard authorization"
+    "Replace Git tree and file SHA comparisons with a versioned file manifest",
+    "Check for updates once per day when no release is available",
+    "Offer install, skip, and permanent auto-update disable choices",
+    "Display semantic version, numeric version code, build, and release notes",
+    "Download only files whose manifest revision changed, without staging copies or hash checks",
+    "Remove unused generator and machine-load sections from the Power monitor",
+    "Display Induction Matrix stored energy, capacity, and charge level with red-to-green indication"
   ]
 }
