@@ -37,13 +37,13 @@ function SafetyController:precheck(data, mode)
             addIssue(issues, "REACTOR NOT FORMED")
         elseif data.formed ~= true then
             local detail = telemetryErrors.formed
-            addIssue(issues, "INVALID TELEMETRY: formed" ..
+            addIssue(issues, "NO TELEMETRY RESPONSE: formed" ..
                 (detail and (" (" .. tostring(detail) .. ")") or ""))
         end
 
         if type(data.status) ~= "boolean" then
             local detail = telemetryErrors.status
-            addIssue(issues, "INVALID TELEMETRY: status" ..
+            addIssue(issues, "NO TELEMETRY RESPONSE: status" ..
                 (detail and (" (" .. tostring(detail) .. ")") or ""))
         end
 
@@ -51,18 +51,18 @@ function SafetyController:precheck(data, mode)
             "temperature", "damage", "fuelPercent", "coolantPercent",
             "wastePercent", "maxBurnRate", "burnRate"
         }
-
         local valid = {}
         for _, key in ipairs(required) do
             if not isFinite(data[key]) then
                 local detail = telemetryErrors[key]
-                addIssue(issues, "INVALID TELEMETRY: " .. key ..
+                addIssue(issues, "NO TELEMETRY RESPONSE: " .. key ..
                     (detail and (" (" .. tostring(detail) .. ")") or ""))
                 valid[key] = false
             else
                 valid[key] = true
             end
         end
+
 
         if valid.temperature and isFinite(cfg.maxTemperature)
             and data.temperature >= cfg.maxTemperature then

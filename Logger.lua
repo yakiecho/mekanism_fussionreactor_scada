@@ -37,6 +37,17 @@ function Logger:write(level, message)
     return ok, err
 end
 
+function Logger:clear()
+    local paths = {self.path, self.path .. ".1"}
+    for _, path in ipairs(paths) do
+        if fs.exists(path) then
+            local ok, err = pcall(fs.delete, path)
+            if not ok then return false, tostring(err) end
+        end
+    end
+    return self:info("Log cleared by operator")
+end
+
 function Logger:info(message) return self:write("INFO", message) end
 function Logger:warn(message) return self:write("WARN", message) end
 function Logger:error(message) return self:write("ERROR", message) end

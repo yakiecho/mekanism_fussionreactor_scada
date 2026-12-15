@@ -1,6 +1,7 @@
 -- SCADA manifest-based updater.
 -- The remote manifest is the only metadata request needed to decide whether to update.
 local config = dofile("/SCADA/config.lua")
+dofile("/SCADA/sha256.lua")
 
 local USER, REPO, BRANCH = "yakiecho", "mekanism_fussionreactor_scada", "main"
 local INSTALL_DIR = "/SCADA"
@@ -152,6 +153,32 @@ local function showRelease(remote, localVersion)
     return string.lower((read() or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+local function hasRuntimeHashChanges(remote, localVersion)
+    if type(remote.files) ~= "table" or type(localVersion.files) ~= "table" then
+        return false
+    end
+
+    local localHashes = {}
+    for _, item in ipairs(localVersion.files) do
+        if type(item) == "table" and type(item.path) == "string" then
+            localHashes[item.path] = item.sha256
+        end
+    end
+
+    for _, item in ipairs(remote.files) do
+        if type(item) == "table" and type(item.path) == "string" then
+            if not fs.exists(fs.combine(INSTALL_DIR, item.path)) then
+                return true
+            end
+            if type(item.sha256) == "string"
+                and localHashes[item.path] ~= item.sha256 then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 local function updateFromManifest(remote, localVersion, source)
     if type(remote.files) ~= "table" then error("version.json has no files list", 0) end
     local localFiles = {}
@@ -159,7 +186,10 @@ local function updateFromManifest(remote, localVersion, source)
     local localFileList = hasLocalManifest and localVersion.files or {}
     for _, item in ipairs(localFileList) do
         if type(item) == "table" and type(item.path) == "string" then
-            localFiles[item.path] = tonumber(item.revision)
+            localFiles[item.path] = {
+                revision = tonumber(item.revision),
+                sha256 = item.sha256
+            }
         end
     end
     local oldCode = tonumber(localVersion.version_code) or versionNumber(localVersion.version)
@@ -171,10 +201,14 @@ local function updateFromManifest(remote, localVersion, source)
             error("Manifest contains an invalid file path", 0)
         end
         local revision = tonumber(item.revision) or 0
-        local localRevision = localFiles[item.path]
+        local localEntry = localFiles[item.path]
+        local localRevision = localEntry and localEntry.revision or nil
         local needsUpdate = not fs.exists(fs.combine(INSTALL_DIR, item.path))
-        if localRevision ~= nil then
-            needsUpdate = needsUpdate or revision > localRevision
+        if localEntry ~= nil then
+            needsUpdate = needsUpdate or revision > (localRevision or 0)
+            if type(item.sha256) == "string" then
+                needsUpdate = needsUpdate or localEntry.sha256 ~= item.sha256
+            end
         elseif not hasLocalManifest then
             -- Seed the unified manifest on the first update from an older install.
             needsUpdate = true
@@ -203,8 +237,13 @@ local function updateFromManifest(remote, localVersion, source)
             local url = baseUrl .. path .. "?v=" ..
                 tostring(remote.manifest_version) .. "-" .. tostring(remote.build)
             local body = requestBody(url)
-            -- Write directly to the destination. No staging copy and no hash pass,
-            -- keeping peak disk usage low on standard 1 MB CC:Tweaked computers.
+            if type(item.sha256) == "string" then
+                local actualHash = sha256(body)
+                if actualHash ~= item.sha256 then
+                    error("SHA-256 mismatch for " .. path ..
+                        ": expected " .. item.sha256 .. ", received " .. tostring(actualHash), 0)
+                end
+            end
             writeFile(fs.combine(INSTALL_DIR, path), body)
             sleep(0)
         end
@@ -220,8 +259,8 @@ local function updateFromManifest(remote, localVersion, source)
     cache.lastCheck = os.epoch("utc")
     cache.manifestVersion = tonumber(remote.manifest_version) or 0
     cache.version = remote.version
-    cache.versionCode = metadata.version_code
-    cache.build = metadata.build
+    cache.versionCode = remote.version_code
+    cache.build = remote.build
     saveCache(cache)
 
     local obsolete = INSTALL_DIR .. "/PowerGridManager.lua"
@@ -255,8 +294,9 @@ local function run()
     local hasNewRelease = isNewer(remote, localVersion)
     local manifestChanged = tonumber(remote.manifest_version or 0) ~=
         tonumber(localVersion.manifest_version or 0)
+    local runtimeHashesChanged = hasRuntimeHashChanges(remote, localVersion)
 
-    if not hasNewRelease and not manifestChanged then
+    if not hasNewRelease and not manifestChanged and not runtimeHashesChanged then
         print("SCADA is up to date: " .. localVersion.version ..
             " (" .. tostring(localVersion.version_code) .. "), build " .. localVersion.build)
         cache.lastCheck = now

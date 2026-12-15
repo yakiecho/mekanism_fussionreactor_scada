@@ -182,4 +182,16 @@ assert(reliefOk == true and turbineMode == "IDLE",
     "steam relief must restore the original mode even after deselection")
 assert(manager.steamReliefActive == false)
 
+-- A known generator with a failed production API must report the exact device and field.
+devices.mekanism_generator.getProductionRate = nil
+snapshot = manager:poll()
+local foundGeneratorError = false
+for _, issue in ipairs(snapshot.telemetryErrors or {}) do
+    if issue.device == "mekanism_generator" and issue.field == "production"
+        and issue.method == "getProductionRate" then
+        foundGeneratorError = true
+    end
+end
+assert(foundGeneratorError, "missing generator telemetry must identify the peripheral and method")
+
 print("MekanismPowerManager tests passed")

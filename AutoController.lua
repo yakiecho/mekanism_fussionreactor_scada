@@ -163,7 +163,10 @@ function AutoController:step(data, energy)
     -- generation/load ratio. A full storage system and idle load are treated
     -- as a surplus condition, so AUTO does not keep producing into a full grid.
     local mek = type(energy) == "table" and energy.mek or nil
-    local useBalance = cfg.power and cfg.power.autoBalanceMekanism == true
+    local powerTelemetryHealthy = type(energy) == "table"
+        and (type(energy.telemetryErrors) ~= "table" or #energy.telemetryErrors == 0)
+    local useBalance = powerTelemetryHealthy
+        and cfg.power and cfg.power.autoBalanceMekanism == true
         and type(mek) == "table"
         and (number(mek.generatorCount, 0) + number(mek.turbineCount, 0)) > 0
         and number(mek.consumerCount, 0) > 0

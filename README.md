@@ -42,11 +42,11 @@ Monitor roles include:
 - **Power distribution**: Mekanism generation, turbine output, matrix flow, energy storage, tanks and connected device telemetry.
 - **Unused**: monitor is not assigned to a SCADA view.
 
-Monitor assignments and graph fields are stored in `config.lua`. The setup screens are under `/SCADA/setup_scenario/`.
+Monitor assignments and graph fields are stored in `config.lua`. The setup screens are under `/SCADA/setup_scenario/`. Every assigned monitor shows a startup `LOADING...` screen, a blinking display heartbeat and an RFID scan indicator while the operator panel is locked and keycard access is enabled.
 
 ## Reactor control and safety
 
-The Fission Reactor module communicates with the configured Fission Reactor Logic Adapter. It reads reactor status, temperature, damage, fuel, waste, coolant, heated coolant and burn-rate values.
+The Fission Reactor module communicates with the configured Fission Reactor Logic Adapter. It reads reactor status, formation, temperature, damage, fuel, waste, coolant, heated coolant, capacities, required coolant amounts and both target and actual burn rates. Fill fractions are also converted into stored amounts when the adapter exposes a capacity.
 
 Operator controls include:
 
@@ -56,7 +56,7 @@ Operator controls include:
 - Reset an emergency latch after the safety conditions recover.
 - Lock the control panel and authenticate before using protected controls.
 
-The Safety Controller validates reactor formation and required telemetry. It blocks unsafe starts and reset attempts. Runtime safety checks monitor temperature, damage, fuel, coolant, waste and telemetry validity. Missing or invalid safety telemetry is treated as a safety failure. SCADA issues SCRAM through the reactor adapter when a critical condition is detected.
+The Safety Controller validates reactor formation and required telemetry. It blocks unsafe starts and reset attempts. Runtime safety checks monitor temperature, damage, fuel, coolant, waste and telemetry validity. Missing or invalid readings are reported by field name and peripheral method, for example `NO TELEMETRY RESPONSE: damage (getDamagePercent: ...)`. Missing required safety telemetry triggers SCRAM. Optional diagnostic failures remain visible without independently tripping the reactor interlock.
 
 SCADA also checks for an unexpected running reactor. If the reactor reports running without a start command recorded by SCADA, automatic control is disabled and the safety logic issues SCRAM.
 
@@ -68,7 +68,7 @@ AUTO calculates a complete burn-rate target on every control cycle instead of ch
 
 Optional Mekanism power balancing adjusts the calculated target using measured generation and machine load. It reduces production when generation exceeds demand and storage is high. It increases production when demand exceeds generation and storage is low. If measured load is idle and storage is high, AUTO calculates a zero target. Resource constraints always override a power deficit.
 
-Power balancing is optional. Enable it only when the scanned generators, turbines, machines and storage devices belong to the same electrical system. Peripheral discovery does not reveal the physical cable topology. AUTO never starts a stopped reactor.
+Power balancing is optional. Enable it only when the scanned generators, turbines, machines and storage devices belong to the same electrical system. Peripheral discovery does not reveal the physical cable topology. If a required Mekanism reading is missing, AUTO disables power balancing for that cycle instead of calculating demand from incomplete data. Temperature and reactor-resource control remain active. AUTO never starts a stopped reactor.
 
 Common AUTO settings in `config.lua`:
 
@@ -101,6 +101,8 @@ Supported telemetry includes:
 - **Energy storage and Universal Cables**: stored energy, capacity and fill percentage when exposed.
 - **Thermoelectric Boilers**: boil rate, capacity, temperature, water, heated coolant, cooled coolant, steam and superheater count.
 - **Mekanism machines**: energy usage.
+
+Recognized generators, turbines, induction ports, boilers and configured reserve tanks report missing required readings in the telemetry diagnostics. SCADA logs a changed failure list once and records when telemetry recovers.
 - **Fluid and chemical tanks**: stored contents, capacity and fill percentage when exposed.
 
 The Power distribution monitor shows a live summary and a paginated device list. Induction Matrix rows include stored energy/capacity and a charge indicator whose color changes from red to green as the matrix fills.
@@ -147,7 +149,7 @@ See [KEYCARDS.md](KEYCARDS.md) for card setup and key management details.
 
 ## Logging and alarms
 
-The Logger records system events, warnings, errors, alarms and operator actions. The status and log views provide recent event history and diagnostic information.
+The Logger records system events, warnings, errors, alarms, operator actions and telemetry failures. The Reactor Status monitor includes a CLEAR button for administrators. It clears the active and rotated logs, then writes a new audit entry recording the action.
 
 The Alarm Manager controls audio alerts through a CC:Tweaked speaker. The project includes DFPWM alarm assets. Alarm playback depends on a connected speaker and supported audio APIs.
 
@@ -187,7 +189,7 @@ When an update is available, it displays the installed and available versions an
 - `n`: skip this update. The next check is scheduled in 24 hours.
 - `noupdate`: permanently disable automatic updates in `config.lua`.
 
-Only runtime files with a newer per-file revision, or files missing locally, are downloaded. The updater does not use file hashes or a separate manifest file. It writes the updated `version.json` after the runtime files so an interrupted update is retried at the next startup.
+Only runtime files with a newer per-file revision, a changed SHA-256 value, or a missing local copy are downloaded. Each downloaded file with a SHA-256 entry in `version.json` is verified before it replaces the installed file. GitHub Actions refreshes the runtime hashes on every push and verifies the manifest on pushes and pull requests. The release metadata and file manifest remain together in `version.json`.
 
 ## Maintaining release metadata
 

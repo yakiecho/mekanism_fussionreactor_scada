@@ -1,17 +1,68 @@
-name: Lua checks
+name: Lua checks and runtime integrity
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
+concurrency:
+  group: runtime-integrity-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  syntax-and-auth:
+  checks:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Refresh runtime SHA-256 manifest on push
+        if: github.event_name == 'push' && github.actor != 'github-actions[bot]'
+        run: python tools/verify_manifest_hashes.py --write
+
+      - name: Verify runtime SHA-256 manifest
+        run: python tools/verify_manifest_hashes.py
+
+      - name: Commit refreshed runtime hashes
+        if: github.event_name == 'push' && github.actor != 'github-actions[bot]'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          for attempt in 1 2 3; do
+            git fetch origin "$GITHUB_REF_NAME"
+            git reset --hard "origin/$GITHUB_REF_NAME"
+            python tools/verify_manifest_hashes.py --write
+            git add version.json
+
+            if git diff --cached --quiet; then
+              echo "Runtime hashes are already current."
+              python tools/verify_manifest_hashes.py
+              exit 0
+            fi
+
+            git commit -m "chore: refresh runtime SHA-256 manifest"
+            if git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"; then
+              python tools/verify_manifest_hashes.py
+              exit 0
+            fi
+
+            echo "Branch changed during hash update. Retrying ($attempt/3)..."
+          done
+
+          echo "Could not push refreshed runtime hashes after three attempts."
+          exit 1
 
       - name: Install Lua 5.2
         run: |
@@ -34,9 +85,14 @@ jobs:
       - name: Run Mekanism peripheral telemetry tests
         run: lua5.2 tests/mekanism_power_manager_test.lua
 
+      - name: Run reactor telemetry failure tests
+        run: lua5.2 tests/reactor_telemetry_test.lua
+
+      - name: Run safety controller tests
+        run: lua5.2 tests/safety_controller_test.lua
+
       - name: Run automatic reactor control tests
         run: lua5.2 tests/auto_controller_test.lua
 
       - name: Run bundled redstone interlock tests
         run: lua5.2 tests/more_red_test.lua
-

@@ -14,10 +14,14 @@ local roles = {
 local selectedMonitor, selectedRole = 1, 1
 local monitorScroll, roleScroll = 0, 0
 local graphFields = {
-    "temperature", "burnRate", "actualBurnRate", "fuelPercent",
-    "coolantPercent", "wastePercent", "heatedCoolantPercent", "damage",
-    "mekProduction", "mekConsumption", "matrixInput", "matrixOutput",
-    "reserveCoolantPercent"
+    "temperature", "burnRate", "actualBurnRate", "fuelPercent", "fuelAmount",
+    "fuelCapacity", "coolantPercent", "coolantAmount", "coolantCapacity",
+    "coolantNeeded", "wastePercent", "wasteAmount", "wasteCapacity",
+    "heatedCoolantPercent", "heatedCoolantAmount", "heatedCoolantCapacity",
+    "heatedCoolantNeeded", "damage", "mekProduction", "mekConsumption",
+    "matrixInput", "matrixOutput", "matrixChargePercent", "turbineSteamPercent",
+    "boilerWaterPercent", "boilerTemperature", "boilerSteamPercent",
+    "storageChargePercent", "reserveCoolantPercent"
 }
 
 local function detectMonitors()

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import re
 import subprocess
@@ -96,6 +97,8 @@ def main() -> int:
                 "revision": file_revision(path),
                 "version_code": version_code,
                 "build": build,
+                **({"sha256": hashlib.sha256((ROOT / path).read_bytes()).hexdigest()}
+                   if path != "version.json" else {}),
             }
         )
 
