@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import argparse
 import json
 import re
 import sys
@@ -67,7 +66,7 @@ def main() -> int:
             print(f"  {error}", file=sys.stderr)
         return 1
 
-    print(f"SHA-256 validation passed for {len(expected_paths) - 1} runtime files.")
+    print(f"Runtime manifest validation passed for {len(paths)} files.")
     return 0
 
 
