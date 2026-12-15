@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Verify that version.json lists exactly the SCADA runtime files."""
+"""Verify SHA-256 digests for every SCADA runtime file listed in version.json."""
 
 from __future__ import annotations
 
+import argparse
+import hashlib
 import json
 import re
 import sys
@@ -32,41 +34,89 @@ def runtime_paths() -> list[str]:
     return sorted(path for path in set(paths) if path != "version.json")
 
 
+def digest(path: str) -> str:
+    return hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--write", action="store_true", help="Refresh hashes in version.json.")
+    args = parser.parse_args()
+
     manifest = json.loads(VERSION_FILE.read_text(encoding="utf-8"))
     expected_paths = runtime_paths()
     entries = manifest.get("files")
     if not isinstance(entries, list):
         raise RuntimeError("version.json has no files array")
 
-    paths = []
-    errors = []
-    for item in entries:
-        if not isinstance(item, dict) or not isinstance(item.get("path"), str):
-            errors.append("Every file entry must contain a string path")
-            continue
-        if set(item) != {"path"}:
-            errors.append(f"{item['path']}: file entry must contain only path")
-        paths.append(item["path"])
+    by_path = {
+        item.get("path"): item
+        for item in entries
+        if isinstance(item, dict) and isinstance(item.get("path"), str)
+    }
+    if "version.json" in by_path and args.write:
+        entries[:] = [
+            item for item in entries
+            if not (isinstance(item, dict) and item.get("path") == "version.json")
+        ]
+        by_path.pop("version.json", None)
 
-    if len(paths) != len(set(paths)):
-        errors.append("version.json contains duplicate file paths")
-    expected = set(expected_paths)
-    actual = set(paths)
-    missing = sorted(expected - actual)
-    extra = sorted(actual - expected)
-    if missing:
-        errors.append("Missing runtime files: " + ", ".join(missing))
-    if extra:
-        errors.append("Unexpected runtime files: " + ", ".join(extra))
+    missing = sorted(set(expected_paths) - set(by_path))
+    extra = sorted(set(by_path) - set(expected_paths))
+    if missing or extra:
+        raise RuntimeError(
+            "Runtime manifest mismatch. Missing: "
+            + (", ".join(missing) or "none")
+            + "; extra: "
+            + (", ".join(extra) or "none")
+        )
+
+    errors = []
+    for path in expected_paths:
+        item = by_path[path]
+        expected_keys = {"path"} if path == "version.json" else {"path", "sha256"}
+
+        if path == "version.json":
+            if args.write:
+                item.clear()
+                item["path"] = path
+            elif set(item) != expected_keys:
+                errors.append("version.json: manifest entry must contain only path")
+            continue
+
+        actual = digest(path)
+        stored = item.get("sha256")
+        if args.write:
+            item.clear()
+            item["path"] = path
+            item["sha256"] = actual
+        else:
+            if set(item) != expected_keys:
+                errors.append(
+                    f"{path}: manifest entry must contain only path and sha256"
+                )
+            if stored != actual:
+                errors.append(
+                    f"{path}: expected {stored or '<missing>'}, actual {actual}"
+                )
+
+    if args.write:
+
+
+        VERSION_FILE.write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        print(f"Updated SHA-256 values for {len(expected_paths)} runtime files.")
+        return 0
 
     if errors:
-        print("Runtime manifest validation failed:", file=sys.stderr)
+        print("Runtime SHA-256 validation failed:", file=sys.stderr)
         for error in errors:
             print(f"  {error}", file=sys.stderr)
         return 1
 
-    print(f"Runtime manifest validation passed for {len(paths)} files.")
+    print(f"SHA-256 validation passed for {len(expected_paths) - 1} runtime files.")
     return 0
 
 
@@ -74,5 +124,5 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except (OSError, json.JSONDecodeError, RuntimeError) as exc:
-        print(f"verify_manifest: {exc}", file=sys.stderr)
+        print(f"verify_manifest_hashes: {exc}", file=sys.stderr)
         raise SystemExit(1)
