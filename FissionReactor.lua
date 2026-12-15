@@ -143,12 +143,17 @@ function FissionReactor:getInfoData()
 end
 
 function FissionReactor:scram(reason, force)
-    if self.emergency and force ~= true then return true end
+    local wasEmergency = self.emergency == true
+    if wasEmergency and force ~= true then return true end
+
     local ok, err = call(self.device, "scram")
     self.emergency = true
-    self.alarm = tostring(reason or err or self.alarm or "UNKNOWN EMERGENCY")
-    if self.logger then self.logger:alarm(self.alarm) end
-    if self.alarmManager then self.alarmManager:trigger(self.alarm) end
+    local nextAlarm = tostring(reason or err or self.alarm or "UNKNOWN EMERGENCY")
+    local changed = not wasEmergency or nextAlarm ~= self.alarm
+    self.alarm = nextAlarm
+
+    if changed and self.logger then self.logger:alarm(self.alarm) end
+    if changed and self.alarmManager then self.alarmManager:trigger(self.alarm) end
     return ok, err
 end
 
