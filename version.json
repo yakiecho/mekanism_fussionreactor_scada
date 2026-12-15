@@ -1,26 +1,25 @@
 {
   "version": "1.4.8",
   "version_code": 148,
-  "build": 16,
+  "build": 17,
   "date": "2026-12-15",
   "changelog": [
+    "Add reactor fuel, coolant, heated-coolant and waste capacities and calculated stored amounts",
+    "Report missing reactor telemetry by field and peripheral method without masking failures with nil arithmetic",
+    "Track missing telemetry from Mekanism generators, turbines, induction ports, boilers and configured reserve tanks",
+    "Show LOADING screens and blinking monitor heartbeat on every assigned display",
+    "Show RFID scan and waiting status on locked screens when keycard access is enabled",
+    "Add administrator log clearing for active and rotated event logs",
+    "Document every configuration option and supported values in config.lua",
+    "Verify downloaded runtime files against SHA-256 values stored in version.json",
+    "Refresh runtime SHA-256 manifest automatically on GitHub pushes and validate it in CI",
     "Replace fixed-step AUTO with a calculated burn-rate setpoint",
     "Scale burn rate against coolant, fuel, waste, heated-coolant and turbine-steam buffers",
     "Calculate power demand balancing from generation/load ratio and storage state",
-    "Add temperature control gain to system setup and remove automatic burn-step setting",
-    "Store release metadata and the complete runtime file manifest in version.json",
-    "Remove the separate version/manifest.json file and directory",
-    "Restore a version metadata generator that fills the runtime file list from install.lua",
-    "Replace Git tree and file SHA comparisons with a versioned file manifest",
-    "Check for updates once per day when no release is available",
-    "Offer install, skip, and permanent auto-update disable choices",
-    "Display semantic version, numeric version code, build, and release notes",
-    "Download only files whose manifest revision changed, without staging copies or hash checks",
-    "Remove unused generator and machine-load sections from the Power monitor",
-    "Display Induction Matrix stored energy, capacity, and charge level with red-to-green indication"
+    "Store release metadata and the complete runtime file manifest in version.json"
   ],
-  "manifest_version": 3,
-  "description": "Calculated AUTO burn-rate control with proportional resource limits and power balancing.",
+  "manifest_version": 4,
+  "description": "Expanded reactor and Mekanism telemetry diagnostics, monitor startup indicators, and runtime integrity verification.",
   "files": [
     {
       "path": "AlarmManager.lua",
@@ -45,9 +44,9 @@
     },
     {
       "path": "FissionReactor.lua",
-      "revision": 14,
-      "version_code": 147,
-      "build": 14,
+      "revision": 15,
+      "version_code": 148,
+      "build": 17,
       "sha256": "533047b0a3488f54e6c646dda242ff1ee9aff803331c94100e7c2831e714ab43"
     },
     {
@@ -73,16 +72,16 @@
     },
     {
       "path": "Logger.lua",
-      "revision": 14,
-      "version_code": 147,
-      "build": 14,
+      "revision": 15,
+      "version_code": 148,
+      "build": 17,
       "sha256": "05995fef56de2a2758a2df27031d17a1c82c3ef2e54ddf5ca32c79342ee84ed5"
     },
     {
       "path": "MekanismPowerManager.lua",
-      "revision": 14,
-      "version_code": 147,
-      "build": 14,
+      "revision": 15,
+      "version_code": 148,
+      "build": 17,
       "sha256": "0dc2dbd88b1a17d293522d873a78b6c38bdb6c1db89081da50b62daa254d1c64"
     },
     {
@@ -94,9 +93,9 @@
     },
     {
       "path": "SafetyController.lua",
-      "revision": 14,
-      "version_code": 147,
-      "build": 14,
+      "revision": 15,
+      "version_code": 148,
+      "build": 17,
       "sha256": "15e2f7693cc511eeac5635b9f33cd33543d5b06682efc22fa254088937f01307"
     },
     {
@@ -122,9 +121,9 @@
     },
     {
       "path": "config.lua",
-      "revision": 15,
+      "revision": 16,
       "version_code": 148,
-      "build": 16,
+      "build": 17,
       "sha256": "bff034c153debe67d1e025f1d73b8080f41f50d359799cdab0e52147fe15e376"
     },
     {
@@ -234,16 +233,16 @@
     },
     {
       "path": "scada.lua",
-      "revision": 15,
+      "revision": 16,
       "version_code": 148,
-      "build": 15,
+      "build": 17,
       "sha256": "374ded1fcf8386e109716bf0d0d99ba43b3dd8243dfa515946392dc5ddb88954"
     },
     {
       "path": "setup_scenario/monitor_setup.lua",
-      "revision": 14,
-      "version_code": 147,
-      "build": 14,
+      "revision": 15,
+      "version_code": 148,
+      "build": 17,
       "sha256": "8e54e7d762d694cba921951e9fd55c5bf8d9d2cdbae5d6627e60ed4755c501f8"
     },
     {
@@ -283,16 +282,16 @@
     },
     {
       "path": "updater.lua",
-      "revision": 15,
+      "revision": 16,
       "version_code": 148,
-      "build": 15,
+      "build": 17,
       "sha256": "e384bf8100ca73a96e195b3dc38c2195743b5c0be73a66ce2544d3c4a896aedb"
     },
     {
       "path": "version.json",
-      "revision": 16,
+      "revision": 17,
       "version_code": 148,
-      "build": 16
+      "build": 17
     }
   ]
 }
