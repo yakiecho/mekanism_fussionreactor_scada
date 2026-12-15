@@ -54,6 +54,13 @@ def main() -> int:
         for item in entries
         if isinstance(item, dict) and isinstance(item.get("path"), str)
     }
+    if "version.json" in by_path and args.write:
+        entries[:] = [
+            item for item in entries
+            if not (isinstance(item, dict) and item.get("path") == "version.json")
+        ]
+        by_path.pop("version.json", None)
+
     missing = sorted(set(expected_paths) - set(by_path))
     extra = sorted(set(by_path) - set(expected_paths))
     if missing or extra:
