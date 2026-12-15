@@ -63,9 +63,9 @@ local optionalError = sample({
     telemetryErrors = {actualBurnRate = "getActualBurnRate: peripheral call failed"}
 })
 local optionalOk, optionalMessage = safety:check(optionalError)
-assert(optionalOk == false)
-assert(optionalMessage:find("actualBurnRate", 1, true))
-assert(optionalMessage:find("getActualBurnRate", 1, true))
+assert(optionalOk == true,
+    "optional diagnostic telemetry failures must not trip the reactor safety interlock")
+assert(optionalMessage == nil)
 
 assert(invalidMessage:find("REACTOR DAMAGE", 1, true))
 assert(invalidMessage:find("LOW FUEL", 1, true))
