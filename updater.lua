@@ -148,11 +148,7 @@ local function validateManifestFiles(files)
         end
         seen[item.path] = true
 
-        if item.path == "version.json" then
-            if item.sha256 ~= nil then
-                error("version.json must not contain its own SHA-256 hash", 0)
-            end
-        elseif type(item.sha256) ~= "string"
+        if type(item.sha256) ~= "string"
             or not item.sha256:match("^[%da-fA-F]+$")
             or #item.sha256 ~= 64 then
             error("Manifest has an invalid or missing SHA-256 for " .. item.path, 0)
@@ -196,8 +192,7 @@ end
 local function hasRuntimeHashChanges(remote)
     if type(remote.files) ~= "table" then return false end
     for _, item in ipairs(remote.files) do
-        if type(item) == "table" and type(item.path) == "string"
-            and item.path ~= "version.json" then
+        if type(item) == "table" and type(item.path) == "string" then
             local actualHash = readLocalHash(item.path)
             if actualHash == nil or
                 (type(item.sha256) == "string" and actualHash ~= item.sha256) then
@@ -217,18 +212,9 @@ local function updateFromManifest(remote, localVersion, source)
             error("Manifest contains an invalid file path", 0)
         end
 
-        -- version.json is already downloaded as the release manifest.
-        -- Its own hash is intentionally omitted to avoid a self-referencing digest.
-        if item.path ~= "version.json" then
-            local actualHash = readLocalHash(item.path)
-            local needsUpdate = actualHash == nil
-            if type(item.sha256) == "string" then
-                needsUpdate = needsUpdate or actualHash ~= item.sha256
-            elseif actualHash ~= nil then
-                error("Manifest has no SHA-256 for " .. item.path, 0)
-            end
-            if needsUpdate then changed[#changed + 1] = item end
-        end
+        local actualHash = readLocalHash(item.path)
+        local needsUpdate = actualHash == nil or actualHash ~= item.sha256
+        if needsUpdate then changed[#changed + 1] = item end
     end
 
     if #changed == 0 then
