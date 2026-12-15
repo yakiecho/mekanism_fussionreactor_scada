@@ -208,7 +208,24 @@ local function configureMoreRed()
 end
 
 local function toggleAutoBalance()
-    config.power.autoBalanceMekanism = not (config.power.autoBalanceMekanism == true)
+    if config.power.autoBalanceMekanism ~= true then
+        local choice, accepted = ui.selectList(
+            "ENABLE MEKANISM ENERGY BALANCING",
+            "AUTO totals every connected Mekanism generator, turbine and machine load. " ..
+                "Use this only when these peripherals belong to the same electrical system.",
+            {
+                {label="ENABLE AUTO BALANCE", value="yes"},
+                {label="KEEP DISABLED", value="no"}
+            },
+            "no",
+            false
+        )
+        if not accepted or choice ~= "yes" then return end
+        config.power.autoBalanceMekanism = true
+    else
+        config.power.autoBalanceMekanism = false
+    end
+
     feedback = "Mekanism generation/load balancing " ..
         (config.power.autoBalanceMekanism and "enabled" or "disabled")
     feedbackColor = config.power.autoBalanceMekanism and ui.theme.green or ui.theme.orange
