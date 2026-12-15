@@ -293,10 +293,13 @@ local function drawMonitorOverlay(entry, data)
     local failed = {}
     if type(data) == "table" and type(data.telemetryErrors) == "table" then
         for key in pairs(data.telemetryErrors) do failed[#failed + 1] = tostring(key) end
-        table.sort(failed)
     elseif type(data) ~= "table" and pollReason ~= "WAITING FOR FIRST POLL" then
-        failed[1] = tostring(pollReason)
+        failed[#failed + 1] = tostring(pollReason)
     end
+    for _, issue in ipairs((latestEnergy and latestEnergy.telemetryErrors) or {}) do
+        failed[#failed + 1] = tostring(issue.device) .. "." .. tostring(issue.field)
+    end
+    table.sort(failed)
     if #failed > 0 then
         local message = "TELEMETRY ERROR: " .. table.concat(failed, ", ")
         local maxWidth = math.max(1, w - 14)
@@ -690,6 +693,7 @@ local function renderSensors(entry, data)
             {"STRUCTURE FORMED", formed, colors.lime},
             {"REACTOR RUNNING", running, colors.lime},
             {"TELEMETRY POLL", pollHealthy, colors.lime},
+            {"MEKANISM TELEMETRY", #(latestEnergy.telemetryErrors or {}) == 0, colors.cyan},
             {"SAFETY CHECKS", safetyHealthy, colors.lime},
             {"EMERGENCY LATCH", reactor.emergency, colors.red},
             {"AUTO CONTROL", auto.enabled, colors.blue},
