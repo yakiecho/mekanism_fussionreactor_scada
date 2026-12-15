@@ -1,5 +1,5 @@
 local config = dofile("/SCADA/config.lua")
-package.path = "/SCADA/?.lua;" .. package.path
+shell.setDir("/SCADA")
 
 if config.setupComplete ~= true then
     shell.run("/SCADA/setup_scenario/welcome.lua")
