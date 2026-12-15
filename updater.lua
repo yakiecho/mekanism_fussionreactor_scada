@@ -156,7 +156,8 @@ local function updateFromManifest(remote, localVersion, source)
     if type(remote.files) ~= "table" then error("version.json has no files list", 0) end
     local localFiles = {}
     local hasLocalManifest = type(localVersion.files) == "table"
-    for _, item in ipairs(localVersion.files or {}) do
+    local localFileList = hasLocalManifest and localVersion.files or {}
+    for _, item in ipairs(localFileList) do
         if type(item) == "table" and type(item.path) == "string" then
             localFiles[item.path] = tonumber(item.revision)
         end
