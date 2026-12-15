@@ -1,9 +1,13 @@
 {
-  "version": "1.4.9",
-  "version_code": 149,
-  "build": 22,
+  "version": "1.5.0",
+  "version_code": 150,
+  "build": 23,
   "date": "2026-12-15",
   "changelog": [
+    "Prevent turbine steam buffer fill from incorrectly derating reactor burn rate",
+    "Apply gradual Mekanism power balancing with bounded per-cycle setpoint changes and a minimum power-balancing floor",
+    "Ignore zero or missing machine load when deciding whether to reduce reactor production",
+    "Use average energy storage charge instead of triggering on any single high/low storage buffer",
     "Fix fission reactor adapter classification and add detailed boiler telemetry to the power monitor",
     "Limit RFID WAIT and SCAN indicators to the main SCADA display",
     "Exclude version.json from its own SHA-256 file list",
@@ -25,7 +29,7 @@
     "Store release metadata and the complete runtime file manifest in version.json"
   ],
   "manifest_version": 8,
-  "description": "Expanded telemetry diagnostics, monitor status indicators, log maintenance and SHA-256 integrity checks.",
+  "description": "Stabilized AUTO burn-rate regulation and corrected turbine steam buffer handling.",
   "files": [
     {
       "path": "AlarmManager.lua",
