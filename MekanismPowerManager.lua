@@ -126,6 +126,9 @@ function MekanismPowerManager:poll()
             local isInductionPort = lowerName:find("inductionPort", 1, true) ~= nil
             local isTurbineValve = lowerName:find("turbineValve", 1, true) ~= nil
             local isBoilerValve = lowerName:find("boilerValve", 1, true) ~= nil
+            local isMekanismPeripheral = type(peripheralType) == "string"
+                and (peripheralType:match("^mekanism:") ~= nil
+                    or peripheralType:match("^mekanismgenerators:") ~= nil)
 
             -- Multiblock telemetry is exposed through functional ports and valves.
             local production = readNumber(device, "getProductionRate")
@@ -138,8 +141,9 @@ function MekanismPowerManager:poll()
             end
             local steamInput = readNumber(device, "getLastSteamInputRate")
             local flowRate = readNumber(device, "getFlowRate")
-            local isTurbine = not isBoilerValve and (isTurbineValve or steamPercent ~= nil or steamInput ~= nil or flowRate ~= nil
-                or (hasMethod(device, "getDumpingMode") and hasMethod(device, "getMaxFlowRate")))
+            local isTurbine = isMekanismPeripheral and not isBoilerValve
+                and (isTurbineValve or steamPercent ~= nil or steamInput ~= nil or flowRate ~= nil
+                    or (hasMethod(device, "getDumpingMode") and hasMethod(device, "getMaxFlowRate")))
 
             if isInductionPort then
                 record.isInductionPort = true
@@ -165,7 +169,7 @@ function MekanismPowerManager:poll()
                     snapshot.mek.production = snapshot.mek.production + math.max(0, production)
                 end
                 kind = record.kind
-            elseif production ~= nil then
+            elseif production ~= nil and isMekanismPeripheral then
                 record.kind = "mekanism_generator"
                 record.production = production
                 record.maxProduction = maxOutput
