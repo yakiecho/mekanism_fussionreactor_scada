@@ -906,7 +906,10 @@ local function renderPower(entry, data)
     local entries = {}
     for _, device in ipairs(devices) do
         local settings = peripheralConfig[device.name]
-        if not (type(settings) == "table" and settings.show == false) then
+        local visibleByDefault = device.kind ~= "peripheral"
+        local showDevice = type(settings) == "table" and settings.show ~= false
+            or settings == nil and visibleByDefault
+        if showDevice then
             local displayName = type(settings) == "table" and
                 tostring(settings.displayName or "") or ""
             if displayName == "" then displayName = tostring(device.name) end
