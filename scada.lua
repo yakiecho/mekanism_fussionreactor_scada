@@ -936,8 +936,7 @@ local function renderPower(entry, data)
             elseif kind == "induction_matrix" then
                 shortKind = "MATRIX"
                 metric = "IN " .. compact(device.lastInput) .. " OUT " .. compact(device.lastOutput)
-                buffer = "ENERGY " .. (type(device.chargePercent) == "number" and
-                    string.format("%.0f%%", device.chargePercent * 100) or "N/A")
+                buffer = ""
             elseif kind == "mekanism_generator" or kind == "mekanism_consumer" then
                 -- Generator and machine-load rows are intentionally omitted from this monitor.
                 shortKind = nil
