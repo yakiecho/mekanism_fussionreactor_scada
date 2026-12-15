@@ -26,7 +26,9 @@ function AutoController:new(config, reactor, logger, moreRed)
 end
 
 function AutoController:setEnabled(value)
-    self.enabled = value == true
+    local nextValue = value == true
+    if self.enabled == nextValue then return self.enabled end
+    self.enabled = nextValue
     self.lastReason = self.enabled and "WAITING FOR TELEMETRY" or "DISABLED"
     if self.logger then
         self.logger:info("Automatic burn control " .. (self.enabled and "enabled" or "disabled"))
@@ -122,7 +124,8 @@ function AutoController:step(data, energy)
         -- Use Mekanism Joules/t only when both generation and load telemetry exist
         -- and an industrial turbine is present in the same wired peripheral network.
         local mek = type(energy) == "table" and energy.mek or nil
-        local useBalance = type(mek) == "table"
+        local useBalance = cfg.power and cfg.power.autoBalanceMekanism == true
+            and type(mek) == "table"
             and (tonumber(mek.turbineCount) or 0) > 0
             and (tonumber(mek.generatorCount) or 0) + (tonumber(mek.turbineCount) or 0) > 0
             and (tonumber(mek.consumerCount) or 0) > 0
