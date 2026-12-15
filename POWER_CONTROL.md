@@ -37,11 +37,12 @@ The sign of the correction follows the temperature error. The result is clamped 
 Resource limits are then applied to that calculated rate:
 
 - Low reactor coolant, emergency reserve coolant and fuel each scale the target down in proportion to the remaining reserve. At zero reserve, the target becomes zero.
-- High waste, heated-coolant and turbine-steam buffers scale the target down as the buffer fills. At 100% full, the target becomes zero.
+- High waste and heated-coolant buffers scale the target down as they fill. At 100% full, the target becomes zero.
+- Turbine steam is a working feed buffer for the turbine. Its fill percentage activates the configured steam-bypass signal/relief only. It does not reduce reactor burn by itself.
 - When several limits apply, the most restrictive factor wins.
 - Resource limits override a power deficit. AUTO will not increase burn to satisfy electrical demand while coolant, fuel or output buffers are constrained.
 
-Optional Mekanism power balancing calculates a target from the measured generation-to-load ratio. When generation exceeds load and storage is high, AUTO reduces the target. When load exceeds generation and storage is low, AUTO raises it, up to the reactor's maximum rate. When measured load is idle and storage is high, AUTO calculates a zero target to avoid running without useful demand.
+Optional Mekanism power balancing uses measured generation, machine load and average storage charge. It is active only when valid consumer and storage telemetry are available and measured load is non-zero. A surplus with high storage gradually reduces the temperature-derived target. A deficit with low storage gradually raises it. Each control cycle changes the setpoint by at most 10% of maximum reactor burn rate. Power balancing has a 15% maximum-rate floor, unless temperature control or a resource safety limit requires a lower rate. A zero or missing load reading never stops the reactor. Only explicit reactor safety/resource constraints can reduce burn to zero.
 
 AUTO never starts a stopped reactor. It only changes the burn-rate setpoint of a reactor already running under SCADA control.
 
@@ -59,7 +60,7 @@ Key settings in `config.lua`:
 | `autoFuelWarn` | 0.25 | Fuel threshold for reducing burn |
 | `autoWasteWarn` | 0.75 | Waste threshold for reducing burn |
 | `autoHeatedCoolantWarn` | 0.85 | Heated-coolant buffer threshold |
-| `autoHighSteamPercent` | 0.85 | Industrial Turbine steam-buffer threshold |
+| `autoHighSteamPercent` | 0.85 | Turbine steam threshold for bypass/steam relief. It does not derate AUTO burn rate |
 | `autoEnergyMargin` | 0.15 | Required generation/load margin for balancing |
 | `autoStorageHigh` | 0.90 | Storage level considered high |
 | `autoStorageLow` | 0.20 | Storage level considered low |

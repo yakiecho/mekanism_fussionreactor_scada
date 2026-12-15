@@ -1,9 +1,18 @@
 {
-  "version": "1.4.9",
-  "version_code": 149,
-  "build": 22,
+  "version": "1.5.1",
+  "version_code": 151,
+  "build": 24,
   "date": "2026-12-15",
   "changelog": [
+    "Add MainSCADA-only administrator controls for reboot, shutdown and system_setup",
+    "Add direct burn-rate adjustment buttons for plus/minus 5, 10 and 20 mB/t",
+    "Add administrator PIN change flow with confirmation and secure SHA-256 storage",
+    "Require a second confirmation before rebooting or shutting down the SCADA computer",
+    "Accept namespaced CC:Keycards credential payloads while retaining legacy flat card data",
+    "Prevent turbine steam buffer fill from incorrectly derating reactor burn rate",
+    "Apply gradual Mekanism power balancing with bounded per-cycle setpoint changes and a minimum power-balancing floor",
+    "Ignore zero or missing machine load when deciding whether to reduce reactor production",
+    "Use average energy storage charge instead of triggering on any single high/low storage buffer",
     "Fix fission reactor adapter classification and add detailed boiler telemetry to the power monitor",
     "Limit RFID WAIT and SCAN indicators to the main SCADA display",
     "Exclude version.json from its own SHA-256 file list",
@@ -25,7 +34,7 @@
     "Store release metadata and the complete runtime file manifest in version.json"
   ],
   "manifest_version": 8,
-  "description": "Expanded telemetry diagnostics, monitor status indicators, log maintenance and SHA-256 integrity checks.",
+  "description": "Added administrator system controls and quick burn-rate adjustment buttons to MainSCADA.",
   "files": [
     {
       "path": "AlarmManager.lua",
@@ -33,7 +42,7 @@
     },
     {
       "path": "AutoController.lua",
-      "sha256": "1bf137715d988f2fc3d3ca1eb7d88947258dac03c302c224e9ab7363e56d890c"
+      "sha256": "574f91852813136861f8e39aaf6849509ffaa7d2af5c0c1bc1735387ea20c1fc"
     },
     {
       "path": "Base64.lua",
@@ -45,7 +54,7 @@
     },
     {
       "path": "KeycardAuth.lua",
-      "sha256": "bf1a9c6ab88836df94a262f84091bb1660d666af84b820efd287293814823aad"
+      "sha256": "a93ad02fc489d53bbf82cde71aca9df25995f213ae016bd2e8485e3be0383e22"
     },
     {
       "path": "KeycardCrypto.lua",
@@ -85,7 +94,7 @@
     },
     {
       "path": "config.lua",
-      "sha256": "bff034c153debe67d1e025f1d73b8080f41f50d359799cdab0e52147fe15e376"
+      "sha256": "27b48a3354c86065783f4ddc96e7b1e753d895e51614c72101de478cc144c40d"
     },
     {
       "path": "lib/ccryptolib/LICENSE",
@@ -149,7 +158,7 @@
     },
     {
       "path": "scada.lua",
-      "sha256": "5a464808b91e8566259343de0efa26f18b17137ee403fc34296a4d86833f8b36"
+      "sha256": "bd2b95c4a44b2c887c3720db5c35bad07f05efcefa2ff730bdfef36f6e469651"
     },
     {
       "path": "setup_scenario/monitor_setup.lua",
