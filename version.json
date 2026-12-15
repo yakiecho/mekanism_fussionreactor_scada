@@ -56,7 +56,7 @@
       "revision": 14,
       "version_code": 147,
       "build": 14,
-      "sha256": "cb1f42de42e2bcd027d7da95d5864a86108d2a63a28b66a6f1803867e918edef"
+      "sha256": "bf1a9c6ab88836df94a262f84091bb1660d666af84b820efd287293814823aad"
     },
     {
       "path": "KeycardCrypto.lua",
@@ -119,7 +119,7 @@
       "revision": 14,
       "version_code": 147,
       "build": 14,
-      "sha256": "5d996e0758521f4a707106b9de4d48e278c4736b1344ef4f23d7bc2b3c231845"
+      "sha256": "7727a7faca50878f4279d90da99b9806fca71364a8c41170d61d59d2ec29514a"
     },
     {
       "path": "config.lua",
