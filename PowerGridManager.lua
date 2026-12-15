@@ -63,10 +63,15 @@ function PowerGridManager:new(config, logger)
     config.power.gauges = type(config.power.gauges) == "table" and config.power.gauges or {}
     config.power.emergencyTanks = type(config.power.emergencyTanks) == "table"
         and config.power.emergencyTanks or {}
+    config.power.controlledTurbines = type(config.power.controlledTurbines) == "table"
+        and config.power.controlledTurbines or {}
 
     return setmetatable({
         config = config,
         logger = logger,
+        turbineBaseModes = {},
+        turbineLastModes = {},
+        steamReliefActive = false,
         snapshot = {
             updatedAt = 0,
             devices = {},
@@ -187,6 +192,8 @@ function PowerGridManager:poll()
                     record.steamPercent = steamPercent
                     record.steamInputRate = steamInput
                     record.flowRate = flowRate
+                    local modeOk, mode = call(device, "getDumpingMode")
+                    record.dumpingMode = modeOk and tostring(mode) or nil
                     snapshot.mek.turbineCount = snapshot.mek.turbineCount + 1
                     snapshot.mek.turbineProduction = snapshot.mek.turbineProduction + math.max(0, production)
                 else
@@ -315,6 +322,57 @@ function PowerGridManager:poll()
 
     self.snapshot = snapshot
     return snapshot
+end
+
+function PowerGridManager:setTurbineSteamRelief(active)
+    active = active == true
+    if not active and not self.steamReliefActive then
+        return true, "STEAM RELIEF INACTIVE"
+    end
+
+    local found, changed, errors = 0, 0, {}
+    for _, record in ipairs(self.snapshot.devices or {}) do
+        if record.kind == "mekanism_turbine"
+            and mapValue(self.config.power.controlledTurbines, record.name) == true then
+            found = found + 1
+            local ok, device = pcall(peripheral.wrap, record.name)
+            if ok and type(device) == "table" then
+                if self.turbineBaseModes[record.name] == nil then
+                    local modeOk, current = call(device, "getDumpingMode")
+                    self.turbineBaseModes[record.name] = modeOk and tostring(current) or "IDLE"
+                end
+
+                local target = active and "DUMPING_EXCESS" or self.turbineBaseModes[record.name]
+                if self.turbineLastModes[record.name] ~= target then
+                    local setOk, setError = pcall(function()
+                        if type(device.setDumpingMode) ~= "function" then
+                            error("setDumpingMode is not exposed")
+                        end
+                        device.setDumpingMode(target)
+                    end)
+                    if setOk then
+                        self.turbineLastModes[record.name] = target
+                        changed = changed + 1
+                    else
+                        errors[#errors + 1] = record.name .. ": " .. tostring(setError)
+                    end
+                end
+            else
+                errors[#errors + 1] = record.name .. ": peripheral unavailable"
+            end
+        end
+    end
+
+    if found == 0 then
+        return false, "NO TURBINES SELECTED FOR STEAM RELIEF"
+    end
+
+    self.steamReliefActive = active
+    if #errors > 0 then
+        return changed > 0, table.concat(errors, " | ")
+    end
+    return true, (active and "DUMPING_EXCESS" or "ORIGINAL MODE RESTORED") ..
+        "  (" .. tostring(found) .. " turbine(s))"
 end
 
 function PowerGridManager:getSnapshot()
