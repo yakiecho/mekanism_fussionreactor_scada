@@ -36,7 +36,12 @@ function KeycardAuth.authorize(card, config, database, publicKey)
         return false, "ED25519 PUBLIC KEY UNAVAILABLE"
     end
 
-    local data = type(card.data) == "table" and card.data or nil
+    local cardData = type(card.data) == "table" and card.data or nil
+    -- CC:Keycards stores custom card payloads under their namespace key.
+    -- Keep accepting flat payloads for cards written by older SCADA builds.
+    local data = cardData and (
+        type(cardData.mekanism_scada) == "table" and cardData.mekanism_scada or cardData
+    ) or nil
     if type(data) ~= "table" or tonumber(data.version) ~= 1 then
         return false, "SCADA CREDENTIAL NOT FOUND"
     end
