@@ -4,6 +4,7 @@
   "build": 23,
   "date": "2026-12-15",
   "changelog": [
+    "Accept namespaced CC:Keycards credential payloads while retaining legacy flat card data",
     "Prevent turbine steam buffer fill from incorrectly derating reactor burn rate",
     "Apply gradual Mekanism power balancing with bounded per-cycle setpoint changes and a minimum power-balancing floor",
     "Ignore zero or missing machine load when deciding whether to reduce reactor production",
