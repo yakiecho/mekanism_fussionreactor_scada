@@ -1,7 +1,6 @@
 local ui = dofile("/SCADA/ui.lua")
 local config = dofile("/SCADA/config.lua")
 
-package.path = "/SCADA/?.lua;" .. package.path
 
 local roles = {
     {id="mainscada", label="Main SCADA", description="Reactor metrics and operator controls"},
