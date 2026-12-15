@@ -61,7 +61,7 @@
     },
     {
       "path": "MekanismPowerManager.lua",
-      "sha256": "0dc2dbd88b1a17d293522d873a78b6c38bdb6c1db89081da50b62daa254d1c64"
+      "sha256": "b096e3b89c472c5a3518d90f0c7d7c2d431fcc6eeedf603ce6b582bdc0d0e8aa"
     },
     {
       "path": "MoreRedControl.lua",
@@ -149,7 +149,7 @@
     },
     {
       "path": "scada.lua",
-      "sha256": "4eab2d9f405941e1aa8be5e13a374b28d83a73f1e0686378ddf3c0103b882263"
+      "sha256": "5a464808b91e8566259343de0efa26f18b17137ee403fc34296a4d86833f8b36"
     },
     {
       "path": "setup_scenario/monitor_setup.lua",
