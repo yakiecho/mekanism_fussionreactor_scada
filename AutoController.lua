@@ -157,6 +157,7 @@ function AutoController:step(data, energy)
         reason = "TEMPERATURE ABOVE TARGET"
     end
     targetRate = clamp(targetRate, 0, maxRate)
+    local temperatureTargetRate = targetRate
 
     -- Power balancing estimates the required reactor rate from the measured
     -- generation/load ratio. A full storage system and idle load are treated
@@ -241,7 +242,7 @@ function AutoController:step(data, energy)
     end
 
     if limitingFactor < 1 then
-        targetRate = targetRate * limitingFactor
+        targetRate = math.min(targetRate, temperatureTargetRate * limitingFactor)
         reason = limitingReason or reason
     end
 
