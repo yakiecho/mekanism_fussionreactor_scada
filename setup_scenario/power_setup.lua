@@ -86,12 +86,12 @@ local function configureDevice(device)
             "\nDetected as: " .. tostring(device.kind)
         if device.kind == "mekanism_turbine" then
             details = details .. "\nProduction: " .. tostring(device.production or "N/A") ..
-                " FE/t\nSteam: " .. (device.steamPercent and
+                " J/t\nSteam: " .. (device.steamPercent and
                     string.format("%.1f%%", device.steamPercent * 100) or "N/A")
         elseif device.kind == "mekanism_generator" then
-            details = details .. "\nProduction: " .. tostring(device.production or "N/A") .. " FE/t"
+            details = details .. "\nProduction: " .. tostring(device.production or "N/A") .. " J/t"
         elseif device.kind == "mekanism_consumer" then
-            details = details .. "\nConsumption: " .. tostring(device.energyUsage or "N/A") .. " FE/t"
+            details = details .. "\nConsumption: " .. tostring(device.energyUsage or "N/A") .. " J/t"
         end
         ui.message("DEVICE DETAILS", details, ui.theme.cyan)
     end
@@ -298,9 +298,9 @@ while true do
                     " / " .. tostring(device.dumpingMode or "N/A") ..
                     (controlled and " / CONTROL" or " / MONITOR") .. "]"
             elseif device.kind == "mekanism_generator" then
-                extra = "  [" .. tostring(device.production or "N/A") .. " FE/t]"
+                extra = "  [" .. tostring(device.production or "N/A") .. " J/t]"
             elseif device.kind == "mekanism_consumer" then
-                extra = "  [" .. tostring(device.energyUsage or "N/A") .. " FE/t]"
+                extra = "  [" .. tostring(device.energyUsage or "N/A") .. " J/t]"
             elseif device.kind == "mekanism_energy_storage" then
                 extra = "  [" .. (device.chargePercent and
                     string.format("%.0f%%", device.chargePercent * 100) or "N/A") .. "]"
