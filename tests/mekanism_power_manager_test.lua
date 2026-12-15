@@ -1,0 +1,132 @@
+package.path = "./?.lua;" .. package.path
+
+local turbineMode = "IDLE"
+
+local devices = {
+    mekanism_generator = {
+        getProductionRate = function() return 120 end,
+        getMaxOutput = function() return 200 end,
+    },
+    mekanism_gas_generator = {
+        getProductionRate = function() return 40 end,
+        getMaxOutput = function() return 80 end,
+    },
+    mekanism_turbine = {
+        getProductionRate = function() return 80 end,
+        getMaxProduction = function() return 100 end,
+        getSteamFilledPercentage = function() return 0.92 end,
+        getLastSteamInputRate = function() return 500 end,
+        getFlowRate = function() return 540 end,
+        getDumpingMode = function() return turbineMode end,
+        setDumpingMode = function(mode) turbineMode = mode end,
+    },
+    mekanism_machine = {
+        getEnergyUsage = function() return 60 end,
+    },
+    induction_matrix = {
+        getLastInput = function() return 50 end,
+        getLastOutput = function() return 40 end,
+        getTransferCap = function() return 200 end,
+    },
+    mekanism_storage = {
+        getEnergy = function() return 900 end,
+        getMaxEnergy = function() return 1000 end,
+        getEnergyFilledPercentage = function() return 0.9 end,
+    },
+    emergency_tank = {
+        getFilledPercentage = function() return 0.25 end,
+        getCapacity = function() return 4000 end,
+        getStored = function() return {name="mekanism:water", amount=1000} end,
+    },
+    mekanism_universal_cable = {
+        getBuffer = function() return 500 end,
+        getCapacity = function() return 1000 end,
+        getFilledPercentage = function() return 0.5 end,
+    },
+
+    -- These expose similar method names but belong to other mods and must be ignored.
+    create_turbine = {
+        getProductionRate = function() return 9999 end,
+        getSteamFilledPercentage = function() return 0.99 end,
+        getDumpingMode = function() return "IDLE" end,
+        setDumpingMode = function() error("Create turbine must never be controlled") end,
+    },
+    other_mod_tank = {
+        getFilledPercentage = function() return 0.01 end,
+        getCapacity = function() return 100 end,
+        getStored = function() return {name="other:fluid", amount=1} end,
+    },
+}
+
+local types = {
+    mekanism_generator = "mekanism:generator",
+    mekanism_gas_generator = "mekanismgenerators:gas_generator",
+    mekanism_turbine = "mekanismgenerators:industrial_turbine",
+    mekanism_machine = "mekanism:machine",
+    induction_matrix = "mekanism:induction_matrix",
+    mekanism_storage = "mekanism:energy_storage",
+    emergency_tank = "mekanism:dynamic_tank",
+    mekanism_universal_cable = "mekanism:universal_cable",
+    create_turbine = "create:steam_engine",
+    other_mod_tank = "othermod:fluid_tank",
+}
+
+peripheral = {
+    getNames = function()
+        local names = {}
+        for name in pairs(devices) do names[#names + 1] = name end
+        table.sort(names)
+        return names
+    end,
+    getType = function(name) return types[name] end,
+    wrap = function(name) return devices[name] end,
+}
+
+local MekanismPowerManager = require("MekanismPowerManager")
+local config = {
+    power = {
+        emergencyTanks = {emergency_tank=true},
+        controlledTurbines = {mekanism_turbine=true},
+    }
+}
+local manager = MekanismPowerManager:new(config)
+
+local snapshot = manager:poll()
+assert(snapshot.mek.production == 240,
+    "only Mekanism generators and turbines must contribute to production")
+assert(snapshot.mek.generatorCount == 2)
+assert(snapshot.mek.turbineCount == 1)
+assert(snapshot.mek.turbineProduction == 80)
+assert(snapshot.mek.consumption == 60)
+assert(snapshot.mek.consumerCount == 1)
+assert(#snapshot.mek.matrices == 1)
+assert(#snapshot.mek.storage == 2,
+    "Mekanism energy storage must include Universal Cable buffers")
+
+local storagePercentages = {}
+for _, storage in ipairs(snapshot.mek.storage) do
+    storagePercentages[storage.name] = storage.chargePercent
+end
+assert(storagePercentages.mekanism_storage == 0.9)
+assert(storagePercentages.mekanism_universal_cable == 0.5)
+
+assert(snapshot.reserveCoolantCount == 1)
+assert(snapshot.reserveCoolantMinimumPercent == 0.25)
+assert(#snapshot.tanks == 1 and snapshot.tanks[1].emergency == true)
+assert(#snapshot.devices == 8,
+    "non-Mekanism peripherals must not appear in the Mekanism inventory")
+assert(snapshot.powerGrid == nil,
+    "the snapshot must not expose the removed Create Power Grid subsystem")
+
+local reliefOk = manager:setTurbineSteamRelief(true)
+assert(reliefOk == true and turbineMode == "DUMPING_EXCESS")
+assert(manager.steamReliefActive == true)
+
+-- A deselected turbine must still be restored from its tracked original mode.
+config.power.controlledTurbines.mekanism_turbine = nil
+reliefOk = manager:setTurbineSteamRelief(false)
+assert(reliefOk == true and turbineMode == "IDLE",
+    "steam relief must restore the original mode even after deselection")
+assert(manager.steamReliefActive == false)
+
+print("MekanismPowerManager tests passed")
