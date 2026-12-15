@@ -4,21 +4,16 @@ local REPO = "mekanism_fussionreactor_scada"
 local INSTALL_DIR = "SCADA"
 local STAGING_DIR = "SCADA.installing"
 local PREVIOUS_DIR = "SCADA.previous"
+local MANIFEST_URL = ("https://cdn.jsdelivr.net/gh/%s/%s@main/manifest.json"):format(USER, REPO)
+local CDN_FILE_BASE = ("https://cdn.jsdelivr.net/gh/%s/%s@"):format(USER, REPO)
 
 local CONFIG_FILE = fs.combine(INSTALL_DIR, "config.lua")
 local STAGING_CONFIG = fs.combine(STAGING_DIR, "config.lua")
 local CONFIG_BACKUP = "config_backup.lua"
 
-local API = ("https://api.github.com/repos/%s/%s/contents"):format(USER, REPO)
-
--- Do not copy the installer into the installed SCADA folder.
-local ignore = {
-    ["install.lua"] = true,
-    [".update"] = true,
-}
-
 local files = {}
-local scanCount = 0
+local manifest
+local baseUrl
 
 local function setColors(fg, bg)
     term.setTextColor(fg or colors.white)
@@ -36,7 +31,7 @@ local function writeAt(x, y, value, fg, bg, maxWidth)
     write(text:sub(1, width))
 end
 
-local function drawProgress(stage, detail, current, total, indeterminate, message)
+local function drawProgress(stage, detail, current, total, message)
     local screenW, screenH = term.getSize()
     local panelW = math.max(1, math.min(46, screenW - 2))
     local panelH = math.max(7, math.min(11, screenH - 2))
@@ -49,7 +44,6 @@ local function drawProgress(stage, detail, current, total, indeterminate, messag
     term.setTextColor(colors.white)
     term.clear()
 
-    -- Compact framed panel. Only standard ComputerCraft terminal methods are used.
     for row = y, y + panelH - 1 do
         writeAt(x, row, string.rep(" ", panelW), colors.white, colors.gray, panelW)
     end
@@ -70,35 +64,23 @@ local function drawProgress(stage, detail, current, total, indeterminate, messag
     writeAt(x + 2, y + 3, tostring(detail or ""),
         colors.lightGray, colors.gray, panelW - 4)
     if panelH >= 9 then
-        writeAt(x + 2, y + panelH - 3, "GITHUB  /  " .. USER .. "/" .. REPO,
+        writeAt(x + 2, y + panelH - 3, "CDN  /  jsDelivr",
             colors.lightGray, colors.gray, panelW - 4)
     end
 
-    -- Progress bar: determinate during download, moving segment while indexing.
+    local percent = total > 0 and math.max(0, math.min(1, current / total)) or 0
+    local filled = math.floor(barW * percent)
     writeAt(x + 2, barY, string.rep(" ", barW), colors.white, colors.gray, barW)
-    if indeterminate then
-        local segment = math.min(5, barW)
-        local travel = math.max(1, barW - segment + 1)
-        local position = (scanCount % travel) + 1
-        writeAt(x + 2 + position - 1, barY, string.rep(" ", segment),
-            colors.white, colors.blue, segment)
-    else
-        local percent = total > 0 and math.max(0, math.min(1, current / total)) or 0
-        local filled = math.floor(barW * percent)
-        if filled > 0 then
-            writeAt(x + 2, barY, string.rep(" ", filled),
-                colors.white, colors.lime, filled)
-        end
-        local countText = string.format("%d/%d files  %d%%",
-            current or 0, total or 0, math.floor(percent * 100))
-        writeAt(x + 2, barY + 1, countText, colors.white, colors.gray, barW)
+    if filled > 0 then
+        writeAt(x + 2, barY, string.rep(" ", filled),
+            colors.white, colors.lime, filled)
     end
+    writeAt(x + 2, barY + 1,
+        string.format("%d/%d files  %d%%", current or 0, total or 0, math.floor(percent * 100)),
+        colors.white, colors.gray, barW)
 
     if message then
         writeAt(x + 2, y + panelH - 2, message, colors.lightGray, colors.gray, panelW - 4)
-    elseif indeterminate then
-        writeAt(x + 2, barY + 1, tostring(current or 0) .. " folders checked",
-            colors.lightGray, colors.gray, barW)
     end
 end
 
@@ -110,7 +92,6 @@ local function requestBody(url, label)
 
     local ok, body = pcall(response.readAll)
     pcall(response.close)
-
     if not ok then
         error("Cannot read response: " .. tostring(body), 0)
     end
@@ -121,36 +102,56 @@ end
 local function requestJson(url, label)
     local body = requestBody(url, label)
     local ok, data = pcall(textutils.unserializeJSON, body)
-
     if not ok or type(data) ~= "table" then
-        error("Invalid GitHub API response: " .. tostring(label or url), 0)
+        error("Invalid JSON from " .. tostring(label or url), 0)
     end
-    if data.message then
-        error("GitHub API: " .. tostring(data.message), 0)
-    end
-
     return data
 end
 
-local function shouldIgnore(item)
-    local path = tostring(item.path or item.name or "")
-    local baseName = path:match("([^/]+)$") or path
-    return ignore[path] == true or ignore[baseName] == true
+local function safeRelativePath(path)
+    if type(path) ~= "string" or path == "" then return false end
+    if path:sub(1, 1) == "/" or path:find("\\", 1, true) or path:find(":", 1, true) then
+        return false
+    end
+    for part in path:gmatch("[^/]+") do
+        if part == "" or part == "." or part == ".." then return false end
+    end
+    return true
 end
 
-local function collectFiles(apiUrl, currentPath)
-    scanCount = scanCount + 1
-    drawProgress("READING REPOSITORY", currentPath == "" and "Repository root" or currentPath,
-        #files, 0, true)
-
-    local entries = requestJson(apiUrl, currentPath)
-    for _, item in ipairs(entries) do
-        if item.type == "dir" then
-            collectFiles(item.url, item.path or currentPath)
-        elseif item.type == "file" and not shouldIgnore(item) then
-            files[#files + 1] = item
-        end
+local function validateManifest(data)
+    if type(data) ~= "table" or tonumber(data.schemaVersion) ~= 1 then
+        error("Unsupported CDN manifest schema", 0)
     end
+    if type(data.version) ~= "string" or type(data.build) ~= "number" then
+        error("CDN manifest has no valid version/build", 0)
+    end
+    if type(data.sourceRef) ~= "string" or not data.sourceRef:match("^[%da-fA-F]+$") or #data.sourceRef ~= 40 then
+        error("CDN manifest has an invalid source commit", 0)
+    end
+    if type(data.files) ~= "table" or #data.files == 0 then
+        error("CDN manifest contains no files", 0)
+    end
+
+    local seen, foundSha = {}, false
+    for _, item in ipairs(data.files) do
+        if type(item) ~= "table" or not safeRelativePath(item.path) then
+            error("CDN manifest contains an unsafe file path", 0)
+        end
+        if seen[item.path] then
+            error("Duplicate file in CDN manifest: " .. item.path, 0)
+        end
+        if type(item.sha256) ~= "string" or not item.sha256:match("^[%da-fA-F]+$") or #item.sha256 ~= 64 then
+            error("Invalid SHA-256 for " .. item.path, 0)
+        end
+        if type(item.size) ~= "number" or item.size < 0 then
+            error("Invalid file size for " .. item.path, 0)
+        end
+        seen[item.path] = true
+        if item.path == "sha256.lua" then foundSha = true end
+    end
+
+    if not foundSha then error("CDN manifest is missing sha256.lua", 0) end
 end
 
 local function writeFile(path, value)
@@ -172,29 +173,25 @@ local function writeFile(path, value)
 end
 
 local function downloadFile(item, index, total)
-    local relativePath = tostring(item.path or item.name)
-    drawProgress("DOWNLOADING FILES", relativePath, index - 1, total, false)
+    drawProgress("DOWNLOADING FILES", item.path, index - 1, total)
+    local body = requestBody(baseUrl .. item.path, "CDN download failed: " .. item.path)
 
-    if type(item.download_url) ~= "string" or item.download_url == "" then
-        error("Missing download URL for " .. relativePath, 0)
+    if #body ~= item.size then
+        error("Size mismatch for " .. item.path, 0)
+    end
+    if type(sha256) ~= "function" or sha256(body) ~= string.lower(item.sha256) then
+        error("SHA-256 mismatch for " .. item.path, 0)
     end
 
-    local url = item.download_url .. "?v=" .. tostring(item.sha or "")
-    local body = requestBody(url, "Download failed: " .. relativePath)
-    local destination = fs.combine(STAGING_DIR, relativePath)
-    writeFile(destination, body)
-
-    drawProgress("DOWNLOADING FILES", relativePath, index, total, false)
+    writeFile(fs.combine(STAGING_DIR, item.path), body)
+    drawProgress("DOWNLOADING FILES", item.path, index, total)
 end
 
 local function backupConfig()
-    if fs.exists(CONFIG_BACKUP) then
-        fs.delete(CONFIG_BACKUP)
-    end
-
+    if fs.exists(CONFIG_BACKUP) then fs.delete(CONFIG_BACKUP) end
     if fs.exists(CONFIG_FILE) then
         drawProgress("BACKING UP SETTINGS", "Preserving your current config.lua",
-            #files, #files, false)
+            #files, #files)
         fs.copy(CONFIG_FILE, CONFIG_BACKUP)
     end
 end
@@ -202,11 +199,9 @@ end
 local function mergeKnownConfig(newConfig, oldConfig, parentKey)
     for key, oldValue in pairs(oldConfig) do
         local newValue = newConfig[key]
-
         if newValue ~= nil then
-            if (parentKey == nil and (key == "displays" or key == "graphs"))
+            if parentKey == nil and (key == "displays" or key == "graphs")
                 and type(oldValue) == "table" then
-                -- These are user-defined maps. Keep monitor names and custom graph entries.
                 newConfig[key] = oldValue
             elseif type(newValue) == "table" and type(oldValue) == "table" then
                 mergeKnownConfig(newValue, oldValue, key)
@@ -218,13 +213,10 @@ local function mergeKnownConfig(newConfig, oldConfig, parentKey)
 end
 
 local function migrateConfig()
-    if not fs.exists(CONFIG_BACKUP) or not fs.exists(STAGING_CONFIG) then
-        return
-    end
+    if not fs.exists(CONFIG_BACKUP) or not fs.exists(STAGING_CONFIG) then return end
 
     drawProgress("MIGRATING SETTINGS", "Keeping compatible options and monitor assignments",
-        #files, #files, false)
-
+        #files, #files)
     local oldOk, oldConfig = pcall(dofile, CONFIG_BACKUP)
     local newOk, newConfig = pcall(dofile, STAGING_CONFIG)
 
@@ -240,9 +232,7 @@ local function migrateConfig()
 end
 
 local function swapInstallation()
-    if fs.exists(PREVIOUS_DIR) then
-        fs.delete(PREVIOUS_DIR)
-    end
+    if fs.exists(PREVIOUS_DIR) then fs.delete(PREVIOUS_DIR) end
 
     local movedOld = false
     if fs.exists(INSTALL_DIR) then
@@ -259,12 +249,10 @@ local function swapInstallation()
                     tostring(restoreError), 0)
             end
         end
-        error("Cannot activate the downloaded SCADA folder: " .. tostring(reason), 0)
+        error("Cannot activate downloaded SCADA folder: " .. tostring(reason), 0)
     end
 
-    if fs.exists(PREVIOUS_DIR) then
-        fs.delete(PREVIOUS_DIR)
-    end
+    if fs.exists(PREVIOUS_DIR) then fs.delete(PREVIOUS_DIR) end
 end
 
 local function installStartup()
@@ -280,54 +268,68 @@ end
 shell.run("/SCADA/updater.lua")
 shell.run("/SCADA/scada.lua")
 ]]
-
-    drawProgress("FINALIZING", "Installing startup.lua", #files, #files, false)
+    drawProgress("FINALIZING", "Installing startup.lua", #files, #files)
     writeFile("startup.lua", startupCode)
 end
 
 local function install()
-    drawProgress("PREPARING INSTALLATION", "Connecting to GitHub", 0, 0, true)
+    drawProgress("READING CDN MANIFEST", "Connecting to jsDelivr", 0, 0)
+    manifest = requestJson(MANIFEST_URL, "jsDelivr manifest")
+    validateManifest(manifest)
+    baseUrl = CDN_FILE_BASE .. manifest.sourceRef .. "/"
+    files = manifest.files
 
-    if fs.exists(STAGING_DIR) then
-        fs.delete(STAGING_DIR)
-    end
+    if fs.exists(STAGING_DIR) then fs.delete(STAGING_DIR) end
     fs.makeDir(STAGING_DIR)
-
-    collectFiles(API, "")
-    table.sort(files, function(a, b)
-        return tostring(a.path) < tostring(b.path)
-    end)
-
-    if #files == 0 then
-        error("GitHub returned no installable files.", 0)
-    end
-
     backupConfig()
 
-    for index, item in ipairs(files) do
-        downloadFile(item, index, #files)
+    table.sort(files, function(a, b)
+        if a.path == "sha256.lua" then return true end
+        if b.path == "sha256.lua" then return false end
+        return a.path < b.path
+    end)
+
+    local shaItem
+    for _, item in ipairs(files) do
+        if item.path == "sha256.lua" then shaItem = item; break end
+    end
+    if not shaItem then error("sha256.lua is missing from the manifest", 0) end
+
+    local shaBody = requestBody(baseUrl .. shaItem.path, "CDN download failed: sha256.lua")
+    if #shaBody ~= shaItem.size then error("Size mismatch for sha256.lua", 0) end
+    writeFile(fs.combine(STAGING_DIR, "sha256.lua"), shaBody)
+    local loaded, loadError = pcall(dofile, fs.combine(STAGING_DIR, "sha256.lua"))
+    if not loaded or type(sha256) ~= "function" then
+        error("Cannot initialize SHA-256 verifier: " .. tostring(loadError), 0)
+    end
+    if sha256(shaBody) ~= string.lower(shaItem.sha256) then
+        error("SHA-256 mismatch for sha256.lua", 0)
+    end
+
+    local total = #files
+    local completed = 1
+    drawProgress("DOWNLOADING FILES", "sha256.lua", completed, total)
+    for _, item in ipairs(files) do
+        if item.path ~= "sha256.lua" then
+            downloadFile(item, completed + 1, total)
+            completed = completed + 1
+        end
     end
 
     migrateConfig()
     installStartup()
     swapInstallation()
 
-    if fs.exists(CONFIG_BACKUP) then
-        fs.delete(CONFIG_BACKUP)
-    end
-
-    drawProgress("INSTALLATION COMPLETE", "SCADA is ready to start",
-        #files, #files, false, "Installed into /SCADA")
+    if fs.exists(CONFIG_BACKUP) then fs.delete(CONFIG_BACKUP) end
+    drawProgress("INSTALLATION COMPLETE",
+        tostring(manifest.version) .. "  /  build " .. tostring(manifest.build),
+        total, total, "Installed into /SCADA")
     sleep(2)
 end
 
 local ok, reason = pcall(install)
 if not ok then
-    if fs.exists(STAGING_DIR) then
-        pcall(fs.delete, STAGING_DIR)
-    end
-
-    local message = tostring(reason or "Unknown error")
-    drawProgress("INSTALLATION FAILED", message, 0, 0, false,
-        "Previous SCADA files were kept when possible.")
+    if fs.exists(STAGING_DIR) then pcall(fs.delete, STAGING_DIR) end
+    drawProgress("INSTALLATION FAILED", tostring(reason or "Unknown error"),
+        0, 0, "Previous SCADA files were kept when possible.")
 end

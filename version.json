@@ -1,9 +1,11 @@
 {
-    "version": "1.4.4",
-    "build": 11,
+    "version": "1.4.5",
+    "build": 12,
     "date": "2026-12-15",
     "changelog": [
-        "Correct UI hitboxes and add keyboard navigation to selectors",
+        "Switch initial installation and updates to jsDelivr CDN",
+        "Add SHA-256 checksums and pinned commit downloads through a generated manifest",
+        "Preserve settings during CDN-based updates and remove obsolete modules",
         "Restrict power telemetry and turbine control to Mekanism and Mekanism Generators",
         "Remove Create Power Grid peripherals, gauges, and graph fields",
         "Add Mekanism-only generator, Industrial Turbine, machine, matrix, storage and tank telemetry",

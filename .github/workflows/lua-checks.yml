@@ -39,3 +39,28 @@ jobs:
 
       - name: Run bundled redstone interlock tests
         run: lua5.2 tests/more_red_test.lua
+
+  publish-cdn-manifest:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: syntax-and-auth
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout validated source commit
+        uses: actions/checkout@v4
+
+      - name: Generate manifest
+        run: python3 tools/build_manifest.py "$GITHUB_SHA"
+
+      - name: Publish manifest
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "Manifest is already current."
+            exit 0
+          fi
+          git commit -m "Update CDN manifest [skip ci]"
+          git push origin HEAD:main
