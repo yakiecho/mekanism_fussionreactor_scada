@@ -121,8 +121,8 @@ function AutoController:step(data, energy)
         local target = tonumber(cfg.autoTargetTemperature) or 650
         local deadband = math.max(1, tonumber(cfg.autoDeadband) or 15)
 
-        -- Use Mekanism Joules/t only when both generation and load telemetry exist
-        -- and an industrial turbine is present in the same wired peripheral network.
+        -- The operator explicitly enables this only after checking that the attached
+        -- Mekanism generators, turbines and consumers belong to one electrical system.
         local mek = type(energy) == "table" and energy.mek or nil
         local useBalance = cfg.power and cfg.power.autoBalanceMekanism == true
             and type(mek) == "table"
