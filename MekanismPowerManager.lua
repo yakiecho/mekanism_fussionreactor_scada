@@ -32,6 +32,14 @@ local function hasMethod(device, method)
     return ok and value == true
 end
 
+local function readStackAmount(device, method)
+    local ok, stack = call(device, method)
+    if not ok or type(stack) ~= "table" then return nil end
+    local amount = tonumber(stack.amount or stack.count or stack.stored)
+    if finite(amount) then return amount end
+    return nil
+end
+
 local function percent(value)
     if not finite(value) then return nil end
     if value > 1 then value = value / 100 end
@@ -123,6 +131,11 @@ function MekanismPowerManager:poll()
             local production = readNumber(device, "getProductionRate")
             local maxOutput = readNumber(device, "getMaxOutput") or readNumber(device, "getMaxProduction")
             local steamPercent = percent(readNumber(device, "getSteamFilledPercentage"))
+            local steamAmount = readStackAmount(device, "getSteam")
+            local steamCapacity = readNumber(device, "getSteamCapacity")
+            if steamAmount == nil and steamCapacity and steamPercent then
+                steamAmount = steamCapacity * steamPercent
+            end
             local steamInput = readNumber(device, "getLastSteamInputRate")
             local flowRate = readNumber(device, "getFlowRate")
             local isTurbine = not isBoilerValve and (isTurbineValve or steamPercent ~= nil or steamInput ~= nil or flowRate ~= nil
@@ -139,6 +152,8 @@ function MekanismPowerManager:poll()
                 record.production = production
                 record.maxProduction = maxOutput
                 record.steamPercent = steamPercent
+                record.steamAmount = steamAmount
+                record.steamCapacity = steamCapacity
                 record.steamInputRate = steamInput
                 record.flowRate = flowRate
                 record.maxFlowRate = readNumber(device, "getMaxFlowRate")
@@ -179,6 +194,13 @@ function MekanismPowerManager:poll()
                 record.isInductionPort = true
                 record.lastInput, record.lastOutput, record.transferCap =
                     matrixInput, matrixOutput, transferCap
+                record.energy = readNumber(device, "getEnergy")
+                record.capacity = readNumber(device, "getMaxEnergy")
+                record.chargePercent = percent(readNumber(device, "getEnergyFilledPercentage"))
+                if record.chargePercent == nil and record.energy ~= nil
+                    and record.capacity and record.capacity > 0 then
+                    record.chargePercent = record.energy / record.capacity
+                end
                 snapshot.mek.matrices[#snapshot.mek.matrices + 1] = record
                 snapshot.mek.matrixInput = snapshot.mek.matrixInput + math.max(0, matrixInput or 0)
                 snapshot.mek.matrixOutput = snapshot.mek.matrixOutput + math.max(0, matrixOutput or 0)
