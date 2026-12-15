@@ -273,11 +273,6 @@ function MekanismPowerManager:poll()
                 if matrixOutput == nil then addTelemetryError(snapshot, record, "lastOutput", "getLastOutput") end
                 if transferCap == nil then addTelemetryError(snapshot, record, "transferCap", "getTransferCap") end
                 kind = "induction_matrix"
-            elseif isInductionPort then
-                record.kind = "induction_matrix"
-                addTelemetryError(snapshot, record, "lastInput", "getLastInput")
-                addTelemetryError(snapshot, record, "lastOutput", "getLastOutput")
-                addTelemetryError(snapshot, record, "transferCap", "getTransferCap")
             end
 
             -- Boiler Valve exposes formed Thermoelectric Boiler telemetry.
