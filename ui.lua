@@ -244,51 +244,57 @@ function ui.list(x, y, w, h, items, selected)
 end
 
 
-function ui.button(x,y,w,text,color,enabled,action)
+function ui.button(x, y, w, text, color, enabled, action)
+    local screenW, screenH = term.getSize()
+    x = math.floor(tonumber(x) or 1)
+    y = math.floor(tonumber(y) or 1)
+    w = math.floor(tonumber(w) or 0)
+    if w < 1 or y < 1 or y > screenH or x > screenW then return nil end
+
+    local drawX = math.max(1, x)
+    local clippedLeft = drawX - x
+    local drawW = math.min(w - clippedLeft, screenW - drawX + 1)
+    if drawW < 1 then return nil end
 
     enabled = enabled ~= false
-
-    local bg = enabled and color or colors.gray
-
-    paintutils.drawBox(
-        x,
-        y,
-        x+w-1,
-        y,
-        color
-    )
-
+    local bg = enabled and (color or ui.theme.panel) or colors.gray
     term.setBackgroundColor(bg)
-
-    term.setCursorPos(x,y)
-    write(string.rep(" ",w))
-
-    local displayText = tostring(text):sub(1, math.max(1, w))
-    local textX = x + math.max(0, math.floor((w - #displayText) / 2))
-    term.setCursorPos(textX, y)
-
     term.setTextColor(ui.theme.text)
-    write(displayText)
+    term.setCursorPos(drawX, y)
+    write(string.rep(" ", drawW))
 
-    table.insert(buttons,{
-        x=x,
-        y=y,
-        w=w,
-        h=1,
-        text=action or text,
-        label=text,
-        enabled=enabled
-    })
+    local displayText = tostring(text or ""):sub(clippedLeft + 1, clippedLeft + drawW)
+    local textX = drawX + math.max(0, math.floor((drawW - #displayText) / 2))
+    if displayText ~= "" then
+        term.setCursorPos(textX, y)
+        write(displayText)
+    end
 
+    buttons[#buttons + 1] = {
+        x = drawX,
+        y = y,
+        w = drawW,
+        h = 1,
+        text = action or text,
+        label = text,
+        enabled = enabled
+    }
+    term.setBackgroundColor(ui.theme.bg)
+    term.setTextColor(ui.theme.text)
+    return action or text
 end
 
-
 function ui.getButton(x, y)
+    x = tonumber(x)
+    y = tonumber(y)
+    if not x or not y then return nil end
+
     for _, button in ipairs(buttons) do
         if button.enabled
             and x >= button.x
             and x < button.x + button.w
-            and y == button.y then
+            and y >= button.y
+            and y < button.y + (button.h or 1) then
             return button.text
         end
     end
@@ -471,7 +477,44 @@ end
 
 function ui.selectList(title, prompt, options, selectedValue, allowCustom)
     options = options or {}
+    local keyCodes = keys or {}
+    local selectedIndex = 1
     local scroll = 0
+
+    local function optionValue(item)
+        return type(item) == "table" and item.value or item
+    end
+
+    local function optionLabel(item)
+        return type(item) == "table"
+            and tostring(item.label or item.value)
+            or tostring(item)
+    end
+
+    if selectedValue ~= nil then
+        for i, item in ipairs(options) do
+            if tostring(optionValue(item)) == tostring(selectedValue) then
+                selectedIndex = i
+                break
+            end
+        end
+    end
+
+    local function moveSelection(delta, visible)
+        if #options == 0 then return end
+        selectedIndex = math.max(1, math.min(#options, selectedIndex + delta))
+        if selectedIndex <= scroll then
+            scroll = selectedIndex - 1
+        elseif selectedIndex > scroll + visible then
+            scroll = selectedIndex - visible
+        end
+    end
+
+    local function accept(index)
+        local item = options[index]
+        if item == nil then return nil, false end
+        return optionValue(item), true
+    end
 
     while true do
         ui.clear()
@@ -482,62 +525,120 @@ function ui.selectList(title, prompt, options, selectedValue, allowCustom)
         local visible = math.max(1, h - 9)
         local maxScroll = math.max(0, #options - visible)
         scroll = math.max(0, math.min(maxScroll, scroll))
+        if #options > 0 then
+            selectedIndex = math.max(1, math.min(#options, selectedIndex))
+            if selectedIndex <= scroll then
+                scroll = selectedIndex - 1
+            elseif selectedIndex > scroll + visible then
+                scroll = selectedIndex - visible
+            end
+        end
 
-        for i = 1, math.min(visible, #options - scroll) do
+        local shown = math.min(visible, #options - scroll)
+        for i = 1, shown do
             local index = i + scroll
             local item = options[index]
-            local label = type(item) == "table" and tostring(item.label or item.value) or tostring(item)
-            local value = type(item) == "table" and item.value or item
-            local mark = tostring(value) == tostring(selectedValue) and " > " or "   "
-            ui.button(4, 3 + i, w - 8, mark .. label, ui.theme.panelDark, true, "SELECT:" .. tostring(index))
+            local mark = index == selectedIndex and " > " or "   "
+            local bg = index == selectedIndex and colors.blue or ui.theme.panelDark
+            ui.button(4, 3 + i, math.max(1, w - 8), mark .. optionLabel(item),
+                bg, true, "SELECT:" .. tostring(index))
         end
 
         if #options == 0 then
             ui.label(5, 6, "No available options.", ui.theme.textDark)
         end
 
-        ui.button(2, h - 2, 8, "UP", ui.theme.gray, scroll > 0, "LIST_UP")
-        ui.button(11, h - 2, 8, "DOWN", ui.theme.gray, scroll < maxScroll, "LIST_DOWN")
+        ui.button(2, h - 2, 8, "UP", ui.theme.gray, selectedIndex > 1, "LIST_UP")
+        ui.button(11, h - 2, 8, "DOWN", ui.theme.gray, selectedIndex < #options, "LIST_DOWN")
         local nextX = 21
         if allowCustom then
             ui.button(nextX, h - 2, 12, "CUSTOM", ui.theme.orange, true, "LIST_CUSTOM")
-            nextX = nextX + 13
         end
         ui.button(w - 10, h - 2, 9, "CANCEL", ui.theme.red, true, "LIST_CANCEL")
-        ui.status(tostring(#options) .. " option(s)  |  selected: " .. tostring(selectedValue or "none"), ui.theme.blue)
+        ui.status(tostring(#options) .. " option(s)  |  selected: " ..
+            tostring(options[selectedIndex] and optionValue(options[selectedIndex]) or "none"), ui.theme.blue)
 
-        local _, _, x, y = os.pullEvent("mouse_click")
-        local action = ui.getButton(x, y)
-
-        if action == "LIST_UP" then
-            scroll = math.max(0, scroll - visible)
-        elseif action == "LIST_DOWN" then
-            scroll = math.min(maxScroll, scroll + visible)
-        elseif action == "LIST_CUSTOM" then
-            local custom, accepted = ui.textInput("CUSTOM VALUE", "Enter a custom value", tostring(selectedValue or ""), {
-                maxLength = 64
-            })
-            if accepted and custom and custom ~= "" then return custom, true end
-        elseif action == "LIST_CANCEL" then
-            return nil, false
-        elseif action and action:sub(1, 7) == "SELECT:" then
-            local index = tonumber(action:sub(8))
-            local item = index and options[index]
-            if item ~= nil then
-                if type(item) == "table" then return item.value, true end
-                return item, true
+        local event, a, b, c = os.pullEvent()
+        if event == "key" then
+            if a == keyCodes.up then
+                moveSelection(-1, visible)
+            elseif a == keyCodes.down then
+                moveSelection(1, visible)
+            elseif a == keyCodes.pageUp then
+                moveSelection(-visible, visible)
+            elseif a == keyCodes.pageDown then
+                moveSelection(visible, visible)
+            elseif a == keyCodes.home then
+                selectedIndex = 1
+                scroll = 0
+            elseif a == keyCodes["end"] then
+                selectedIndex = #options
+                scroll = math.max(0, #options - visible)
+            elseif a == keyCodes.enter or a == keyCodes.numPadEnter then
+                if #options > 0 then return accept(selectedIndex) end
+            elseif a == keyCodes.escape or a == keyCodes.esc then
+                return nil, false
+            end
+        elseif event == "mouse_scroll" then
+            if a < 0 then
+                moveSelection(-1, visible)
+            elseif a > 0 then
+                moveSelection(1, visible)
+            end
+        elseif event == "mouse_click" then
+            local x, y = b, c
+            local action = ui.getButton(x, y)
+            if action == "LIST_UP" then
+                moveSelection(-1, visible)
+            elseif action == "LIST_DOWN" then
+                moveSelection(1, visible)
+            elseif action == "LIST_CUSTOM" then
+                local custom, accepted = ui.textInput("CUSTOM VALUE", "Enter a custom value",
+                    tostring(selectedValue or ""), {maxLength = 64})
+                if accepted and custom and custom ~= "" then return custom, true end
+            elseif action == "LIST_CANCEL" then
+                return nil, false
+            elseif action and action:sub(1, 7) == "SELECT:" then
+                local index = tonumber(action:sub(8))
+                if index and options[index] ~= nil then
+                    selectedIndex = index
+                    return accept(index)
+                end
             end
         end
     end
 end
 
+
 function ui.multiSelect(title, prompt, options, selectedValues)
     local selected = {}
     local values = {}
+    local keyCodes = keys or {}
     for _, value in ipairs(selectedValues or {}) do selected[tostring(value)] = true end
     for _, value in ipairs(options or {}) do values[#values + 1] = tostring(value) end
 
-    local scroll = 0
+    local selectedIndex, scroll = 1, 0
+    local function moveSelection(delta, visible)
+        if #values == 0 then return end
+        selectedIndex = math.max(1, math.min(#values, selectedIndex + delta))
+        if selectedIndex <= scroll then
+            scroll = selectedIndex - 1
+        elseif selectedIndex > scroll + visible then
+            scroll = selectedIndex - visible
+        end
+    end
+    local function toggleSelected()
+        local value = values[selectedIndex]
+        if value then selected[value] = not selected[value] end
+    end
+    local function save()
+        local result = {}
+        for _, value in ipairs(values) do
+            if selected[value] then result[#result + 1] = value end
+        end
+        return result, true
+    end
+
     while true do
         ui.clear()
         local w, h = term.getSize()
@@ -547,51 +648,87 @@ function ui.multiSelect(title, prompt, options, selectedValues)
         local visible = math.max(1, h - 9)
         local maxScroll = math.max(0, #values - visible)
         scroll = math.max(0, math.min(maxScroll, scroll))
+        if #values > 0 then
+            selectedIndex = math.max(1, math.min(#values, selectedIndex))
+            if selectedIndex <= scroll then
+                scroll = selectedIndex - 1
+            elseif selectedIndex > scroll + visible then
+                scroll = selectedIndex - visible
+            end
+        end
 
         for i = 1, math.min(visible, #values - scroll) do
             local index = i + scroll
             local value = values[index]
             local mark = selected[value] and "[X] " or "[ ] "
-            ui.button(4, 3 + i, w - 8, mark .. value, ui.theme.panelDark, true, "MULTI:" .. tostring(index))
+            local prefix = index == selectedIndex and "> " or "  "
+            local bg = index == selectedIndex and colors.blue or ui.theme.panelDark
+            ui.button(4, 3 + i, math.max(1, w - 8), prefix .. mark .. value,
+                bg, true, "MULTI:" .. tostring(index))
         end
 
-        ui.button(2, h - 2, 7, "UP", ui.theme.gray, scroll > 0, "MULTI_UP")
-        ui.button(10, h - 2, 7, "DOWN", ui.theme.gray, scroll < maxScroll, "MULTI_DOWN")
+        ui.button(2, h - 2, 7, "UP", ui.theme.gray, selectedIndex > 1, "MULTI_UP")
+        ui.button(10, h - 2, 7, "DOWN", ui.theme.gray, selectedIndex < #values, "MULTI_DOWN")
         ui.button(18, h - 2, 9, "ADD", ui.theme.orange, true, "MULTI_ADD")
         ui.button(w - 19, h - 2, 8, "SAVE", ui.theme.green, true, "MULTI_SAVE")
         ui.button(w - 10, h - 2, 9, "CANCEL", ui.theme.red, true, "MULTI_CANCEL")
-        ui.status(tostring(#values) .. " available role(s)", ui.theme.blue)
+        ui.status(tostring(#values) .. " available role(s)  |  SPACE toggles  |  ENTER saves", ui.theme.blue)
 
-        local _, _, x, y = os.pullEvent("mouse_click")
-        local action = ui.getButton(x, y)
-
-        if action == "MULTI_UP" then
-            scroll = math.max(0, scroll - visible)
-        elseif action == "MULTI_DOWN" then
-            scroll = math.min(maxScroll, scroll + visible)
-        elseif action == "MULTI_ADD" then
-            local custom, accepted = ui.textInput("ADD ITEM", "Enter a role name", "", {maxLength = 32})
-            if accepted and custom and custom ~= "" then
-                local exists = false
-                for _, value in ipairs(values) do if value == custom then exists = true break end end
-                if not exists then values[#values + 1] = custom end
-                selected[custom] = true
+        local event, a, b, c = os.pullEvent()
+        if event == "key" then
+            if a == keyCodes.up then
+                moveSelection(-1, visible)
+            elseif a == keyCodes.down then
+                moveSelection(1, visible)
+            elseif a == keyCodes.pageUp then
+                moveSelection(-visible, visible)
+            elseif a == keyCodes.pageDown then
+                moveSelection(visible, visible)
+            elseif a == keyCodes.space then
+                toggleSelected()
+            elseif a == keyCodes.enter or a == keyCodes.numPadEnter then
+                return save()
+            elseif a == keyCodes.escape or a == keyCodes.esc then
+                return nil, false
             end
-        elseif action == "MULTI_SAVE" then
-            local result = {}
-            for _, value in ipairs(values) do
-                if selected[value] then result[#result + 1] = value end
+        elseif event == "char" and a == " " then
+            toggleSelected()
+        elseif event == "mouse_scroll" then
+            if a < 0 then moveSelection(-1, visible)
+            elseif a > 0 then moveSelection(1, visible) end
+        elseif event == "mouse_click" then
+            local action = ui.getButton(b, c)
+            if action == "MULTI_UP" then
+                moveSelection(-1, visible)
+            elseif action == "MULTI_DOWN" then
+                moveSelection(1, visible)
+            elseif action == "MULTI_ADD" then
+                local custom, accepted = ui.textInput("ADD ITEM", "Enter a role name", "",
+                    {maxLength = 32})
+                if accepted and custom and custom ~= "" then
+                    local exists = false
+                    for _, value in ipairs(values) do
+                        if value == custom then exists = true break end
+                    end
+                    if not exists then values[#values + 1] = custom end
+                    selected[custom] = true
+                    selectedIndex = #values
+                end
+            elseif action == "MULTI_SAVE" then
+                return save()
+            elseif action == "MULTI_CANCEL" then
+                return nil, false
+            elseif action and action:sub(1, 6) == "MULTI:" then
+                local index = tonumber(action:sub(7))
+                if index and values[index] then
+                    selectedIndex = index
+                    toggleSelected()
+                end
             end
-            return result, true
-        elseif action == "MULTI_CANCEL" then
-            return nil, false
-        elseif action and action:sub(1, 6) == "MULTI:" then
-            local index = tonumber(action:sub(7))
-            local value = index and values[index]
-            if value then selected[value] = not selected[value] end
         end
     end
 end
+
 
 function ui.message(title, message, color)
     while true do
