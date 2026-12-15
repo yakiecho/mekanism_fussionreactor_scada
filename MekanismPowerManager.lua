@@ -1,0 +1,392 @@
+local MekanismPowerManager = {}
+MekanismPowerManager.__index = MekanismPowerManager
+
+local function finite(value)
+    return type(value) == "number"
+        and value == value
+        and value ~= math.huge
+        and value ~= -math.huge
+end
+
+local function call(device, method)
+    if not device then return false, nil end
+    local ok, value = pcall(function()
+        local fn = device[method]
+        if type(fn) ~= "function" then return nil end
+        return fn()
+    end)
+    if not ok then return false, tostring(value) end
+    return value ~= nil, value
+end
+
+local function readNumber(device, method)
+    local ok, value = call(device, method)
+    if ok and finite(value) then return value end
+    return nil
+end
+
+local function hasMethod(device, method)
+    local ok, value = pcall(function()
+        return type(device[method]) == "function"
+    end)
+    return ok and value == true
+end
+
+local function percent(value)
+    if not finite(value) then return nil end
+    if value > 1 then value = value / 100 end
+    return math.max(0, math.min(1, value))
+end
+
+local function mapValue(map, key)
+    if type(map) ~= "table" then return nil end
+    local value = map[key]
+    if value ~= nil then return value end
+    for _, item in ipairs(map) do
+        if item == key then return true end
+    end
+    return nil
+end
+
+local function isMekanismPeripheral(peripheralType)
+    if type(peripheralType) ~= "string" then return false end
+    if peripheralType == "mekanism" or peripheralType == "mekanismgenerators" then
+        return true
+    end
+    local namespace = peripheralType:match("^([^:]+):")
+    return namespace == "mekanism" or namespace == "mekanismgenerators"
+end
+
+local function sortedNames()
+    local names = {}
+    local ok, found = pcall(peripheral.getNames)
+    if not ok or type(found) ~= "table" then return names end
+    for _, name in ipairs(found) do names[#names + 1] = name end
+    table.sort(names)
+    return names
+end
+
+function MekanismPowerManager:new(config, logger)
+    config = type(config) == "table" and config or {}
+    config.power = type(config.power) == "table" and config.power or {}
+    config.power.emergencyTanks = type(config.power.emergencyTanks) == "table"
+        and config.power.emergencyTanks or {}
+    config.power.controlledTurbines = type(config.power.controlledTurbines) == "table"
+        and config.power.controlledTurbines or {}
+
+    return setmetatable({
+        config = config,
+        logger = logger,
+        turbineBaseModes = {},
+        turbineLastModes = {},
+        turbineDevices = {},
+        steamReliefActive = false,
+        snapshot = {
+            updatedAt = 0,
+            devices = {},
+            mek = {
+                production = 0, consumption = 0,
+                generatorCount = 0, turbineCount = 0, consumerCount = 0,
+                turbineProduction = 0,
+                matrices = {}, storage = {}
+            },
+            tanks = {},
+            reserveCoolantPercent = nil,
+            reserveCoolantCount = 0
+        }
+    }, self)
+end
+
+function MekanismPowerManager:poll()
+    local snapshot = {
+        updatedAt = os.clock and os.clock() or 0,
+        devices = {},
+        mek = {
+            production = 0, consumption = 0,
+            generatorCount = 0, turbineCount = 0, consumerCount = 0,
+            turbineProduction = 0,
+            matrices = {}, storage = {}
+        },
+        powerGrid = {
+            source = 0, load = 0, sourceCount = 0, loadCount = 0,
+            batteries = {}, voltage = {}, current = {}, energyMeters = {},
+            generatorClutches = {}
+        },
+        tanks = {},
+        reserveCoolantPercent = nil,
+        reserveCoolantCount = 0
+    }
+
+    local reserveTotal, reserveCapacity = 0, 0
+    local reserveMinimum
+
+    for _, name in ipairs(sortedNames()) do
+        local typeOk, peripheralType = pcall(peripheral.getType, name)
+        local wrapOk, device = pcall(peripheral.wrap, name)
+        if typeOk and wrapOk and type(device) == "table"
+            and isMekanismPeripheral(peripheralType) then
+            local record = {name = name, peripheralType = peripheralType or "unknown"}
+            local kind
+
+            -- Mekanism generators and Industrial Turbines expose production in J/t.
+            local production = readNumber(device, "getProductionRate")
+            local maxOutput = readNumber(device, "getMaxOutput") or readNumber(device, "getMaxProduction")
+            local steamPercent = percent(readNumber(device, "getSteamFilledPercentage"))
+            local steamInput = readNumber(device, "getLastSteamInputRate")
+            local flowRate = readNumber(device, "getFlowRate")
+            local isTurbine = steamPercent ~= nil or steamInput ~= nil or flowRate ~= nil
+
+            if production ~= nil then
+                record.kind = isTurbine and "mekanism_turbine" or "mekanism_generator"
+                record.production = production
+                record.maxProduction = maxOutput
+                if isTurbine then
+                    record.steamPercent = steamPercent
+                    record.steamInputRate = steamInput
+                    record.flowRate = flowRate
+                    local modeOk, mode = call(device, "getDumpingMode")
+                    record.dumpingMode = modeOk and tostring(mode) or nil
+                    snapshot.mek.turbineCount = snapshot.mek.turbineCount + 1
+                    snapshot.mek.turbineProduction = snapshot.mek.turbineProduction + math.max(0, production)
+                else
+                    snapshot.mek.generatorCount = snapshot.mek.generatorCount + 1
+                end
+                snapshot.mek.production = snapshot.mek.production + math.max(0, production)
+                kind = record.kind
+            end
+
+            -- Mekanism machines expose last-tick energy consumption as J/t.
+            local usage = readNumber(device, "getEnergyUsage")
+            if usage ~= nil and production == nil then
+                record.energyUsage = usage
+                record.kind = record.kind or "mekanism_consumer"
+                kind = kind or record.kind
+                snapshot.mek.consumption = snapshot.mek.consumption + math.max(0, usage)
+                snapshot.mek.consumerCount = snapshot.mek.consumerCount + 1
+            end
+
+            -- Induction Matrix telemetry is separate from generator output totals.
+            local matrixInput = readNumber(device, "getLastInput")
+            local matrixOutput = readNumber(device, "getLastOutput")
+            local transferCap = readNumber(device, "getTransferCap")
+            if matrixInput ~= nil or matrixOutput ~= nil or transferCap ~= nil then
+                record.kind = "induction_matrix"
+                record.lastInput, record.lastOutput, record.transferCap =
+                    matrixInput, matrixOutput, transferCap
+                snapshot.mek.matrices[#snapshot.mek.matrices + 1] = record
+                kind = "induction_matrix"
+            end
+
+            -- Mekanism energy storage blocks and Universal Cables expose energy buffers.
+            local storedEnergy = readNumber(device, "getEnergy")
+            local maxEnergy = readNumber(device, "getMaxEnergy")
+            local storedPercent = percent(readNumber(device, "getEnergyFilledPercentage"))
+            local cableBuffer = readNumber(device, "getBuffer")
+            local cableCapacity = cableBuffer ~= nil and readNumber(device, "getCapacity") or nil
+            local cablePercent = cableBuffer ~= nil and
+                (percent(readNumber(device, "getFilledPercentage")) or
+                    (cableCapacity and cableCapacity > 0 and cableBuffer / cableCapacity or nil)) or nil
+
+            if storedEnergy ~= nil or storedPercent ~= nil
+                or (cableBuffer ~= nil and cableCapacity ~= nil) then
+                record.kind = record.kind or "mekanism_energy_storage"
+                record.energy = storedEnergy or cableBuffer
+                record.capacity = maxEnergy or cableCapacity
+                record.chargePercent = storedPercent or percent(cablePercent)
+                snapshot.mek.storage[#snapshot.mek.storage + 1] = record
+                kind = kind or record.kind
+            end
+
+            -- Detect fluid/chemical tanks from their stored stack or explicit fluid methods.
+            -- Universal Cables have getFilledPercentage/getCapacity too, but a numeric
+            -- getBuffer means energy and must never be treated as an emergency coolant tank.
+            local tankStoredOk, tankStored = call(device, "getFluid")
+            if not tankStoredOk then
+                tankStoredOk, tankStored = call(device, "getStored")
+            end
+            if not tankStoredOk then
+                local bufferOk, buffer = call(device, "getBuffer")
+                if bufferOk and type(buffer) == "table" then
+                    tankStoredOk, tankStored = true, buffer
+                end
+            end
+
+            local tankPercent = percent(readNumber(device, "getFluidFilledPercentage"))
+            local tankCapacity = readNumber(device, "getFluidCapacity")
+            local hasFluidAPI = hasMethod(device, "getFluid")
+                or hasMethod(device, "getFluidFilledPercentage")
+                or hasMethod(device, "getFluidCapacity")
+            if tankPercent == nil and hasFluidAPI then
+                tankPercent = percent(readNumber(device, "getFilledPercentage"))
+            end
+            if tankCapacity == nil and hasFluidAPI then
+                tankCapacity = readNumber(device, "getCapacity")
+            end
+
+            local storedStack = tankStoredOk and type(tankStored) == "table"
+            local genericTank = storedStack
+                and hasMethod(device, "getFilledPercentage")
+                and hasMethod(device, "getCapacity")
+            if genericTank then
+                tankPercent = tankPercent or percent(readNumber(device, "getFilledPercentage"))
+                tankCapacity = tankCapacity or readNumber(device, "getCapacity")
+            end
+
+            if (hasFluidAPI or genericTank) and
+                (tankPercent ~= nil or tankCapacity ~= nil or tankStoredOk) then
+                local tank = {
+                    name = name,
+                    peripheralType = peripheralType or "unknown",
+                    filledPercent = tankPercent,
+                    capacity = tankCapacity,
+                    stored = tankStoredOk and tankStored or nil,
+                    emergency = mapValue(self.config.power.emergencyTanks, name) == true
+                }
+                snapshot.tanks[#snapshot.tanks + 1] = tank
+                record.kind = "fluid_tank"
+                record.filledPercent, record.capacity = tankPercent, tankCapacity
+                kind = kind or "fluid_tank"
+
+                if tank.emergency and tankPercent ~= nil then
+                    reserveTotal = reserveTotal + tankPercent
+                    reserveCapacity = reserveCapacity + 1
+                    reserveMinimum = reserveMinimum and math.min(reserveMinimum, tankPercent) or tankPercent
+                    snapshot.reserveCoolantCount = snapshot.reserveCoolantCount + 1
+                end
+            end
+
+            record.kind = record.kind or kind or "peripheral"
+            snapshot.devices[#snapshot.devices + 1] = record
+        end
+    end
+
+    if reserveCapacity > 0 then
+        snapshot.reserveCoolantPercent = reserveTotal / reserveCapacity
+        snapshot.reserveCoolantMinimumPercent = reserveMinimum
+    end
+
+    if self.logger then
+        local old = self.snapshot
+        if old and old.devices and #old.devices ~= #snapshot.devices then
+            self.logger:info("Mekanism inventory changed: " .. tostring(#snapshot.devices) .. " peripheral(s)")
+        end
+    end
+
+    self.snapshot = snapshot
+    return snapshot
+end
+
+function MekanismPowerManager:setTurbineSteamRelief(active)
+    active = active == true
+
+    local selected, found = {}, 0
+    if active then
+        for _, record in ipairs(self.snapshot.devices or {}) do
+            if record.kind == "mekanism_turbine"
+                and mapValue(self.config.power.controlledTurbines, record.name) == true then
+                selected[record.name] = true
+                found = found + 1
+            end
+        end
+    end
+
+    local changed, errors = 0, {}
+
+    local function setMode(name, device, target)
+        if not hasMethod(device, "setDumpingMode") then
+            errors[#errors + 1] = name .. ": setDumpingMode is not exposed"
+            return false
+        end
+
+        local ok, result = pcall(function()
+            return device.setDumpingMode(target)
+        end)
+        if not ok or result == false then
+            errors[#errors + 1] = name .. ": " .. tostring(ok and "setDumpingMode rejected the mode" or result)
+            return false
+        end
+
+        self.turbineLastModes[name] = target
+        changed = changed + 1
+        return true
+    end
+
+    local function restore(name, device)
+        local baseMode = self.turbineBaseModes[name]
+        if baseMode == nil then return true end
+        if type(device) ~= "table" then
+            errors[#errors + 1] = name .. ": peripheral unavailable while restoring mode"
+            return false
+        end
+
+        if self.turbineLastModes[name] ~= baseMode then
+            if not setMode(name, device, baseMode) then return false end
+        end
+
+        self.turbineBaseModes[name] = nil
+        self.turbineLastModes[name] = nil
+        self.turbineDevices[name] = nil
+        return true
+    end
+
+    if active then
+        for name in pairs(selected) do
+            local ok, device = pcall(peripheral.wrap, name)
+            if not ok or type(device) ~= "table" then
+                errors[#errors + 1] = name .. ": peripheral unavailable"
+            else
+                self.turbineDevices[name] = device
+
+                if self.turbineBaseModes[name] == nil then
+                    local modeOk, current = call(device, "getDumpingMode")
+                    if not modeOk or type(current) ~= "string" then
+                        errors[#errors + 1] = name .. ": cannot read the original dumping mode; control skipped"
+                    else
+                        self.turbineBaseModes[name] = current
+                    end
+                end
+
+                if self.turbineBaseModes[name] ~= nil then
+                    setMode(name, device, "DUMPING_EXCESS")
+                end
+            end
+        end
+    end
+
+    -- Restore turbines that were deselected or when steam relief is switched off.
+    -- The tracked list is independent from the current configuration so changing
+    -- selections cannot leave a turbine stuck in DUMPING_EXCESS.
+    for name, device in pairs(self.turbineDevices) do
+        if not selected[name] then
+            restore(name, device)
+        end
+    end
+
+    local stillOverridden = false
+    for _, mode in pairs(self.turbineLastModes) do
+        if mode == "DUMPING_EXCESS" then
+            stillOverridden = true
+            break
+        end
+    end
+    self.steamReliefActive = stillOverridden
+
+    if active and found == 0 then
+        return false, "NO MEKANISM TURBINES SELECTED FOR STEAM RELIEF"
+    end
+    if #errors > 0 then
+        return false, table.concat(errors, " | ")
+    end
+    if not active and not stillOverridden then
+        return true, "ORIGINAL MEKANISM TURBINE MODES RESTORED"
+    end
+
+    return true, (active and "DUMPING_EXCESS" or "ORIGINAL MODE RESTORED") ..
+        " (" .. tostring(found) .. " Mekanism turbine(s))"
+end
+
+function MekanismPowerManager:getSnapshot()
+    return self.snapshot
+end
+
+return MekanismPowerManager
