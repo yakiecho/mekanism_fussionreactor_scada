@@ -1286,6 +1286,7 @@ local function touchHandler()
                             pinChangeFirst=pinBuffer
                             pinBuffer=""
                         elseif pinBuffer==pinChangeFirst then
+                            local previousPin=config.pin
                             config.pin=sha256(pinBuffer)
                             local file=fs.open("/SCADA/config.lua","w")
                             if file then
@@ -1293,6 +1294,7 @@ local function touchHandler()
                                 file.close()
                                 logger:info("Administrator PIN changed")
                             else
+                                config.pin=previousPin
                                 logger:error("Cannot save changed administrator PIN")
                             end
                             pinChangeMode,pinChangeFirst,pinBuffer=false,nil,""
@@ -1316,8 +1318,15 @@ local function touchHandler()
                         local requested=pendingSystemAction
                         pendingSystemAction=nil
                         logger:warn("System "..tostring(requested).." requested from MainSCADA")
-                        if requested=="reboot" then os.reboot()
-                        elseif requested=="shutdown" then os.shutdown() end
+                        if requested=="reboot" or requested=="shutdown" then
+                            -- Stop the reactor before disabling its safety and telemetry loops.
+                            auto:setEnabled(false)
+                            reactor:scram("SCADA SYSTEM "..string.upper(requested), true)
+                            moreRed:setSignal("emergencyStop", true)
+                            moreRed:setSignal("emergencyCoolant", true)
+                            if requested=="reboot" then os.reboot()
+                            else os.shutdown() end
+                        end
                     elseif action=="SYSTEM_SETTINGS" and panelRole=="admin" then
                         logger:info("Opening system_setup from MainSCADA")
                         local setupOk,setupResult=pcall(shell.run,"/SCADA/setup_scenario/system_setup.lua")
