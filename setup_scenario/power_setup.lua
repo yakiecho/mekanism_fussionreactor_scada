@@ -49,7 +49,7 @@ end
 local function deviceSettings(device)
     local settings = config.power.peripherals[device.name]
     if type(settings) ~= "table" then
-        settings = {show = true, displayName = ""}
+        settings = {show = device.kind ~= "peripheral", displayName = ""}
         config.power.peripherals[device.name] = settings
     end
     if settings.show == nil then settings.show = true end
