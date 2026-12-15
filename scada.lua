@@ -330,7 +330,7 @@ local function checkFileIntegrity()
             failures[#failures + 1] = "INVALID MANIFEST ENTRY"
         else
             local relative = item.path:gsub("^/+", "")
-            if relative:match("(^|/)%.%.(/|$)") or relative == "" then
+            if relative == "" or relative == ".." or relative:match("^%.%./")\n                or relative:match("/%.%./") or relative:match("/%.%.$") then
                 failures[#failures + 1] = tostring(item.path) .. " (INVALID PATH)"
             -- config.lua contains local operator settings and is intentionally mutable.
             elseif relative ~= "config.lua" then
