@@ -36,8 +36,8 @@ function KeycardAuth.authorize(card, config, database, publicKey)
         return false, "ED25519 PUBLIC KEY UNAVAILABLE"
     end
 
-    local data = card.data
-    if type(card.data) ~= "table" or tonumber(data.version) ~= 1 then
+    local data = type(card.data) == "table" and card.data.mekanism_scada or nil
+    if type(data) ~= "table" or tonumber(data.version) ~= 1 then
         return false, "SCADA CREDENTIAL NOT FOUND"
     end
 
