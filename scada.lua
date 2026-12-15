@@ -69,10 +69,10 @@ local FIELD_INFO = {
     wastePercent = {label="Waste", unit="%", min=0, max=1, multiplier=100},
     heatedCoolantPercent = {label="Heated coolant", unit="%", min=0, max=1, multiplier=100},
     damage = {label="Damage", unit="%", min=0, max=1, multiplier=100},
-    mekProduction = {label="Mek generation", unit="FE/t", min=0},
-    mekConsumption = {label="Mek load", unit="FE/t", min=0},
-    matrixInput = {label="Matrix input", unit="FE/t", min=0},
-    matrixOutput = {label="Matrix output", unit="FE/t", min=0},
+    mekProduction = {label="Mek generation", unit="J/t", min=0},
+    mekConsumption = {label="Mek load", unit="J/t", min=0},
+    matrixInput = {label="Matrix input", unit="J/t", min=0},
+    matrixOutput = {label="Matrix output", unit="J/t", min=0},
     reserveCoolantPercent = {label="Reserve coolant", unit="%", min=0, max=1, multiplier=100},
 }
 
@@ -862,7 +862,7 @@ local function renderPower(entry, data)
 
     local wide = w >= 72 and h >= 24
     if wide then
-        line(4, "+----------------+   steam   +----------------+  FE/t  +----------------+", colors.cyan)
+        line(4, "+----------------+   steam   +----------------+  J/t  +----------------+", colors.cyan)
         line(5, "| FISSION CORE   | --------> | INDUSTRIAL     | ----> | MEK GENERATION |", colors.white)
         line(6, "+----------------+           | TURBINES x" ..
             tostring(mek.turbineCount or 0) .. " |        +----------------+", colors.cyan)
@@ -879,15 +879,15 @@ local function renderPower(entry, data)
                     "%/" .. tostring(d.dumpingMode or "N/A")
             end
         end
-        line(4, "[REACTOR] --steam--> [TURBINES] --FE/t--> [MEK LOADS]", colors.cyan)
+        line(4, "[REACTOR] --steam--> [TURBINES] --J/t--> [MEK LOADS]", colors.cyan)
         line(5, "TURBINES " .. tostring(mek.turbineCount or 0) ..
-            " OUT " .. n(mek.turbineProduction) .. " FE/t STEAM " ..
+            " OUT " .. n(mek.turbineProduction) .. " J/t STEAM " ..
             (#steamValues > 0 and table.concat(steamValues, "/") or "N/A"), colors.white)
     end
 
     local row = wide and 12 or 6
     line(row, "MEK GENERATORS " .. tostring(mek.generatorCount or 0) ..
-        "  OUTPUT " .. n(mek.generatorProduction) .. " FE/t", colors.lime)
+        "  OUTPUT " .. n(mek.generatorProduction) .. " J/t", colors.lime)
     row = row + 1
 
     local turbineSteam = {}
@@ -898,12 +898,12 @@ local function renderPower(entry, data)
         end
     end
     line(row, "MEK TURBINES " .. tostring(mek.turbineCount or 0) ..
-        "  OUTPUT " .. n(mek.turbineProduction) .. " FE/t  STEAM " ..
+        "  OUTPUT " .. n(mek.turbineProduction) .. " J/t  STEAM " ..
         (#turbineSteam > 0 and table.concat(turbineSteam, "/") or "N/A"), colors.cyan)
     row = row + 1
     local consumerCount = tonumber(mek.consumerCount) or 0
     line(row, "MACHINE ENERGY SENSORS " .. tostring(consumerCount) ..
-        "  CONSUMPTION " .. (consumerCount > 0 and n(mek.consumption) .. " FE/t" or "N/A"),
+        "  CONSUMPTION " .. (consumerCount > 0 and n(mek.consumption) .. " J/t" or "N/A"),
         colors.orange)
     row = row + 1
     local balance
@@ -911,7 +911,7 @@ local function renderPower(entry, data)
         and type(mek.consumption) == "number" then
         balance = mek.production - mek.consumption
     end
-    line(row, "MEK BALANCE " .. (balance and n(balance) or "N/A") .. " FE/t", colors.cyan)
+    line(row, "MEK BALANCE " .. (balance and n(balance) or "N/A") .. " J/t", colors.cyan)
     row = row + 1
 
     line(row, "INDUCTION MATRICES " .. tostring(mek.matrixCount or 0) ..
