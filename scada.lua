@@ -73,8 +73,6 @@ local FIELD_INFO = {
     damage = {label="Damage", unit="%", min=0, max=1, multiplier=100},
     mekProduction = {label="Mek generation", unit="J/t", min=0},
     mekConsumption = {label="Mek load", unit="J/t", min=0},
-    mekPowerSource = {label="PG source", unit="units", min=0},
-    mekPowerLoad = {label="PG load", unit="units", min=0},
     reserveCoolantPercent = {label="Reserve coolant", unit="%", min=0, max=1, multiplier=100},
 }
 
@@ -347,8 +345,6 @@ local function getGraphValue(field, data, energy)
     local mek = energy.mek or {}
     if field == "mekProduction" then return mek.production end
     if field == "mekConsumption" then return mek.consumption end
-    if field == "mekPowerSource" then return pg.source end
-    if field == "mekPowerLoad" then return pg.load end
     if field == "reserveCoolantPercent" then return energy.reserveCoolantPercent end
     return nil
 end
@@ -841,7 +837,6 @@ local function renderPower(entry, data)
 
     local energy = latestEnergy or {}
     local mek = energy.mek or {}
-    local pg = energy.mekPower or {}
     local devices = energy.devices or {}
 
     local function n(value, decimals)
@@ -888,7 +883,7 @@ local function renderPower(entry, data)
 
     local row = wide and 12 or 6
     line(row, "MEK GENERATORS " .. tostring(mek.generatorCount or 0) ..
-        "  OUTPUT " .. n(mek.production) .. " J/t", colors.lime)
+        "  OUTPUT " .. n(mek.generatorProduction) .. " J/t", colors.lime)
     row = row + 1
 
     local turbineSteam = {}
@@ -934,7 +929,6 @@ local function renderPower(entry, data)
             n(energy.reserveCoolantMinimumPercent * 100, 1) .. "%" or "N/A"), colors.cyan)
     row = row + 1
 
-    if row <= h then
     local moreRedStatus = {}
     for _, name in ipairs({"emergencyStop", "emergencyCoolant", "steamBypass"}) do
         if moreRed:configured(name) then
@@ -1146,7 +1140,7 @@ local function powerLoop()
         elseif not ok then
             local message = tostring(result)
             if message ~= lastError then
-                logger:warn("Power telemetry unavailable: " .. message)
+                logger:warn("Mekanism telemetry unavailable: " .. message)
                 lastError = message
             end
         end
@@ -1167,12 +1161,12 @@ local function powerLoop()
                 mekPower.setTurbineSteamRelief, mekPower, steamHigh)
             if not ok then
                 if lastError ~= tostring(applied) then
-                    logger:warn("Turbine steam relief failed: " .. tostring(applied))
+                    logger:warn("Mekanism turbine steam relief failed: " .. tostring(applied))
                     lastError = tostring(applied)
                 end
             elseif not applied then
                 if lastError ~= tostring(reason) then
-                    logger:warn("Turbine steam relief: " .. tostring(reason))
+                    logger:warn("Mekanism turbine steam relief: " .. tostring(reason))
                     lastError = tostring(reason)
                 end
             else
@@ -1182,7 +1176,7 @@ local function powerLoop()
             local ok, applied, reason = pcall(
                 mekPower.setTurbineSteamRelief, mekPower, false)
             if not ok or not applied then
-                logger:warn("Cannot restore original turbine mode: " ..
+                logger:warn("Cannot restore original Mekanism turbine mode: " ..
                     tostring(ok and reason or applied))
             end
             lastError = nil
