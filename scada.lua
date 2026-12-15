@@ -292,12 +292,17 @@ local function drawMonitorOverlay(entry, data)
 
     local failed = {}
     if type(data) == "table" and type(data.telemetryErrors) == "table" then
-        for key in pairs(data.telemetryErrors) do failed[#failed + 1] = tostring(key) end
+        for key, detail in pairs(data.telemetryErrors) do
+            local method = tostring(detail):match("^([^:]+):")
+            failed[#failed + 1] = tostring(key) ..
+                (method and (" [" .. method .. "]") or "")
+        end
     elseif type(data) ~= "table" and pollReason ~= "WAITING FOR FIRST POLL" then
         failed[#failed + 1] = tostring(pollReason)
     end
     for _, issue in ipairs((latestEnergy and latestEnergy.telemetryErrors) or {}) do
-        failed[#failed + 1] = tostring(issue.device) .. "." .. tostring(issue.field)
+        failed[#failed + 1] = tostring(issue.device) .. "." .. tostring(issue.field) ..
+            " [" .. tostring(issue.method) .. "]"
     end
     table.sort(failed)
     if #failed > 0 then
