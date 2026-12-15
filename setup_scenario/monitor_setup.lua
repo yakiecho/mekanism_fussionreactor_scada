@@ -15,7 +15,7 @@ local monitorScroll, roleScroll = 0, 0
 local graphFields = {
     "temperature", "burnRate", "actualBurnRate", "fuelPercent",
     "coolantPercent", "wastePercent", "heatedCoolantPercent", "damage",
-    "mekProduction", "mekConsumption", "powerGridSource", "powerGridLoad",
+    "mekProduction", "mekConsumption",
     "reserveCoolantPercent"
 }
 
