@@ -241,7 +241,7 @@ function AutoController:step(data, energy)
     end
 
     if limitingFactor < 1 then
-        targetRate = math.min(targetRate, maxRate * limitingFactor)
+        targetRate = targetRate * limitingFactor
         reason = limitingReason or reason
     end
 
