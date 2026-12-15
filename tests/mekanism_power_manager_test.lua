@@ -106,6 +106,7 @@ assert(snapshot.mek.consumerCount == 1)
 assert(#snapshot.mek.matrices == 1)
 assert(snapshot.mek.matrixInput == 50)
 assert(snapshot.mek.matrixOutput == 40)
+assert(snapshot.mek.matrixTransferCap == 200)
 assert(snapshot.mek.matrixCount == 1)
 assert(#snapshot.mek.storage == 2,
     "Mekanism energy storage must include Universal Cable buffers")
