@@ -1,9 +1,13 @@
 {
-  "version": "1.5.0",
-  "version_code": 150,
-  "build": 23,
+  "version": "1.5.1",
+  "version_code": 151,
+  "build": 24,
   "date": "2026-12-15",
   "changelog": [
+    "Add MainSCADA-only administrator controls for reboot, shutdown and system_setup",
+    "Add direct burn-rate adjustment buttons for plus/minus 5, 10 and 20 mB/t",
+    "Add administrator PIN change flow with confirmation and secure SHA-256 storage",
+    "Require a second confirmation before rebooting or shutting down the SCADA computer",
     "Accept namespaced CC:Keycards credential payloads while retaining legacy flat card data",
     "Prevent turbine steam buffer fill from incorrectly derating reactor burn rate",
     "Apply gradual Mekanism power balancing with bounded per-cycle setpoint changes and a minimum power-balancing floor",
@@ -30,7 +34,7 @@
     "Store release metadata and the complete runtime file manifest in version.json"
   ],
   "manifest_version": 8,
-  "description": "Stabilized AUTO burn-rate regulation and corrected turbine steam buffer handling.",
+  "description": "Added administrator system controls and quick burn-rate adjustment buttons to MainSCADA.",
   "files": [
     {
       "path": "AlarmManager.lua",
