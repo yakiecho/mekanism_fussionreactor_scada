@@ -1,12 +1,14 @@
 {
-    "version": "1.4.2",
-    "build": 8,
+    "version": "1.4.3",
+    "build": 9,
     "date": "2026-12-15",
     "changelog": [
-        "Keep Ed25519 card signatures only in RFID card data",
-        "Add migration for existing keycard database records",
-        "Correct terminal and monitor touch hitbox coordinates",
-        "Replace the virtual keyboard with standard keyboard text editing",
-        "Handle malformed RFID scan payloads without stopping SCADA"
+        "Correct UI hitboxes at terminal edges and clip all text to screen bounds",
+        "Add keyboard navigation to card role, device and graph selectors",
+        "Add power distribution telemetry for Mekanism and Create Power Grid peripherals",
+        "Add AUTO resource protection and optional Mekanism energy balancing",
+        "Add More Red bundled redstone safety, coolant and steam interlock outputs",
+        "Detect and SCRAM reactor starts that were not issued by SCADA",
+        "Read SCADA credentials from the nested RFID card payload"
     ]
 }
