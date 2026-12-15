@@ -858,12 +858,17 @@ local function renderPower(entry, data)
         if ratio == nil and type(current) == "number" and type(maximum) == "number" and maximum > 0 then
             ratio = current / maximum
         end
-        if ratio == nil then ratio = 0 end
-        ratio = math.max(0, math.min(1, ratio))
 
         local barWidth = math.max(5, math.min(14, math.floor(w * 0.25)))
         local barX = 14
         writeAt(m, 2, y, label, colors.lightGray, nil, 11)
+        if ratio == nil then
+            drawBar(m, barX, y, barWidth, 0, colors.gray)
+            writeAt(m, barX + barWidth + 1, y, "N/A", colors.gray, nil,
+                math.max(1, w - barX - barWidth - 1))
+            return
+        end
+        ratio = math.max(0, math.min(1, ratio))
         drawBar(m, barX, y, barWidth, ratio, color)
         local valueText = n(current) .. "/" .. n(maximum) .. (unit or "") ..
             "  " .. n(ratio * 100) .. "%"
