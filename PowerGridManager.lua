@@ -218,27 +218,63 @@ function PowerGridManager:poll()
                 kind = "induction_matrix"
             end
 
-            -- Mekanism energy storage blocks may expose generic energy telemetry.
+            -- Mekanism energy storage blocks and Universal Cables expose energy buffers.
             local storedEnergy = readNumber(device, "getEnergy")
             local maxEnergy = readNumber(device, "getMaxEnergy")
             local storedPercent = percent(readNumber(device, "getEnergyFilledPercentage"))
-            if storedEnergy ~= nil or storedPercent ~= nil then
+            local cableBuffer = readNumber(device, "getBuffer")
+            local cableCapacity = cableBuffer ~= nil and readNumber(device, "getCapacity") or nil
+            local cablePercent = cableBuffer ~= nil and
+                (percent(readNumber(device, "getFilledPercentage")) or
+                    (cableCapacity and cableCapacity > 0 and cableBuffer / cableCapacity or nil)) or nil
+
+            if storedEnergy ~= nil or storedPercent ~= nil
+                or (cableBuffer ~= nil and cableCapacity ~= nil) then
                 record.kind = record.kind or "mekanism_energy_storage"
-                record.energy, record.capacity, record.chargePercent = storedEnergy, maxEnergy, storedPercent
+                record.energy = storedEnergy or cableBuffer
+                record.capacity = maxEnergy or cableCapacity
+                record.chargePercent = storedPercent or percent(cablePercent)
                 snapshot.mek.storage[#snapshot.mek.storage + 1] = record
                 kind = kind or record.kind
             end
 
-            -- Fluid tanks are only read here. Fluid transfer requires a separate pump/valve.
-            local tankPercent = percent(readNumber(device, "getFilledPercentage"))
-                or percent(readNumber(device, "getFluidFilledPercentage"))
-            local tankCapacity = readNumber(device, "getCapacity")
-                or readNumber(device, "getFluidCapacity")
-            local tankStoredOk, tankStored = call(device, "getStored")
+            -- Detect fluid/chemical tanks from their stored stack or explicit fluid methods.
+            -- Universal Cables have getFilledPercentage/getCapacity too, but a numeric
+            -- getBuffer means energy and must never be treated as an emergency coolant tank.
+            local tankStoredOk, tankStored = call(device, "getFluid")
             if not tankStoredOk then
-                tankStoredOk, tankStored = call(device, "getFluid")
+                tankStoredOk, tankStored = call(device, "getStored")
             end
-            if tankPercent ~= nil or tankCapacity ~= nil or tankStoredOk then
+            if not tankStoredOk then
+                local bufferOk, buffer = call(device, "getBuffer")
+                if bufferOk and type(buffer) == "table" then
+                    tankStoredOk, tankStored = true, buffer
+                end
+            end
+
+            local tankPercent = percent(readNumber(device, "getFluidFilledPercentage"))
+            local tankCapacity = readNumber(device, "getFluidCapacity")
+            local hasFluidAPI = hasMethod(device, "getFluid")
+                or hasMethod(device, "getFluidFilledPercentage")
+                or hasMethod(device, "getFluidCapacity")
+            if tankPercent == nil and hasFluidAPI then
+                tankPercent = percent(readNumber(device, "getFilledPercentage"))
+            end
+            if tankCapacity == nil and hasFluidAPI then
+                tankCapacity = readNumber(device, "getCapacity")
+            end
+
+            local storedStack = tankStoredOk and type(tankStored) == "table"
+            local genericTank = storedStack
+                and hasMethod(device, "getFilledPercentage")
+                and hasMethod(device, "getCapacity")
+            if genericTank then
+                tankPercent = tankPercent or percent(readNumber(device, "getFilledPercentage"))
+                tankCapacity = tankCapacity or readNumber(device, "getCapacity")
+            end
+
+            if (hasFluidAPI or genericTank) and
+                (tankPercent ~= nil or tankCapacity ~= nil or tankStoredOk) then
                 local tank = {
                     name = name,
                     peripheralType = peripheralType or "unknown",
