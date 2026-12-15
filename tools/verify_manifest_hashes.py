@@ -67,40 +67,33 @@ def main() -> int:
     errors = []
     for path in expected_paths:
         item = by_path[path]
-
-        # Per-file release metadata is intentionally forbidden.
-        # Release/version_code/build belong only to the root object.
-        for key in ("revision", "version_code", "build"):
-            item.pop(key, None)
+        expected_keys = {"path"} if path == "version.json" else {"path", "sha256"}
 
         if path == "version.json":
-            item.pop("sha256", None)
+            if args.write:
+                item.clear()
+                item["path"] = path
+            elif set(item) != expected_keys:
+                errors.append("version.json: manifest entry must contain only path")
             continue
 
         actual = digest(path)
         stored = item.get("sha256")
         if args.write:
+            item.clear()
+            item["path"] = path
             item["sha256"] = actual
-        elif stored != actual:
-            errors.append(
-                f"{path}: expected {stored or '<missing>'}, actual {actual}"
-            )
-
-        if not args.write and set(item) != {"path", "sha256"}:
-            errors.append(
-                f"{path}: manifest entry must contain only path and sha256"
-            )
+        else:
+            if set(item) != expected_keys:
+                errors.append(
+                    f"{path}: manifest entry must contain only path and sha256"
+                )
+            if stored != actual:
+                errors.append(
+                    f"{path}: expected {stored or '<missing>'}, actual {actual}"
+                )
 
     if args.write:
-        for path in expected_paths:
-            item = by_path[path]
-            if path == "version.json":
-                item.clear()
-                item["path"] = path
-            else:
-                item_keys = {"path": item["path"], "sha256": item["sha256"]}
-                item.clear()
-                item.update(item_keys)
 
 
         VERSION_FILE.write_text(
