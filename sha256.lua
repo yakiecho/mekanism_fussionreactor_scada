@@ -185,25 +185,13 @@ local function digestblock(msg, i, H)
 end
 
 -- Made this global
-function sha256(msg, yieldFn)
+function sha256(msg)
     if not msg then
         return nil
     end
     msg = preproc(msg, #msg)
     local H = initH256({})
-    local blockCount = 0
-
-    for i = 1, #msg, 64 do
-        digestblock(msg, i, H)
-        blockCount = blockCount + 1
-
-        -- Pure Lua SHA-256 is CPU-intensive. Let CC:Tweaked run other
-        -- coroutines periodically when a caller supplies a yield callback.
-        if yieldFn and blockCount >= 8 then
-            yieldFn(i, #msg)
-            blockCount = 0
-        end
-    end
+    for i = 1, #msg, 64 do digestblock(msg, i, H) end
     return str2hexa(num2s(H[1], 4) .. num2s(H[2], 4) .. num2s(H[3], 4) .. num2s(H[4], 4) ..
         num2s(H[5], 4) .. num2s(H[6], 4) .. num2s(H[7], 4) .. num2s(H[8], 4))
 end
