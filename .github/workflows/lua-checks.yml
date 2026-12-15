@@ -1,4 +1,4 @@
-name: Lua checks and runtime integrity
+name: Lua checks and manifest validation
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: runtime-integrity-${{ github.ref }}
+  group: manifest-validation-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
