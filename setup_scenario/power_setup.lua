@@ -1,0 +1,312 @@
+local ui = dofile("/SCADA/ui.lua")
+package.path = "/SCADA/?.lua;" .. package.path
+
+local config = dofile("/SCADA/config.lua")
+local PowerGridManager = require("PowerGridManager")
+
+config.power = type(config.power) == "table" and config.power or {}
+config.power.gauges = type(config.power.gauges) == "table" and config.power.gauges or {}
+config.power.emergencyTanks = type(config.power.emergencyTanks) == "table"
+    and config.power.emergencyTanks or {}
+config.moreRed = type(config.moreRed) == "table" and config.moreRed or {}
+config.moreRed.outputs = type(config.moreRed.outputs) == "table"
+    and config.moreRed.outputs or {}
+
+local manager = PowerGridManager:new(config)
+local snapshot = manager:poll()
+local devices = snapshot.devices or {}
+local selected, scroll = 1, 0
+local feedback = "Select a detected peripheral to configure its role."
+local feedbackColor = ui.theme.blue
+
+local function isEmergencyTank(name)
+    local value = config.power.emergencyTanks[name]
+    if value ~= nil then return value == true end
+    for _, item in ipairs(config.power.emergencyTanks) do
+        if item == name then return true end
+    end
+    return false
+end
+
+local function saveConfig()
+    local file, err = fs.open("/SCADA/config.lua", "w")
+    if not file then error("Cannot save /SCADA/config.lua: " .. tostring(err)) end
+    local ok, writeError = pcall(file.write, "return " .. textutils.serialize(config))
+    pcall(file.close)
+    if not ok then error("Cannot save configuration: " .. tostring(writeError)) end
+end
+
+local function scan()
+    snapshot = manager:poll()
+    devices = snapshot.devices or {}
+    selected, scroll = 1, 0
+    feedback = "Peripheral scan completed: " .. tostring(#devices) .. " device(s)."
+    feedbackColor = ui.theme.green
+end
+
+local function configureDevice(device)
+    if device.kind == "power_gauge" then
+        local current = config.power.gauges[device.name] or "observe"
+        local role, accepted = ui.selectList(
+            "POWER GAUGE ROLE",
+            device.name .. "  |  Assign this reading to a power-flow category.",
+            {
+                {label="SOURCE  |  generator output", value="source"},
+                {label="LOAD  |  network consumption", value="load"},
+                {label="OBSERVE  |  display only", value="observe"}
+            },
+            current,
+            false
+        )
+        if accepted then
+            config.power.gauges[device.name] = role
+            feedback = device.name .. " assigned as " .. string.upper(role)
+            feedbackColor = ui.theme.green
+        end
+    elseif device.kind == "fluid_tank" then
+        local current = isEmergencyTank(device.name) and "yes" or "no"
+        local choice, accepted = ui.selectList(
+            "EMERGENCY COOLANT RESERVE",
+            device.name .. "  |  Include this tank in the reserve coolant check?",
+            {
+                {label="YES  |  use as emergency reserve", value="yes"},
+                {label="NO  |  monitor only", value="no"}
+            },
+            current,
+            false
+        )
+        if accepted then
+            config.power.emergencyTanks[device.name] = choice == "yes" and true or nil
+            feedback = device.name .. (choice == "yes" and " added to coolant reserves" or " removed from coolant reserves")
+            feedbackColor = ui.theme.green
+        end
+    else
+        local details = "Peripheral type: " .. tostring(device.peripheralType) ..
+            "\nDetected as: " .. tostring(device.kind)
+        if device.kind == "powergrid_battery" then
+            details = details .. "\nEnergy: " .. tostring(device.energy or "N/A") ..
+                "\nCapacity: " .. tostring(device.capacity or "N/A") ..
+                "\nCharge: " .. (device.chargePercent and
+                    string.format("%.1f%%", device.chargePercent * 100) or "N/A")
+        elseif device.kind == "mekanism_turbine" then
+            details = details .. "\nProduction: " .. tostring(device.production or "N/A") ..
+                " J/t\nSteam: " .. (device.steamPercent and
+                    string.format("%.1f%%", device.steamPercent * 100) or "N/A")
+        elseif device.kind == "mekanism_generator" then
+            details = details .. "\nProduction: " .. tostring(device.production or "N/A") .. " J/t"
+        elseif device.kind == "mekanism_consumer" then
+            details = details .. "\nConsumption: " .. tostring(device.energyUsage or "N/A") .. " J/t"
+        end
+        ui.message("DEVICE DETAILS", details, ui.theme.cyan)
+    end
+end
+
+local function configureSignal(name, title, defaultColor)
+    local old = config.moreRed.outputs[name] or {}
+    local sides = {
+        {label="DISABLED", value="disabled"},
+        {label="TOP", value="top"},
+        {label="BOTTOM", value="bottom"},
+        {label="LEFT", value="left"},
+        {label="RIGHT", value="right"},
+        {label="FRONT", value="front"},
+        {label="BACK", value="back"}
+    }
+    local side, sideAccepted = ui.selectList(
+        title .. "  /  SIDE",
+        "Choose the bundled redstone output side.",
+        sides,
+        old.side or "back",
+        false
+    )
+    if not sideAccepted then return end
+    if side == "disabled" then
+        config.moreRed.outputs[name] = nil
+        return
+    end
+
+    local colorOptions = {
+        {label="RED", value="red"},
+        {label="ORANGE", value="orange"},
+        {label="YELLOW", value="yellow"},
+        {label="LIME", value="lime"},
+        {label="GREEN", value="green"},
+        {label="CYAN", value="cyan"},
+        {label="LIGHT BLUE", value="lightBlue"},
+        {label="BLUE", value="blue"},
+        {label="PURPLE", value="purple"},
+        {label="MAGENTA", value="magenta"},
+        {label="PINK", value="pink"},
+        {label="WHITE", value="white"},
+        {label="LIGHT GRAY", value="lightGray"},
+        {label="GRAY", value="gray"},
+        {label="BROWN", value="brown"},
+        {label="BLACK", value="black"}
+    }
+    local color, colorAccepted = ui.selectList(
+        title .. "  /  CHANNEL",
+        "Choose the More Red cable color.",
+        colorOptions,
+        old.color or defaultColor,
+        false
+    )
+    if not colorAccepted then return end
+
+    local active, activeAccepted = ui.selectList(
+        title .. "  /  POLARITY",
+        "Choose whether an active condition emits a high or low output.",
+        {
+            {label="HIGH WHEN ACTIVE", value="high"},
+            {label="LOW WHEN ACTIVE", value="low"}
+        },
+        old.activeHigh == false and "low" or "high",
+        false
+    )
+    if not activeAccepted then return end
+
+    config.moreRed.outputs[name] = {
+        side = side,
+        color = color,
+        activeHigh = active == "high"
+    }
+end
+
+local function configureMoreRed()
+    local selectedSignal = 1
+    local signals = {
+        {name="emergencyStop", label="Emergency stop", color="red"},
+        {name="emergencyCoolant", label="Emergency coolant pump", color="blue"},
+        {name="steamBypass", label="Steam bypass / dump", color="green"}
+    }
+    while true do
+        local options = {}
+        for _, signal in ipairs(signals) do
+            local output = config.moreRed.outputs[signal.name]
+            local route = output and
+                (string.upper(output.side or "?") .. " / " .. string.upper(output.color or "?")) or
+                "NOT CONFIGURED"
+            options[#options + 1] = {
+                label = signal.label .. "  [" .. route .. "]",
+                value = signal.name
+            }
+        end
+        local name, accepted = ui.selectList(
+            "MORE RED  /  BUNDLED OUTPUTS",
+            "Configure external redstone interlocks. Pumps and valves must be wired to these channels.",
+            options,
+            signals[selectedSignal].name,
+            false
+        )
+        if not accepted then return end
+
+        local chosen
+        for i, signal in ipairs(signals) do
+            if signal.name == name then chosen = signal; selectedSignal = i; break end
+        end
+        if chosen then configureSignal(chosen.name, chosen.label, chosen.color) end
+    end
+end
+
+local function toggleAutoBalance()
+    config.power.autoBalanceMekanism = not (config.power.autoBalanceMekanism == true)
+    feedback = "Mekanism generation/load balancing " ..
+        (config.power.autoBalanceMekanism and "enabled" or "disabled")
+    feedbackColor = config.power.autoBalanceMekanism and ui.theme.green or ui.theme.orange
+end
+
+while true do
+    ui.clear()
+    local w, h = term.getSize()
+    ui.title("MEKANISM FISSION SCADA  /  POWER TOPOLOGY")
+    ui.panel(2, 3, w - 2, h - 5, "CONNECTED POWER / FLUID PERIPHERALS")
+
+    local visible = math.max(1, h - 9)
+    local maxScroll = math.max(0, #devices - visible)
+    selected = math.max(1, math.min(math.max(1, #devices), selected))
+    if selected <= scroll then scroll = selected - 1 end
+    if selected > scroll + visible then scroll = selected - visible end
+    scroll = math.max(0, math.min(maxScroll, scroll))
+
+    ui.label(4, 4, "POWER GRID GAUGES: SOURCE / LOAD / OBSERVE", ui.theme.cyan)
+    if #devices == 0 then
+        ui.label(4, 6, "No supported peripherals detected.", ui.theme.orange)
+        ui.label(4, 7, "Connect devices through a wired modem and rescan.", ui.theme.textDark)
+    else
+        for i = 1, math.min(visible, #devices - scroll) do
+            local index = i + scroll
+            local device = devices[index]
+            local extra = ""
+            if device.kind == "power_gauge" then
+                extra = "  [" .. string.upper(tostring(config.power.gauges[device.name] or "observe")) .. "]"
+            elseif device.kind == "fluid_tank" then
+                extra = isEmergencyTank(device.name) and "  [COOLANT RESERVE]" or "  [TANK]"
+            elseif device.kind == "mekanism_turbine" or device.kind == "mekanism_generator" then
+                extra = "  [" .. tostring(device.production or "N/A") .. " J/t]"
+            elseif device.kind == "mekanism_consumer" then
+                extra = "  [" .. tostring(device.energyUsage or "N/A") .. " J/t]"
+            elseif device.kind == "powergrid_battery" then
+                extra = "  [" .. (device.chargePercent and
+                    string.format("%.0f%%", device.chargePercent * 100) or "N/A") .. "]"
+            end
+            local label = tostring(device.name) .. "  /  " ..
+                tostring(device.kind) .. extra
+            ui.button(4, 4 + i, w - 8, label,
+                index == selected and colors.blue or ui.theme.panelDark,
+                true, "DEVICE:" .. tostring(index))
+        end
+    end
+
+    ui.label(4, h - 4,
+        "Mek balance uses connected generators, turbines and machine loads only.",
+        ui.theme.textDark)
+    ui.button(2, h - 2, 8, "RESCAN", ui.theme.gray, true, "RESCAN")
+    ui.button(11, h - 2, 10, config.power.autoBalanceMekanism and "AUTO BAL ON" or "AUTO BAL",
+        ui.theme.blue, true, "AUTO_BALANCE")
+    ui.button(22, h - 2, 10, "MORE RED", ui.theme.orange, true, "MORE_RED")
+    ui.button(33, h - 2, 8, "SAVE", ui.theme.green, true, "SAVE")
+    ui.button(42, h - 2, 8, "EXIT", ui.theme.red, true, "EXIT")
+    ui.status(feedback, feedbackColor)
+
+    local event, a, b, c = os.pullEvent()
+    if event == "key" then
+        if a == keys.up then
+            selected = math.max(1, selected - 1)
+        elseif a == keys.down then
+            selected = math.min(math.max(1, #devices), selected + 1)
+        elseif a == keys.pageUp then
+            selected = math.max(1, selected - visible)
+        elseif a == keys.pageDown then
+            selected = math.min(math.max(1, #devices), selected + visible)
+        elseif a == keys.enter then
+            if devices[selected] then configureDevice(devices[selected]) end
+        elseif a == keys.escape then
+            return
+        end
+    elseif event == "mouse_scroll" then
+        if a < 0 then selected = math.max(1, selected - 1)
+        elseif a > 0 then selected = math.min(math.max(1, #devices), selected + 1) end
+    elseif event == "mouse_click" then
+        local action = ui.getButton(b, c)
+        if action == "RESCAN" then
+            scan()
+        elseif action == "AUTO_BALANCE" then
+            toggleAutoBalance()
+        elseif action == "MORE_RED" then
+            configureMoreRed()
+        elseif action == "SAVE" then
+            saveConfig()
+            ui.message("POWER CONFIGURATION SAVED",
+                "Peripheral assignments and More Red output channels have been saved.",
+                ui.theme.green)
+            return
+        elseif action == "EXIT" then
+            return
+        elseif action and action:sub(1, 7) == "DEVICE:" then
+            local index = tonumber(action:sub(8))
+            if index and devices[index] then
+                selected = index
+                configureDevice(devices[index])
+            end
+        end
+    end
+end
