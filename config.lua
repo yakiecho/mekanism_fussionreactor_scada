@@ -15,7 +15,7 @@ return {
   setupComplete = true,
   update = false,
   maxPinAttempts = 3,
-  autoBurnStep = 1,
+  autoBurnStep = 0.1,
   autoDeadband = 15,
   systemSetupPrompted = true,
   safetyInterval = 0.2,
