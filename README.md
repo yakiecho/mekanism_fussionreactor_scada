@@ -204,7 +204,7 @@ python tools/update_version.py --version 1.4.9 --build 16 \
   --changelog "Second change"
 ```
 
-The helper reads the runtime file list from `RUNTIME_FILES` in `install.lua`, fills the global `version`, `version_code`, `build`, date and manifest version, then writes each file entry as `path` plus its SHA-256 hash. The `version.json` entry contains only its path because a file cannot contain its own stable hash. The build and manifest version default to the current value plus one.
+The helper reads the runtime file list from `RUNTIME_FILES` in `install.lua`, fills the global `version`, `version_code`, `build`, date and manifest version, then writes each file entry as `path` plus its SHA-256 hash. `version.json` is excluded from its own file list because a file cannot contain its own stable hash. The build and manifest version default to the current value plus one.
 
 Commit the generated `version.json` together with the code changes. The updater downloads the root `version.json` directly from the selected source.
 
