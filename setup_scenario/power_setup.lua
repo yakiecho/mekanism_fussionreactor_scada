@@ -8,6 +8,8 @@ config.power = type(config.power) == "table" and config.power or {}
 config.power.gauges = type(config.power.gauges) == "table" and config.power.gauges or {}
 config.power.emergencyTanks = type(config.power.emergencyTanks) == "table"
     and config.power.emergencyTanks or {}
+config.power.controlledTurbines = type(config.power.controlledTurbines) == "table"
+    and config.power.controlledTurbines or {}
 config.moreRed = type(config.moreRed) == "table" and config.moreRed or {}
 config.moreRed.outputs = type(config.moreRed.outputs) == "table"
     and config.moreRed.outputs or {}
@@ -61,6 +63,23 @@ local function configureDevice(device)
         if accepted then
             config.power.gauges[device.name] = role
             feedback = device.name .. " assigned as " .. string.upper(role)
+            feedbackColor = ui.theme.green
+        end
+    elseif device.kind == "mekanism_turbine" then
+        local current = config.power.controlledTurbines[device.name] == true and "yes" or "no"
+        local choice, accepted = ui.selectList(
+            "INDUSTRIAL TURBINE CONTROL",
+            device.name .. "  |  Allow SCADA to switch this turbine to DUMPING_EXCESS during high steam buffer?",
+            {
+                {label="YES  |  allow automatic excess-steam relief", value="yes"},
+                {label="NO  |  telemetry only", value="no"}
+            },
+            current,
+            false
+        )
+        if accepted then
+            config.power.controlledTurbines[device.name] = choice == "yes" and true or nil
+            feedback = device.name .. (choice == "yes" and " added to turbine controls" or " set to telemetry only")
             feedbackColor = ui.theme.green
         end
     elseif device.kind == "fluid_tank" then
@@ -231,6 +250,45 @@ local function toggleAutoBalance()
     feedbackColor = config.power.autoBalanceMekanism and ui.theme.green or ui.theme.orange
 end
 
+local function toggleAutoSteamRelief()
+    if config.power.autoSteamRelief ~= true then
+        local controlled = 0
+        for _, value in pairs(config.power.controlledTurbines) do
+            if value == true then controlled = controlled + 1 end
+        end
+        if controlled == 0 then
+            feedback = "Select at least one Industrial Turbine for control first."
+            feedbackColor = ui.theme.orange
+            return
+        end
+
+        local choice, accepted = ui.selectList(
+            "ENABLE TURBINE STEAM RELIEF",
+            "When selected turbines reach the steam threshold, SCADA sets DUMPING_EXCESS. " ..
+                "Their original mode is restored when the buffer falls.",
+            {
+                {label="ENABLE AUTOMATIC STEAM RELIEF", value="yes"},
+                {label="KEEP DISABLED", value="no"}
+            },
+            "no",
+            false
+        )
+        if not accepted or choice ~= "yes" then return end
+        config.power.autoSteamRelief = true
+    else
+        local ok, reason = manager:setTurbineSteamRelief(false)
+        config.power.autoSteamRelief = false
+        feedback = "Steam relief disabled. " .. tostring(reason or "")
+        feedbackColor = ok and ui.theme.green or ui.theme.orange
+        return
+    end
+
+    feedback = "Automatic Industrial Turbine steam relief enabled."
+    feedbackColor = ui.theme.green
+end
+
+
+
 while true do
     ui.clear()
     local w, h = term.getSize()
@@ -261,6 +319,12 @@ while true do
                 extra = "  [" .. tostring(device.production or "N/A") .. " J/t]"
             elseif device.kind == "mekanism_consumer" then
                 extra = "  [" .. tostring(device.energyUsage or "N/A") .. " J/t]"
+            elseif device.kind == "mekanism_turbine" then
+                local controlled = config.power.controlledTurbines[device.name] == true
+                extra = "  [" .. (device.steamPercent and
+                    string.format("STEAM %.0f%%", device.steamPercent * 100) or "STEAM N/A") ..
+                    " / " .. tostring(device.dumpingMode or "N/A") ..
+                    (controlled and " / CONTROL" or " / MONITOR") .. "]"
             elseif device.kind == "powergrid_battery" then
                 extra = "  [" .. (device.chargePercent and
                     string.format("%.0f%%", device.chargePercent * 100) or "N/A") .. "]"
@@ -276,12 +340,14 @@ while true do
     ui.label(4, h - 4,
         "Mek balance uses connected generators, turbines and machine loads only.",
         ui.theme.textDark)
-    ui.button(2, h - 2, 8, "RESCAN", ui.theme.gray, true, "RESCAN")
-    ui.button(11, h - 2, 10, config.power.autoBalanceMekanism and "AUTO BAL ON" or "AUTO BAL",
+    ui.button(2, h - 2, 7, "RESCAN", ui.theme.gray, true, "RESCAN")
+    ui.button(10, h - 2, 8, config.power.autoBalanceMekanism and "BAL ON" or "BALANCE",
         ui.theme.blue, true, "AUTO_BALANCE")
-    ui.button(22, h - 2, 10, "MORE RED", ui.theme.orange, true, "MORE_RED")
-    ui.button(33, h - 2, 8, "SAVE", ui.theme.green, true, "SAVE")
-    ui.button(42, h - 2, 8, "EXIT", ui.theme.red, true, "EXIT")
+    ui.button(19, h - 2, 8, config.power.autoSteamRelief and "STM ON" or "STEAM",
+        ui.theme.cyan, true, "AUTO_STEAM")
+    ui.button(28, h - 2, 9, "MORE RED", ui.theme.orange, true, "MORE_RED")
+    ui.button(w - 13, h - 2, 6, "SAVE", ui.theme.green, true, "SAVE")
+    ui.button(w - 6, h - 2, 6, "EXIT", ui.theme.red, true, "EXIT")
     ui.status(feedback, feedbackColor)
 
     local event, a, b, c = os.pullEvent()
@@ -308,6 +374,8 @@ while true do
             scan()
         elseif action == "AUTO_BALANCE" then
             toggleAutoBalance()
+        elseif action == "AUTO_STEAM" then
+            toggleAutoSteamRelief()
         elseif action == "MORE_RED" then
             configureMoreRed()
         elseif action == "SAVE" then
