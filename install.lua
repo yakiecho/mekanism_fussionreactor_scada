@@ -10,6 +10,12 @@ local CDN_FILE_BASE = ("https://cdn.jsdelivr.net/gh/%s/%s@"):format(USER, REPO)
 local CONFIG_FILE = fs.combine(INSTALL_DIR, "config.lua")
 local STAGING_CONFIG = fs.combine(STAGING_DIR, "config.lua")
 local CONFIG_BACKUP = "config_backup.lua"
+local GITHUB_API = ("https://api.github.com/repos/%s/%s/contents"):format(USER, REPO)
+local arguments = {...}
+local useGithub = false
+for _, argument in ipairs(arguments) do
+    if argument == "--github" then useGithub = true end
+end
 
 local files = {}
 local manifest
@@ -272,7 +278,55 @@ shell.run("/SCADA/scada.lua")
     writeFile("startup.lua", startupCode)
 end
 
-local function install()
+local function downloadGithubDirectory(apiUrl, currentPath)
+    drawProgress("GITHUB API", currentPath, #files, 0, "Downloading repository contents")
+    local entries = requestJson(apiUrl, "GitHub Contents API")
+
+    for _, item in ipairs(entries) do
+        local name = item.name or item.path
+        local path = fs.combine(currentPath, name)
+
+        if item.type == "dir" then
+            if not fs.exists(path) then fs.makeDir(path) end
+            downloadGithubDirectory(item.url, path)
+        elseif item.type == "file" then
+            local relativePath = path:sub(#STAGING_DIR + 2)
+            if relativePath ~= "install.lua" and relativePath ~= ".update" then
+                drawProgress("GITHUB DOWNLOAD", relativePath, #files, 0)
+                local downloadUrl = item.download_url or
+                    ("https://raw.githubusercontent.com/%s/%s/main/%s")
+                        :format(USER, REPO, relativePath)
+                local body = requestBody(
+                    downloadUrl .. "?v=" .. tostring(item.sha or ""),
+                    "GitHub download failed: " .. relativePath
+                )
+                writeFile(path, body)
+                files[#files + 1] = {path = relativePath}
+            end
+        end
+    end
+end
+
+local function installFromGithub()
+    drawProgress("READING GITHUB", "Using the GitHub Contents API", 0, 0)
+    if fs.exists(STAGING_DIR) then fs.delete(STAGING_DIR) end
+    fs.makeDir(STAGING_DIR)
+    backupConfig()
+
+    downloadGithubDirectory(GITHUB_API, STAGING_DIR)
+    if #files == 0 then error("GitHub repository returned no installable files", 0) end
+
+    migrateConfig()
+    installStartup()
+    swapInstallation()
+
+    if fs.exists(CONFIG_BACKUP) then fs.delete(CONFIG_BACKUP) end
+    drawProgress("INSTALLATION COMPLETE", "GitHub API mode",
+        #files, #files, "Installed into /SCADA")
+    sleep(2)
+end
+
+local function installFromCdn()
     drawProgress("READING CDN MANIFEST", "Connecting to jsDelivr", 0, 0)
     manifest = requestJson(MANIFEST_URL, "jsDelivr manifest")
     validateManifest(manifest)
@@ -325,6 +379,11 @@ local function install()
         tostring(manifest.version) .. "  /  build " .. tostring(manifest.build),
         total, total, "Installed into /SCADA")
     sleep(2)
+end
+
+local function install()
+    if useGithub then return installFromGithub() end
+    return installFromCdn()
 end
 
 local ok, reason = pcall(install)
