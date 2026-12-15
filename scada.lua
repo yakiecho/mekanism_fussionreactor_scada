@@ -62,7 +62,7 @@ local alarmActive = false
 
 local FIELD_INFO = {
     temperature = {label="Temperature", unit="C", min=0, max="reactor"},
-    burnRate = {label="Burn rate", unit="mB/t", min=0},
+    burnRate = {label="Burn target", unit="mB/t", min=0},
     actualBurnRate = {label="Actual burn", unit="mB/t", min=0},
     fuelPercent = {label="Fuel", unit="%", min=0, max=1, multiplier=100},
     coolantPercent = {label="Coolant", unit="%", min=0, max=1, multiplier=100},
@@ -71,6 +71,8 @@ local FIELD_INFO = {
     damage = {label="Damage", unit="%", min=0, max=1, multiplier=100},
     mekProduction = {label="Mek generation", unit="J/t", min=0},
     mekConsumption = {label="Mek load", unit="J/t", min=0},
+    matrixInput = {label="Matrix input", unit="J/t", min=0},
+    matrixOutput = {label="Matrix output", unit="J/t", min=0},
     reserveCoolantPercent = {label="Reserve coolant", unit="%", min=0, max=1, multiplier=100},
 }
 
@@ -342,7 +344,11 @@ local function getGraphValue(field, data, energy)
     if type(energy) ~= "table" then return nil end
     local mek = energy.mek or {}
     if field == "mekProduction" then return mek.production end
-    if field == "mekConsumption" then return mek.consumption end
+    if field == "mekConsumption" and (tonumber(mek.consumerCount) or 0) > 0 then
+        return mek.consumption
+    end
+    if field == "matrixInput" then return mek.matrixInput end
+    if field == "matrixOutput" then return mek.matrixOutput end
     if field == "reserveCoolantPercent" then return energy.reserveCoolantPercent end
     return nil
 end
@@ -895,21 +901,23 @@ local function renderPower(entry, data)
         "  OUTPUT " .. n(mek.turbineProduction) .. " J/t  STEAM " ..
         (#turbineSteam > 0 and table.concat(turbineSteam, "/") or "N/A"), colors.cyan)
     row = row + 1
-    line(row, "MEK MACHINE LOAD " .. tostring(mek.consumerCount or 0) ..
-        "  CONSUMPTION " .. n(mek.consumption) .. " J/t", colors.orange)
+    local consumerCount = tonumber(mek.consumerCount) or 0
+    line(row, "MACHINE ENERGY SENSORS " .. tostring(consumerCount) ..
+        "  CONSUMPTION " .. (consumerCount > 0 and n(mek.consumption) .. " J/t" or "N/A"),
+        colors.orange)
     row = row + 1
     local balance
-    if type(mek.production) == "number" and type(mek.consumption) == "number" then
+    if consumerCount > 0 and type(mek.production) == "number"
+        and type(mek.consumption) == "number" then
         balance = mek.production - mek.consumption
     end
     line(row, "MEK BALANCE " .. (balance and n(balance) or "N/A") .. " J/t", colors.cyan)
     row = row + 1
 
-    local matrix = mek.matrices and mek.matrices[1]
-    line(row, "INDUCTION MATRIX " .. tostring(#(mek.matrices or {})) ..
-        "  IN " .. n(matrix and matrix.lastInput) ..
-        "  OUT " .. n(matrix and matrix.lastOutput) ..
-        "  CAP " .. n(matrix and matrix.transferCap), colors.cyan)
+    line(row, "INDUCTION MATRICES " .. tostring(mek.matrixCount or 0) ..
+        "  IN " .. n(mek.matrixInput) ..
+        "  OUT " .. n(mek.matrixOutput) ..
+        "  CAP " .. n(mek.matrixTransferCap), colors.cyan)
     row = row + 1
 
     local storage = mek.storage or {}
@@ -1178,7 +1186,7 @@ local function displayLoop()
             moreRed:setSignal("emergencyStop", true)
             moreRed:setSignal("emergencyCoolant", true)
         end
-        if latestData then appendHistory(latestData, latestEnergy) end
+        appendHistory(latestData, latestEnergy)
         alarmActive=alarm:isPlaying()
         for _,entry in ipairs(monitors) do
             local ok,err=pcall(render,entry,latestData)

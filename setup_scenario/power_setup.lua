@@ -18,7 +18,7 @@ local manager = MekanismPowerManager:new(config)
 local snapshot = manager:poll()
 local devices = snapshot.devices or {}
 local selected, scroll = 1, 0
-local feedback = "Select a detected Mekanism peripheral to configure it."
+local feedback = "Attach wired modems to Mekanism ports/valves, then rescan."
 local feedbackColor = ui.theme.blue
 
 local function isEmergencyTank(name)
@@ -51,7 +51,7 @@ local function configureDevice(device)
         local current = config.power.controlledTurbines[device.name] == true and "yes" or "no"
         local choice, accepted = ui.selectList(
             "INDUSTRIAL TURBINE CONTROL",
-            device.name .. "  |  Allow SCADA to switch this turbine to DUMPING_EXCESS during high steam buffer?",
+            device.name .. "  |  Turbine Valve. Allow SCADA to switch this formed turbine to DUMPING_EXCESS during high steam buffer?",
             {
                 {label="YES  |  allow automatic excess-steam relief", value="yes"},
                 {label="NO  |  telemetry only", value="no"}
@@ -92,6 +92,18 @@ local function configureDevice(device)
             details = details .. "\nProduction: " .. tostring(device.production or "N/A") .. " J/t"
         elseif device.kind == "mekanism_consumer" then
             details = details .. "\nConsumption: " .. tostring(device.energyUsage or "N/A") .. " J/t"
+        elseif device.kind == "induction_matrix" then
+            details = details .. "\nInput: " .. tostring(device.lastInput or "N/A") ..
+                " J/t\nOutput: " .. tostring(device.lastOutput or "N/A") ..
+                " J/t\nTransfer cap: " .. tostring(device.transferCap or "N/A") .. " J/t"
+        elseif device.kind == "mekanism_boiler" then
+            details = details .. "\nBoil rate: " .. tostring(device.boilRate or "N/A") ..
+                " mB/t\nWater: " .. (device.waterPercent and
+                    string.format("%.1f%%", device.waterPercent * 100) or "N/A") ..
+                "\nSteam: " .. (device.steamPercent and
+                    string.format("%.1f%%", device.steamPercent * 100) or "N/A") ..
+                "\nHeated coolant: " .. (device.heatedCoolantPercent and
+                    string.format("%.1f%%", device.heatedCoolantPercent * 100) or "N/A")
         end
         ui.message("DEVICE DETAILS", details, ui.theme.cyan)
     end
@@ -207,7 +219,8 @@ local function toggleAutoBalance()
     if config.power.autoBalanceMekanism ~= true then
         local choice, accepted = ui.selectList(
             "ENABLE MEKANISM ENERGY BALANCING",
-            "AUTO totals every connected Mekanism generator, turbine and machine load. " ..
+            "AUTO compares Mekanism generator/turbine output with machine load sensors that expose getEnergyUsage. " ..
+                "The native Mekanism machine API does not expose a universal load method, so balancing stays inactive without valid load readings. " ..
                 "Use this only when these peripherals belong to the same electrical system.",
             {
                 {label="ENABLE AUTO BALANCE", value="yes"},
@@ -279,10 +292,11 @@ while true do
     if selected > scroll + visible then scroll = selected - visible end
     scroll = math.max(0, math.min(maxScroll, scroll))
 
-    ui.label(4, 4, "MEKANISM GENERATION / MACHINES / STORAGE / FLUID", ui.theme.cyan)
+    ui.label(4, 4, "MEKANISM GENERATORS / PORTS / VALVES / STORAGE", ui.theme.cyan)
     if #devices == 0 then
-        ui.label(4, 6, "No supported peripherals detected.", ui.theme.orange)
-        ui.label(4, 7, "Connect devices through a wired modem and rescan.", ui.theme.textDark)
+        ui.label(4, 6, "No supported Mekanism ports / valves detected.", ui.theme.orange)
+        ui.label(4, 7, "Use Induction Port, Turbine Valve or Boiler Valve, not casing.", ui.theme.textDark)
+        ui.label(4, 8, "Attach wired modems to those blocks, then rescan.", ui.theme.textDark)
     else
         for i = 1, math.min(visible, #devices - scroll) do
             local index = i + scroll
@@ -303,6 +317,14 @@ while true do
             elseif device.kind == "mekanism_energy_storage" then
                 extra = "  [" .. (device.chargePercent and
                     string.format("%.0f%%", device.chargePercent * 100) or "N/A") .. "]"
+            elseif device.kind == "induction_matrix" then
+                extra = "  [IN " .. tostring(device.lastInput or "N/A") ..
+                    " / OUT " .. tostring(device.lastOutput or "N/A") .. " J/t]"
+            elseif device.kind == "mekanism_boiler" then
+                extra = "  [BOIL " .. tostring(device.boilRate or "N/A") .. " mB/t" ..
+                    (device.steamPercent and string.format(" / STEAM %.0f%%", device.steamPercent * 100) or "") .. "]"
+            elseif device.isInductionPort then
+                extra = "  [INDUCTION PORT / TELEMETRY N/A]"
             end
             local label = tostring(device.name) .. "  /  " ..
                 tostring(device.kind) .. extra

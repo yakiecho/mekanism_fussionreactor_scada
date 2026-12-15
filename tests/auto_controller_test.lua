@@ -112,6 +112,19 @@ assert(generatorOnlyOk and generatorOnlyReason=="MEKANISM GENERATION EXCEEDS LOA
     "Mekanism generators must support balancing even without an Industrial Turbine")
 assert(math.abs(generatorOnlyReactor.rate-4.9)<0.000001)
 
+local _,unmeteredReactor,_,unmeteredOk,unmeteredReason = makeController({
+    power={autoBalanceMekanism=true}
+}, {}, {
+    mek={
+        turbineCount=1,generatorCount=1,
+        production=200,consumption=0,
+        storage={{chargePercent=0.95}}
+    }
+})
+assert(unmeteredOk and unmeteredReason=="WITHIN CONTROL BAND",
+    "AUTO must not infer excess generation when no machine-load telemetry is available")
+assert(unmeteredReactor.rate==5)
+
 local _,hotReactor,_,hotOk,hotReason = makeController({}, {temperature=700})
 assert(hotOk and hotReason=="TEMPERATURE ABOVE TARGET")
 assert(math.abs(hotReactor.rate-4.9)<0.000001)

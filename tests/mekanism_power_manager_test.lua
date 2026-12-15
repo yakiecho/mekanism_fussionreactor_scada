@@ -23,10 +23,36 @@ local devices = {
     mekanism_machine = {
         getEnergyUsage = function() return 60 end,
     },
-    induction_matrix = {
+    mekanism_machine_without_usage_api = {
+        getComparatorLevel = function() return 7 end,
+    },
+    inductionPort_0 = {
         getLastInput = function() return 50 end,
         getLastOutput = function() return 40 end,
         getTransferCap = function() return 200 end,
+        getMode = function() return false end,
+    },
+    reinforcedInductionPort_0 = { getMode = function() return true end },
+    turbineValve_0 = {
+        getProductionRate = function() return 80 end,
+        getMaxProduction = function() return 100 end,
+        getSteamFilledPercentage = function() return 0.92 end,
+        getLastSteamInputRate = function() return 500 end,
+        getFlowRate = function() return 540 end,
+        getMaxFlowRate = function() return 600 end,
+        getDumpingMode = function() return turbineMode end,
+        setDumpingMode = function(mode) turbineMode = mode end,
+    },
+    boilerValve_0 = {
+        getBoilRate = function() return 120 end,
+        getBoilCapacity = function() return 200 end,
+        getWaterFilledPercentage = function() return 0.75 end,
+        getHeatedCoolantFilledPercentage = function() return 0.4 end,
+        getCooledCoolantFilledPercentage = function() return 0.8 end,
+        getSteamFilledPercentage = function() return 0.6 end,
+        getTemperature = function() return 420 end,
+        getMaxBoilRate = function() return 150 end,
+        getSuperheaters = function() return 4 end,
     },
     mekanism_storage = {
         getEnergy = function() return 900 end,
@@ -62,8 +88,12 @@ local types = {
     mekanism_generator = "mekanism:generator",
     mekanism_gas_generator = "mekanismgenerators:gas_generator",
     mekanism_turbine = "mekanismgenerators:industrial_turbine",
-    mekanism_machine = "mekanism:machine",
-    induction_matrix = "mekanism:induction_matrix",
+    mekanism_machine = "mekanism:combiner",
+    mekanism_machine_without_usage_api = "mekanism:machine",
+    inductionPort_0 = "mekanism:induction_port",
+    reinforcedInductionPort_0 = "mekanism:reinforced_induction_port",
+    turbineValve_0 = "mekanismgenerators:turbine_valve",
+    boilerValve_0 = "mekanism:boiler_valve",
     mekanism_storage = "mekanism:energy_storage",
     emergency_tank = "mekanism:dynamic_tank",
     mekanism_universal_cable = "mekanism:universal_cable",
@@ -92,14 +122,23 @@ local config = {
 local manager = MekanismPowerManager:new(config)
 
 local snapshot = manager:poll()
-assert(snapshot.mek.production == 240,
+assert(snapshot.mek.production == 320,
     "only Mekanism generators and turbines must contribute to production")
 assert(snapshot.mek.generatorCount == 2)
-assert(snapshot.mek.turbineCount == 1)
-assert(snapshot.mek.turbineProduction == 80)
+assert(snapshot.mek.turbineCount == 2)
+assert(snapshot.mek.turbineProduction == 160)
 assert(snapshot.mek.consumption == 60)
 assert(snapshot.mek.consumerCount == 1)
 assert(#snapshot.mek.matrices == 1)
+assert(snapshot.mek.matrices[1].name == "inductionPort_0")
+assert(snapshot.mek.boilerCount == 1)
+assert(snapshot.mek.boilers[1].name == "boilerValve_0")
+assert(snapshot.mek.boilers[1].boilRate == 120)
+assert(snapshot.mek.boilers[1].waterPercent == 0.75)
+assert(snapshot.mek.matrixInput == 50)
+assert(snapshot.mek.matrixOutput == 40)
+assert(snapshot.mek.matrixTransferCap == 200)
+assert(snapshot.mek.matrixCount == 1)
 assert(#snapshot.mek.storage == 2,
     "Mekanism energy storage must include Universal Cable buffers")
 
@@ -113,7 +152,7 @@ assert(storagePercentages.mekanism_universal_cable == 0.5)
 assert(snapshot.reserveCoolantCount == 1)
 assert(snapshot.reserveCoolantMinimumPercent == 0.25)
 assert(#snapshot.tanks == 1 and snapshot.tanks[1].emergency == true)
-assert(#snapshot.devices == 8,
+assert(#snapshot.devices == 12,
     "non-Mekanism peripherals must not appear in the Mekanism inventory")
 assert(snapshot.powerGrid == nil,
     "the snapshot must not expose the removed Create Power Grid subsystem")
