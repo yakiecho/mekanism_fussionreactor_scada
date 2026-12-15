@@ -85,7 +85,7 @@ function MekanismPowerManager:new(config, logger)
             updatedAt = 0,
             devices = {},
             mek = {
-                production = 0, consumption = 0,
+                production = 0, generatorProduction = 0, consumption = 0,
                 generatorCount = 0, turbineCount = 0, consumerCount = 0,
                 turbineProduction = 0,
                 matrices = {}, storage = {}
@@ -102,15 +102,10 @@ function MekanismPowerManager:poll()
         updatedAt = os.clock and os.clock() or 0,
         devices = {},
         mek = {
-            production = 0, consumption = 0,
+            production = 0, generatorProduction = 0, consumption = 0,
             generatorCount = 0, turbineCount = 0, consumerCount = 0,
             turbineProduction = 0,
             matrices = {}, storage = {}
-        },
-        powerGrid = {
-            source = 0, load = 0, sourceCount = 0, loadCount = 0,
-            batteries = {}, voltage = {}, current = {}, energyMeters = {},
-            generatorClutches = {}
         },
         tanks = {},
         reserveCoolantPercent = nil,
@@ -150,6 +145,7 @@ function MekanismPowerManager:poll()
                     snapshot.mek.turbineProduction = snapshot.mek.turbineProduction + math.max(0, production)
                 else
                     snapshot.mek.generatorCount = snapshot.mek.generatorCount + 1
+                    snapshot.mek.generatorProduction = snapshot.mek.generatorProduction + math.max(0, production)
                 end
                 snapshot.mek.production = snapshot.mek.production + math.max(0, production)
                 kind = record.kind
@@ -293,6 +289,7 @@ function MekanismPowerManager:setTurbineSteamRelief(active)
     local changed, errors = 0, {}
 
     local function setMode(name, device, target)
+        if self.turbineLastModes[name] == target then return true end
         if not hasMethod(device, "setDumpingMode") then
             errors[#errors + 1] = name .. ": setDumpingMode is not exposed"
             return false
@@ -313,7 +310,11 @@ function MekanismPowerManager:setTurbineSteamRelief(active)
 
     local function restore(name, device)
         local baseMode = self.turbineBaseModes[name]
-        if baseMode == nil then return true end
+        if baseMode == nil then
+            self.turbineDevices[name] = nil
+            self.turbineLastModes[name] = nil
+            return true
+        end
         if type(device) ~= "table" then
             errors[#errors + 1] = name .. ": peripheral unavailable while restoring mode"
             return false
