@@ -39,6 +39,9 @@ function MoreRedControl:setSignal(name, active)
     end
 
     local logicalActive = active == true
+    if self.states[name] == logicalActive then
+        return true, "UNCHANGED"
+    end
     local electricalActive = output.activeHigh == false and not logicalActive or
         output.activeHigh ~= false and logicalActive
 
