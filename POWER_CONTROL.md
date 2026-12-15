@@ -26,13 +26,24 @@ The exact devices and readings depend on the block's ComputerCraft peripheral me
 
 AUTO changes burn rate only after the reactor has been started through SCADA. It never starts a reactor on its own. If telemetry says the reactor is running while SCADA has no recorded start command, SCADA disables AUTO and issues SCRAM until the reactor reports stopped.
 
-Resource checks take priority over temperature and optional power balancing:
+AUTO calculates a complete target burn rate on every control cycle. It no longer adds or subtracts a fixed step.
 
-- Low emergency coolant reserve or low reactor coolant reduces burn and activates the configured coolant output.
-- High heated-coolant buffer, high Mekanism turbine steam buffer or high waste level reduces burn.
-- Low fuel reserve reduces burn.
-- Otherwise burn rate follows the configured target temperature and deadband.
-- Optional Mekanism power balancing lowers burn when connected Mekanism generation exceeds connected Mekanism loads and storage is high. It raises burn when loads exceed generation while storage is low.
+Temperature control uses the error between target and measured temperature. Outside the deadband, the controller calculates:
+
+`targetRate = currentRate + (temperatureError - deadband) * autoTemperatureGain`
+
+The sign of the correction follows the temperature error. The result is clamped to the reactor's range from zero to `getMaxBurnRate()`. The gain controls how much burn rate changes per degree of temperature error. Start with the default `0.01` and tune it carefully in the world. A higher gain reacts more aggressively.
+
+Resource limits are then applied to that calculated rate:
+
+- Low reactor coolant, emergency reserve coolant and fuel each scale the target down in proportion to the remaining reserve. At zero reserve, the target becomes zero.
+- High waste, heated-coolant and turbine-steam buffers scale the target down as the buffer fills. At 100% full, the target becomes zero.
+- When several limits apply, the most restrictive factor wins.
+- Resource limits override a power deficit. AUTO will not increase burn to satisfy electrical demand while coolant, fuel or output buffers are constrained.
+
+Optional Mekanism power balancing calculates a target from the measured generation-to-load ratio. When generation exceeds load and storage is high, AUTO reduces the target. When load exceeds generation and storage is low, AUTO raises it, up to the reactor's maximum rate. When measured load is idle and storage is high, AUTO calculates a zero target to avoid running without useful demand.
+
+AUTO never starts a stopped reactor. It only changes the burn-rate setpoint of a reactor already running under SCADA control.
 
 Mekanism energy balancing is disabled by default. Enable `AUTO BAL` in the power setup only when the attached generators, turbines, machines and storage meters represent the same electrical system. CC:Tweaked can enumerate attached peripherals, but it cannot infer whether separate Mekanism networks are electrically connected.
 
@@ -42,7 +53,7 @@ Key settings in `config.lua`:
 |---|---:|---|
 | `autoTargetTemperature` | 650 | Reactor temperature target in °C |
 | `autoDeadband` | 15 | Temperature band where AUTO does not change burn |
-| `autoBurnStep` | 0.1 | Burn-rate change per AUTO action |
+| `autoTemperatureGain` | 0.01 | Burn-rate correction per degree of temperature error |
 | `autoCoolantWarn` | 0.35 | Reactor coolant level where AUTO starts reducing burn |
 | `autoEmergencyCoolantWarn` | 0.35 | External reserve level that activates coolant signal |
 | `autoFuelWarn` | 0.25 | Fuel threshold for reducing burn |
@@ -53,7 +64,7 @@ Key settings in `config.lua`:
 | `autoStorageHigh` | 0.90 | Storage level considered high |
 | `autoStorageLow` | 0.20 | Storage level considered low |
 
-Percent thresholds use the range 0.0 to 1.0. AUTO checks them once per configured control interval.
+Percent thresholds use the range 0.0 to 1.0. AUTO checks them once per configured control interval. The control interval is `autoInterval`. The old `autoBurnStep` setting is no longer used.
 
 ## Mekanism Industrial Turbine steam relief
 
