@@ -15,7 +15,7 @@ return {
   autoWasteWarn = 0.75,
   -- Heated-coolant fill fraction at which AUTO starts reducing burn rate. Range: 0..1.
   autoHeatedCoolantWarn = 0.85,
-  -- Turbine steam fill fraction at which AUTO starts reducing burn rate. Range: 0..1.
+  -- Turbine steam fill fraction that activates the steam-bypass signal/relief threshold. Range: 0..1.
   autoHighSteamPercent = 0.85,
   -- Emergency coolant tank fill fraction that activates the low-reserve interlock. Range: 0..1.
   autoEmergencyCoolantWarn = 0.35,
