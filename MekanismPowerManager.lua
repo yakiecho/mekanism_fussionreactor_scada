@@ -88,7 +88,7 @@ function MekanismPowerManager:new(config, logger)
                 production = 0, generatorProduction = 0, consumption = 0,
                 generatorCount = 0, turbineCount = 0, consumerCount = 0,
                 turbineProduction = 0,
-                matrixInput = 0, matrixOutput = 0, matrixCount = 0,
+                matrixInput = 0, matrixOutput = 0, matrixTransferCap = 0, matrixCount = 0,
                 matrices = {}, storage = {}
             },
             tanks = {},
@@ -106,7 +106,7 @@ function MekanismPowerManager:poll()
             production = 0, generatorProduction = 0, consumption = 0,
             generatorCount = 0, turbineCount = 0, consumerCount = 0,
             turbineProduction = 0,
-            matrixInput = 0, matrixOutput = 0, matrixCount = 0,
+            matrixInput = 0, matrixOutput = 0, matrixTransferCap = 0, matrixCount = 0,
             matrices = {}, storage = {}
         },
         tanks = {},
@@ -174,6 +174,7 @@ function MekanismPowerManager:poll()
                 snapshot.mek.matrices[#snapshot.mek.matrices + 1] = record
                 snapshot.mek.matrixInput = snapshot.mek.matrixInput + math.max(0, matrixInput or 0)
                 snapshot.mek.matrixOutput = snapshot.mek.matrixOutput + math.max(0, matrixOutput or 0)
+                snapshot.mek.matrixTransferCap = snapshot.mek.matrixTransferCap + math.max(0, transferCap or 0)
                 snapshot.mek.matrixCount = snapshot.mek.matrixCount + 1
                 kind = "induction_matrix"
             end
