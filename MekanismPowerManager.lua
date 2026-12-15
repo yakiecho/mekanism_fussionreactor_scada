@@ -48,15 +48,6 @@ local function mapValue(map, key)
     return nil
 end
 
-local function isMekanismPeripheral(peripheralType)
-    if type(peripheralType) ~= "string" then return false end
-    if peripheralType == "mekanism" or peripheralType == "mekanismgenerators" then
-        return true
-    end
-    local namespace = peripheralType:match("^([^:]+):")
-    return namespace == "mekanism" or namespace == "mekanismgenerators"
-end
-
 local function sortedNames()
     local names = {}
     local ok, found = pcall(peripheral.getNames)
@@ -88,7 +79,8 @@ function MekanismPowerManager:new(config, logger)
                 production = 0, generatorProduction = 0, consumption = 0,
                 generatorCount = 0, turbineCount = 0, consumerCount = 0,
                 turbineProduction = 0,
-                matrices = {}, storage = {}
+                matrixInput = 0, matrixOutput = 0, matrixTransferCap = 0, matrixCount = 0,
+                matrices = {}, boilers = {}, boilerCount = 0, storage = {}
             },
             tanks = {},
             reserveCoolantPercent = nil,
@@ -105,7 +97,8 @@ function MekanismPowerManager:poll()
             production = 0, generatorProduction = 0, consumption = 0,
             generatorCount = 0, turbineCount = 0, consumerCount = 0,
             turbineProduction = 0,
-            matrices = {}, storage = {}
+            matrixInput = 0, matrixOutput = 0, matrixTransferCap = 0, matrixCount = 0,
+            matrices = {}, boilers = {}, boilerCount = 0, storage = {}
         },
         tanks = {},
         reserveCoolantPercent = nil,
@@ -118,35 +111,51 @@ function MekanismPowerManager:poll()
     for _, name in ipairs(sortedNames()) do
         local typeOk, peripheralType = pcall(peripheral.getType, name)
         local wrapOk, device = pcall(peripheral.wrap, name)
-        if typeOk and wrapOk and type(device) == "table"
-            and isMekanismPeripheral(peripheralType) then
+        if typeOk and wrapOk and type(device) == "table" then
             local record = {name = name, peripheralType = peripheralType or "unknown"}
             local kind
+            local lowerName = string.lower(name)
+            local isInductionPort = lowerName:find("inductionPort", 1, true) ~= nil
+            local isTurbineValve = lowerName:find("turbineValve", 1, true) ~= nil
+            local isBoilerValve = lowerName:find("boilerValve", 1, true) ~= nil
 
-            -- Mekanism generators and Industrial Turbines expose production in J/t.
+            -- Multiblock telemetry is exposed through functional ports and valves.
             local production = readNumber(device, "getProductionRate")
             local maxOutput = readNumber(device, "getMaxOutput") or readNumber(device, "getMaxProduction")
             local steamPercent = percent(readNumber(device, "getSteamFilledPercentage"))
             local steamInput = readNumber(device, "getLastSteamInputRate")
             local flowRate = readNumber(device, "getFlowRate")
-            local isTurbine = steamPercent ~= nil or steamInput ~= nil or flowRate ~= nil
+            local isTurbine = not isBoilerValve and (isTurbineValve or steamPercent ~= nil or steamInput ~= nil or flowRate ~= nil
+                or (hasMethod(device, "getDumpingMode") and hasMethod(device, "getMaxFlowRate")))
 
-            if production ~= nil then
-                record.kind = isTurbine and "mekanism_turbine" or "mekanism_generator"
+            if isInductionPort then
+                record.isInductionPort = true
+                local modeOk, mode = call(device, "getMode")
+                record.portMode = modeOk and mode or nil
+            end
+
+            if isTurbine then
+                record.kind = "mekanism_turbine"
                 record.production = production
                 record.maxProduction = maxOutput
-                if isTurbine then
-                    record.steamPercent = steamPercent
-                    record.steamInputRate = steamInput
-                    record.flowRate = flowRate
-                    local modeOk, mode = call(device, "getDumpingMode")
-                    record.dumpingMode = modeOk and tostring(mode) or nil
-                    snapshot.mek.turbineCount = snapshot.mek.turbineCount + 1
+                record.steamPercent = steamPercent
+                record.steamInputRate = steamInput
+                record.flowRate = flowRate
+                record.maxFlowRate = readNumber(device, "getMaxFlowRate")
+                local modeOk, mode = call(device, "getDumpingMode")
+                record.dumpingMode = modeOk and tostring(mode) or nil
+                snapshot.mek.turbineCount = snapshot.mek.turbineCount + 1
+                if production ~= nil then
                     snapshot.mek.turbineProduction = snapshot.mek.turbineProduction + math.max(0, production)
-                else
-                    snapshot.mek.generatorCount = snapshot.mek.generatorCount + 1
-                    snapshot.mek.generatorProduction = snapshot.mek.generatorProduction + math.max(0, production)
+                    snapshot.mek.production = snapshot.mek.production + math.max(0, production)
                 end
+                kind = record.kind
+            elseif production ~= nil then
+                record.kind = "mekanism_generator"
+                record.production = production
+                record.maxProduction = maxOutput
+                snapshot.mek.generatorCount = snapshot.mek.generatorCount + 1
+                snapshot.mek.generatorProduction = snapshot.mek.generatorProduction + math.max(0, production)
                 snapshot.mek.production = snapshot.mek.production + math.max(0, production)
                 kind = record.kind
             end
@@ -167,10 +176,37 @@ function MekanismPowerManager:poll()
             local transferCap = readNumber(device, "getTransferCap")
             if matrixInput ~= nil or matrixOutput ~= nil or transferCap ~= nil then
                 record.kind = "induction_matrix"
+                record.isInductionPort = true
                 record.lastInput, record.lastOutput, record.transferCap =
                     matrixInput, matrixOutput, transferCap
                 snapshot.mek.matrices[#snapshot.mek.matrices + 1] = record
+                snapshot.mek.matrixInput = snapshot.mek.matrixInput + math.max(0, matrixInput or 0)
+                snapshot.mek.matrixOutput = snapshot.mek.matrixOutput + math.max(0, matrixOutput or 0)
+                snapshot.mek.matrixTransferCap = snapshot.mek.matrixTransferCap + math.max(0, transferCap or 0)
+                snapshot.mek.matrixCount = snapshot.mek.matrixCount + 1
                 kind = "induction_matrix"
+            end
+
+            -- Boiler Valve exposes formed Thermoelectric Boiler telemetry.
+            local boilRate = readNumber(device, "getBoilRate")
+            local boilCapacity = readNumber(device, "getBoilCapacity")
+            local isBoiler = isBoilerValve or boilRate ~= nil or boilCapacity ~= nil
+                or hasMethod(device, "getHeatedCoolantFilledPercentage")
+                or hasMethod(device, "getCooledCoolantFilledPercentage")
+            if isBoiler then
+                record.kind = "mekanism_boiler"
+                record.boilRate = boilRate
+                record.boilCapacity = boilCapacity
+                record.temperature = readNumber(device, "getTemperature")
+                record.waterPercent = percent(readNumber(device, "getWaterFilledPercentage"))
+                record.heatedCoolantPercent = percent(readNumber(device, "getHeatedCoolantFilledPercentage"))
+                record.cooledCoolantPercent = percent(readNumber(device, "getCooledCoolantFilledPercentage"))
+                record.steamPercent = percent(readNumber(device, "getSteamFilledPercentage"))
+                record.maxBoilRate = readNumber(device, "getMaxBoilRate")
+                record.superheaters = readNumber(device, "getSuperheaters")
+                snapshot.mek.boilers[#snapshot.mek.boilers + 1] = record
+                snapshot.mek.boilerCount = snapshot.mek.boilerCount + 1
+                kind = record.kind
             end
 
             -- Mekanism energy storage blocks and Universal Cables expose energy buffers.

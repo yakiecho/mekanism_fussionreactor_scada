@@ -1,6 +1,8 @@
 local ui = dofile("/SCADA/ui.lua")
 local config = dofile("/SCADA/config.lua")
 
+package.path = "/SCADA/?.lua;" .. package.path
+
 local roles = {
     {id="mainscada", label="Main SCADA", description="Reactor metrics and operator controls"},
     {id="graph", label="Telemetry graph", description="Configurable live history charts"},
@@ -15,7 +17,7 @@ local monitorScroll, roleScroll = 0, 0
 local graphFields = {
     "temperature", "burnRate", "actualBurnRate", "fuelPercent",
     "coolantPercent", "wastePercent", "heatedCoolantPercent", "damage",
-    "mekProduction", "mekConsumption",
+    "mekProduction", "mekConsumption", "matrixInput", "matrixOutput",
     "reserveCoolantPercent"
 }
 
