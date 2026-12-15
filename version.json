@@ -1,9 +1,10 @@
 {
   "version": "1.4.8",
   "version_code": 148,
-  "build": 19,
+  "build": 20,
   "date": "2026-12-15",
   "changelog": [
+    "Simplify runtime manifest: per-file path and SHA-256 only, with global release version metadata",
     "Detect runtime changes from SHA-256 manifest differences and repair missing installed files",
     "Disable Mekanism power balancing when required peripheral telemetry is incomplete",
     "Add reactor fuel, coolant, heated-coolant and waste capacities and calculated stored amounts",
@@ -20,7 +21,7 @@
     "Calculate power demand balancing from generation/load ratio and storage state",
     "Store release metadata and the complete runtime file manifest in version.json"
   ],
-  "manifest_version": 6,
+  "manifest_version": 7,
   "description": "Expanded telemetry diagnostics, monitor status indicators, log maintenance and SHA-256 integrity checks.",
   "files": [
     {
