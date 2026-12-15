@@ -33,8 +33,8 @@ local cases = {
     {coolantPercent=0.2, expected="LOW COOLANT"},
     {wastePercent=0.9, expected="WASTE FULL"},
     {formed=false, expected="REACTOR NOT FORMED"},
-    {temperature=0/0, expected="INVALID TELEMETRY: temperature"},
-    {maxBurnRate=math.huge, expected="INVALID TELEMETRY: maxBurnRate"}
+    {temperature=0/0, expected="NO TELEMETRY RESPONSE: temperature"},
+    {maxBurnRate=math.huge, expected="NO TELEMETRY RESPONSE: maxBurnRate"}
 }
 for _, case in ipairs(cases) do
     local result, reason = safety:check(sample(case))
@@ -58,7 +58,15 @@ local invalid = sample({
 })
 local invalidOk, invalidMessage, invalidIssues = safety:precheck(invalid)
 assert(invalidOk == false and #invalidIssues == 5)
-assert(invalidMessage:find("INVALID TELEMETRY: temperature", 1, true))
+assert(invalidMessage:find("NO TELEMETRY RESPONSE: temperature", 1, true))
+local optionalError = sample({
+    telemetryErrors = {actualBurnRate = "getActualBurnRate: peripheral call failed"}
+})
+local optionalOk, optionalMessage = safety:check(optionalError)
+assert(optionalOk == false)
+assert(optionalMessage:find("actualBurnRate", 1, true))
+assert(optionalMessage:find("getActualBurnRate", 1, true))
+
 assert(invalidMessage:find("REACTOR DAMAGE", 1, true))
 assert(invalidMessage:find("LOW FUEL", 1, true))
 assert(invalidMessage:find("LOW COOLANT", 1, true))
