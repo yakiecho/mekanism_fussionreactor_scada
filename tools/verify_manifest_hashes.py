@@ -107,7 +107,7 @@ def main() -> int:
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
-        print(f"Updated SHA-256 values for {len(expected_paths) - 1} runtime files.")
+        print(f"Updated SHA-256 values for {len(expected_paths)} runtime files.")
         return 0
 
     if errors:
