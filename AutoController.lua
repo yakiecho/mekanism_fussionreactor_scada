@@ -108,7 +108,7 @@ function AutoController:step(data, energy)
     local deadband = math.max(0, number(cfg.autoDeadband, 15))
     local temperatureGain = math.max(0, number(cfg.autoTemperatureGain, 0.01))
     local now = os.clock and os.clock() or 0
-    local minInterval = math.max(0, number(cfg.autoActionInterval, 1))
+    local minInterval = math.max(0, number(cfg.autoInterval, number(cfg.autoActionInterval, 1)))
 
     local coolantWarn = clamp(number(cfg.autoCoolantWarn, 0.35), 0.01, 0.99)
     local fuelWarn = clamp(number(cfg.autoFuelWarn, 0.25), 0.01, 0.99)
