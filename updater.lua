@@ -147,6 +147,11 @@ local function validateManifestFiles(files)
         end
         seen[item.path] = true
 
+        if type(item.sha256) ~= "string"
+            or not item.sha256:match("^[%da-fA-F]+$")
+            or #item.sha256 ~= 64 then
+            error("Manifest has an invalid or missing SHA-256 for " .. item.path, 0)
+        end
     end
 end
 
@@ -173,16 +178,32 @@ local function showRelease(remote, localVersion)
     return string.lower((read() or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+local function getManifestHashes(manifest)
+    local hashes = {}
+    for _, item in ipairs(type(manifest.files) == "table" and manifest.files or {}) do
+        if type(item) == "table" and type(item.path) == "string"
+            and type(item.sha256) == "string" then
+            hashes[item.path] = string.lower(item.sha256)
+        end
+    end
+    return hashes
+end
+
 local function updateFromManifest(remote, localVersion, source)
     if type(remote.files) ~= "table" then error("version.json has no files list", 0) end
     local changed = {}
+    local localHashes = getManifestHashes(localVersion)
 
     for _, item in ipairs(remote.files) do
         if type(item) ~= "table" or not validPath(item.path) then
             error("Manifest contains an invalid file path", 0)
         end
 
-        changed[#changed + 1] = item
+        local recordedHash = localHashes[item.path]
+        local remoteHash = string.lower(item.sha256)
+        if recordedHash == nil or recordedHash ~= remoteHash then
+            changed[#changed + 1] = item
+        end
     end
 
     if #changed == 0 then
