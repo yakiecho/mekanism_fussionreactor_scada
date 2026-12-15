@@ -135,8 +135,8 @@ function MekanismPowerManager:poll()
             local steamPercent = percent(readNumber(device, "getSteamFilledPercentage"))
             local steamInput = readNumber(device, "getLastSteamInputRate")
             local flowRate = readNumber(device, "getFlowRate")
-            local isTurbine = isTurbineValve or steamPercent ~= nil or steamInput ~= nil or flowRate ~= nil
-                or (hasMethod(device, "getDumpingMode") and hasMethod(device, "getMaxFlowRate"))
+            local isTurbine = not isBoilerValve and (isTurbineValve or steamPercent ~= nil or steamInput ~= nil or flowRate ~= nil
+                or (hasMethod(device, "getDumpingMode") and hasMethod(device, "getMaxFlowRate")))
 
             if isInductionPort then
                 record.isInductionPort = true
