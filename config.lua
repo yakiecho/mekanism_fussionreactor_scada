@@ -56,7 +56,6 @@ return {
   pin = "c4876de490dcf38b74d6c0d4f120cf01126c3d6a3a49b93ec81caae38ea1497e",
   power = {
     sampleInterval = 1,
-    gauges = {},
     emergencyTanks = {},
     controlledTurbines = {},
     autoBalanceMekanism = false,
