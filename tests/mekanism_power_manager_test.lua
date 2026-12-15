@@ -178,7 +178,7 @@ assert(storagePercentages.mekanism_universal_cable == 0.5)
 assert(snapshot.reserveCoolantCount == 1)
 assert(snapshot.reserveCoolantMinimumPercent == 0.25)
 assert(#snapshot.tanks == 1 and snapshot.tanks[1].emergency == true)
-assert(#snapshot.devices == 12,
+assert(#snapshot.devices == 13,
     "non-Mekanism peripherals must not appear in the Mekanism inventory")
 assert(snapshot.powerGrid == nil,
     "the snapshot must not expose the removed Create Power Grid subsystem")
