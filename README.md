@@ -206,7 +206,7 @@ python tools/update_version.py --version 1.4.9 --build 16 \
   --changelog "Second change"
 ```
 
-The helper reads the runtime file list from `RUNTIME_FILES` in `install.lua`, fills `version_code`, date, manifest version and per-file revisions, then writes the complete `version.json`. The build defaults to the current build plus one. The manifest revision also increments automatically.
+The helper reads the runtime file list from `RUNTIME_FILES` in `install.lua`, fills `version_code`, date, manifest version and per-file revisions based on Git commit counts, then writes the complete `version.json`. The build defaults to the current build plus one. The manifest revision also increments automatically.
 
 Commit the generated `version.json` together with the code changes. The updater downloads the root `version.json` directly from the selected source.
 
