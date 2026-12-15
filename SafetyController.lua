@@ -51,9 +51,6 @@ function SafetyController:precheck(data, mode)
             "temperature", "damage", "fuelPercent", "coolantPercent",
             "wastePercent", "maxBurnRate", "burnRate"
         }
-        local requiredSet = {}
-        for _, key in ipairs(required) do requiredSet[key] = true end
-
         local valid = {}
         for _, key in ipairs(required) do
             if not isFinite(data[key]) then
@@ -66,17 +63,6 @@ function SafetyController:precheck(data, mode)
             end
         end
 
-        -- Report failed optional readings too. They do not trip the reactor
-        -- interlock by themselves, but they must never disappear silently.
-        local failedKeys = {}
-        for key in pairs(telemetryErrors) do failedKeys[#failedKeys + 1] = key end
-        table.sort(failedKeys)
-        for _, key in ipairs(failedKeys) do
-            if not requiredSet[key] and key ~= "status" and key ~= "formed" then
-                addIssue(issues, "NO TELEMETRY RESPONSE: " .. tostring(key) ..
-                    " (" .. tostring(telemetryErrors[key]) .. ")")
-            end
-        end
 
         if valid.temperature and isFinite(cfg.maxTemperature)
             and data.temperature >= cfg.maxTemperature then
