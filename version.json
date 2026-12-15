@@ -50,7 +50,7 @@
     },
     {
       "path": "KeycardAuth.lua",
-      "sha256": "bf1a9c6ab88836df94a262f84091bb1660d666af84b820efd287293814823aad"
+      "sha256": "a93ad02fc489d53bbf82cde71aca9df25995f213ae016bd2e8485e3be0383e22"
     },
     {
       "path": "KeycardCrypto.lua",
