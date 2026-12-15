@@ -126,6 +126,8 @@ function MekanismPowerManager:poll()
             local kind
             local lowerName = string.lower(name)
             local isInductionPort = lowerName:find("inductionport", 1, true) ~= nil
+            local isTurbineValve = lowerName:find("turbinevalve", 1, true) ~= nil
+            local isBoilerValve = lowerName:find("boilervalve", 1, true) ~= nil
 
             -- Multiblock telemetry is exposed through functional ports and valves.
             local production = readNumber(device, "getProductionRate")
@@ -133,7 +135,7 @@ function MekanismPowerManager:poll()
             local steamPercent = percent(readNumber(device, "getSteamFilledPercentage"))
             local steamInput = readNumber(device, "getLastSteamInputRate")
             local flowRate = readNumber(device, "getFlowRate")
-            local isTurbine = steamPercent ~= nil or steamInput ~= nil or flowRate ~= nil
+            local isTurbine = isTurbineValve or steamPercent ~= nil or steamInput ~= nil or flowRate ~= nil
                 or (hasMethod(device, "getDumpingMode") and hasMethod(device, "getMaxFlowRate"))
 
             if isInductionPort then
@@ -198,7 +200,7 @@ function MekanismPowerManager:poll()
             -- Boiler Valve exposes formed Thermoelectric Boiler telemetry.
             local boilRate = readNumber(device, "getBoilRate")
             local boilCapacity = readNumber(device, "getBoilCapacity")
-            local isBoiler = boilRate ~= nil or boilCapacity ~= nil
+            local isBoiler = isBoilerValve or boilRate ~= nil or boilCapacity ~= nil
                 or hasMethod(device, "getHeatedCoolantFilledPercentage")
                 or hasMethod(device, "getCooledCoolantFilledPercentage")
             if isBoiler then
