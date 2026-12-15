@@ -52,7 +52,7 @@ local function deviceSettings(device)
         settings = {show = device.kind ~= "peripheral", displayName = ""}
         config.power.peripherals[device.name] = settings
     end
-    if settings.show == nil then settings.show = true end
+    if settings.show == nil then settings.show = device.kind ~= "peripheral" end
     settings.displayName = tostring(settings.displayName or "")
     return settings
 end
@@ -196,6 +196,99 @@ local function configureMoreRed()
         {name="steamBypass", label="Steam bypass / dump", color="green"}
     }
     while true do
+        local options = {}
+        for _, signal in ipairs(signals) do
+            local output = config.moreRed.outputs[signal.name]
+            local route = output and
+                (string.upper(output.side or "?") .. " / " .. string.upper(output.color or "?")) or
+                "NOT CONFIGURED"
+            options[#options + 1] = {
+                label = signal.label .. "  [" .. route .. "]",
+                value = signal.name
+            }
+        end
+        local name, accepted = ui.selectList(
+            "MORE RED  /  BUNDLED OUTPUTS",
+            "Configure external redstone interlocks. Pumps and valves must be wired to these channels.",
+            options,
+            signals[selectedSignal].name,
+            false
+        )
+        if not accepted then return end
+
+        local chosen
+        for i, signal in ipairs(signals) do
+            if signal.name == name then chosen = signal; selectedSignal = i; break end
+        end
+        if chosen then configureSignal(chosen.name, chosen.label, chosen.color) end
+    end
+end
+
+local function toggleAutoBalance()
+    if config.power.autoBalanceMekanism ~= true then
+        local choice, accepted = ui.selectList(
+            "ENABLE MEKANISM ENERGY BALANCING",
+            "AUTO compares Mekanism generator/turbine output with machine load sensors that expose getEnergyUsage. " ..
+                "The native Mekanism machine API does not expose a universal load method, so balancing stays inactive without valid load readings. " ..
+                "Use this only when these peripherals belong to the same electrical system.",
+            {
+                {label="ENABLE AUTO BALANCE", value="yes"},
+                {label="KEEP DISABLED", value="no"}
+            },
+            "no",
+            false
+        )
+        if not accepted or choice ~= "yes" then return end
+        config.power.autoBalanceMekanism = true
+    else
+        config.power.autoBalanceMekanism = false
+    end
+
+    feedback = "Mekanism generation/load balancing " ..
+        (config.power.autoBalanceMekanism and "enabled" or "disabled")
+    feedbackColor = config.power.autoBalanceMekanism and ui.theme.green or ui.theme.orange
+end
+
+local function toggleAutoSteamRelief()
+    if config.power.autoSteamRelief ~= true then
+        local controlled = 0
+        for _, value in pairs(config.power.controlledTurbines) do
+            if value == true then controlled = controlled + 1 end
+        end
+        if controlled == 0 then
+            feedback = "Select at least one Industrial Turbine for control first."
+            feedbackColor = ui.theme.orange
+            return
+        end
+
+        local choice, accepted = ui.selectList(
+            "ENABLE TURBINE STEAM RELIEF",
+            "When selected turbines reach the steam threshold, SCADA sets DUMPING_EXCESS. " ..
+                "Their original mode is restored when the buffer falls.",
+            {
+                {label="ENABLE AUTOMATIC STEAM RELIEF", value="yes"},
+                {label="KEEP DISABLED", value="no"}
+            },
+            "no",
+            false
+        )
+        if not accepted or choice ~= "yes" then return end
+        config.power.autoSteamRelief = true
+    else
+        local ok, reason = manager:setTurbineSteamRelief(false)
+        config.power.autoSteamRelief = false
+        feedback = "Steam relief disabled. " .. tostring(reason or "")
+        feedbackColor = ok and ui.theme.green or ui.theme.orange
+        return
+    end
+
+    feedback = "Automatic Industrial Turbine steam relief enabled."
+    feedbackColor = ui.theme.green
+end
+
+
+
+while true do
     ui.clear()
     local w, h = term.getSize()
     ui.title("SCADA  /  POWER PERIPHERAL CONFIGURATION")
