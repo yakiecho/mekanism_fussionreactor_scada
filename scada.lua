@@ -383,24 +383,25 @@ local function runStartupChecks()
     addStartupResult("REACTOR", reactorOk and "OK" or "FAIL",
         reactorOk and reactorDetail or tostring(reactorDetail))
 
-    local powerOk, powerDetail = pcall(function()
+    local powerOk, powerResult = pcall(function()
         local snapshot = mekPower:poll()
         if type(snapshot) ~= "table" then error("NO POWER SNAPSHOT") end
         local errors = snapshot.telemetryErrors or {}
         if #errors > 0 then
-            return "WARN", tostring(#errors) .. " telemetry issue(s)"
+            return {
+                status = "WARN",
+                detail = tostring(#errors) .. " telemetry issue(s)"
+            }
         end
-        return "OK", tostring(#(snapshot.devices or {})) .. " device(s) detected"
+        return {
+            status = "OK",
+            detail = tostring(#(snapshot.devices or {})) .. " device(s) detected"
+        }
     end)
-    if powerOk and powerDetail == "WARN" then
-        addStartupResult("MEKANISM POWER", "WARN", select(3, pcall(function()
-            local snapshot = mekPower:getSnapshot()
-            return snapshot
-        end)) or "telemetry issues")
-    elseif powerOk then
-        addStartupResult("MEKANISM POWER", "OK", powerDetail)
+    if powerOk then
+        addStartupResult("MEKANISM POWER", powerResult.status, powerResult.detail)
     else
-        addStartupResult("MEKANISM POWER", "WARN", tostring(powerDetail))
+        addStartupResult("MEKANISM POWER", "WARN", tostring(powerResult))
     end
 
     local redstoneConfigured = config.moreRed and config.moreRed.outputs
