@@ -29,7 +29,7 @@ def load_runtime_paths() -> list[str]:
     paths = re.findall(r'^\s*\["([^"]+)"\]\s*=\s*true\s*,?\s*$', match.group(1), re.MULTILINE)
     if not paths:
         raise RuntimeError("RUNTIME_FILES is empty")
-    return sorted(set(paths))
+    return sorted(path for path in set(paths) if path != "version.json")
 
 
 def main() -> int:
@@ -70,9 +70,10 @@ def main() -> int:
     for path in runtime_paths:
         if not (ROOT / path).is_file():
             raise RuntimeError(f"Runtime file listed in install.lua does not exist: {path}")
-        entry = {"path": path}
-        if path != "version.json":
-            entry["sha256"] = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+        entry = {
+            "path": path,
+            "sha256": hashlib.sha256((ROOT / path).read_bytes()).hexdigest(),
+        }
         files.append(entry)
 
     changelog = args.changelog or current.get("changelog", [])
