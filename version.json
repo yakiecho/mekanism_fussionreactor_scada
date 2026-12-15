@@ -1,9 +1,11 @@
 {
-  "version": "1.4.8",
-  "version_code": 148,
-  "build": 21,
+  "version": "1.4.9",
+  "version_code": 149,
+  "build": 22,
   "date": "2026-12-15",
   "changelog": [
+    "Fix fission reactor adapter classification and add detailed boiler telemetry to the power monitor",
+    "Limit RFID WAIT and SCAN indicators to the main SCADA display",
     "Exclude version.json from its own SHA-256 file list",
     "Simplify runtime manifest: per-file path and SHA-256 only, with global release version metadata",
     "Detect runtime changes from SHA-256 manifest differences and repair missing installed files",
