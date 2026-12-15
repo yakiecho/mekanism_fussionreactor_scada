@@ -341,7 +341,12 @@ local function checkFileIntegrity()
                     failures[#failures + 1] = relative .. " (MISSING: " .. tostring(fileError) .. ")"
                 else
                     checked = checked + 1
-                    local actual = sha256(fileContent)
+                    -- Hash the complete file, but periodically yield so large
+                    -- files do not trigger CC:Tweaked's "Too long without yielding".
+                    local actual = sha256(fileContent, function()
+                        os.queueEvent("scada_sha256_yield")
+                        os.pullEvent("scada_sha256_yield")
+                    end)
                     if type(actual) ~= "string"
                         or string.lower(actual) ~= string.lower(item.sha256) then
                         failures[#failures + 1] = relative .. " (HASH MISMATCH)"
