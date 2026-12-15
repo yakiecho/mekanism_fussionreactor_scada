@@ -257,6 +257,7 @@ local RUNTIME_FILES = {
     ["ui.lua"] = true,
     ["updater.lua"] = true,
     ["version.json"] = true,
+    ["version/manifest.json"] = true,
 }
 
 local function collectRepositoryFiles()
