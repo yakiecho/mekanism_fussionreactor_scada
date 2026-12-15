@@ -1,14 +1,15 @@
 {
     "version": "1.4.3",
-    "build": 9,
+    "build": 10,
     "date": "2026-12-15",
     "changelog": [
-        "Correct UI hitboxes at terminal edges and clip all text to screen bounds",
-        "Add keyboard navigation to card role, device and graph selectors",
-        "Add power distribution telemetry for Mekanism and Create Power Grid peripherals",
+        "Correct UI hitboxes and add keyboard navigation to selectors",
+        "Add Mekanism and Create Power Grid peripheral telemetry",
+        "Add configurable power distribution monitor and graph metrics",
         "Add AUTO resource protection and optional Mekanism energy balancing",
-        "Add More Red bundled redstone safety, coolant and steam interlock outputs",
-        "Detect and SCRAM reactor starts that were not issued by SCADA",
-        "Read SCADA credentials from the nested RFID card payload"
+        "Add per-turbine DUMPING_EXCESS steam relief with original mode restore",
+        "Add More Red bundled redstone interlocks for coolant and steam valves",
+        "SCRAM reactors activated outside SCADA control",
+        "Fix RFID payload extraction in keycard authorization"
     ]
 }
