@@ -1,0 +1,175 @@
+{
+  "manifest_version": 1,
+  "version": "1.4.8",
+  "version_code": 148,
+  "build": 15,
+  "date": "2026-12-15",
+  "description": "Manifest-based updater and Power monitor cleanup.",
+  "changelog": [
+    "Replace Git tree and file SHA comparisons with a versioned file manifest",
+    "Check for updates once per day when no release is available",
+    "Offer install, skip, and permanent auto-update disable choices",
+    "Display semantic version, numeric version code, build, and release notes",
+    "Download only files whose manifest revision changed, without staging copies or hash checks",
+    "Remove unused generator and machine-load sections from the Power monitor",
+    "Display Induction Matrix stored energy, capacity, and charge level with red-to-green indication"
+  ],
+  "files": [
+    {
+      "path": "AlarmManager.lua",
+      "revision": 14
+    },
+    {
+      "path": "AutoController.lua",
+      "revision": 14
+    },
+    {
+      "path": "Base64.lua",
+      "revision": 14
+    },
+    {
+      "path": "FissionReactor.lua",
+      "revision": 14
+    },
+    {
+      "path": "KeycardAuth.lua",
+      "revision": 14
+    },
+    {
+      "path": "KeycardCrypto.lua",
+      "revision": 14
+    },
+    {
+      "path": "KeycardDB.lua",
+      "revision": 14
+    },
+    {
+      "path": "Logger.lua",
+      "revision": 14
+    },
+    {
+      "path": "MekanismPowerManager.lua",
+      "revision": 14
+    },
+    {
+      "path": "MoreRedControl.lua",
+      "revision": 14
+    },
+    {
+      "path": "SafetyController.lua",
+      "revision": 14
+    },
+    {
+      "path": "alarm.dfpwm",
+      "revision": 14
+    },
+    {
+      "path": "alarm2.dfpwm",
+      "revision": 14
+    },
+    {
+      "path": "cardConfigurator.lua",
+      "revision": 14
+    },
+    {
+      "path": "config.lua",
+      "revision": 14
+    },
+    {
+      "path": "lib/ccryptolib/LICENSE",
+      "revision": 14
+    },
+    {
+      "path": "lib/ccryptolib/README.md",
+      "revision": 14
+    },
+    {
+      "path": "lib/ccryptolib/blake3.lua",
+      "revision": 14
+    },
+    {
+      "path": "lib/ccryptolib/chacha20.lua",
+      "revision": 14
+    },
+    {
+      "path": "lib/ccryptolib/config.lua",
+      "revision": 14
+    },
+    {
+      "path": "lib/ccryptolib/ed25519.lua",
+      "revision": 14
+    },
+    {
+      "path": "lib/ccryptolib/internal/edwards25519.lua",
+      "revision": 14
+    },
+    {
+      "path": "lib/ccryptolib/internal/fp.lua",
+      "revision": 14
+    },
+    {
+      "path": "lib/ccryptolib/internal/fq.lua",
+      "revision": 14
+    },
+    {
+      "path": "lib/ccryptolib/internal/hw.lua",
+      "revision": 14
+    },
+    {
+      "path": "lib/ccryptolib/internal/mp.lua",
+      "revision": 14
+    },
+    {
+      "path": "lib/ccryptolib/internal/packing.lua",
+      "revision": 14
+    },
+    {
+      "path": "lib/ccryptolib/internal/sha512.lua",
+      "revision": 14
+    },
+    {
+      "path": "lib/ccryptolib/internal/util.lua",
+      "revision": 14
+    },
+    {
+      "path": "lib/ccryptolib/random.lua",
+      "revision": 14
+    },
+    {
+      "path": "scada.lua",
+      "revision": 15
+    },
+    {
+      "path": "setup_scenario/monitor_setup.lua",
+      "revision": 14
+    },
+    {
+      "path": "setup_scenario/power_setup.lua",
+      "revision": 14
+    },
+    {
+      "path": "setup_scenario/system_setup.lua",
+      "revision": 14
+    },
+    {
+      "path": "setup_scenario/welcome.lua",
+      "revision": 14
+    },
+    {
+      "path": "sha256.lua",
+      "revision": 14
+    },
+    {
+      "path": "ui.lua",
+      "revision": 14
+    },
+    {
+      "path": "updater.lua",
+      "revision": 15
+    },
+    {
+      "path": "version.json",
+      "revision": 15
+    }
+  ]
+}
