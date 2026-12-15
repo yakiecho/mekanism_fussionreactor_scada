@@ -268,8 +268,9 @@ function MekanismPowerManager:poll()
                 (percent(readNumber(device, "getFilledPercentage")) or
                     (cableCapacity and cableCapacity > 0 and cableBuffer / cableCapacity or nil)) or nil
 
-            if storedEnergy ~= nil or storedPercent ~= nil
-                or (cableBuffer ~= nil and cableCapacity ~= nil) then
+            if record.kind ~= "mekanism_turbine" and record.kind ~= "induction_matrix"
+                and (storedEnergy ~= nil or storedPercent ~= nil
+                    or (cableBuffer ~= nil and cableCapacity ~= nil)) then
                 record.kind = record.kind or "mekanism_energy_storage"
                 record.energy = storedEnergy or cableBuffer
                 record.capacity = maxEnergy or cableCapacity
