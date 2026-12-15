@@ -48,6 +48,12 @@ local devices = {
         getDumpingMode = function() return turbineMode end,
         setDumpingMode = function(mode) turbineMode = mode end,
     },
+    fissionReactorLogicAdapter_0 = {
+        getHeatedCoolantFilledPercentage = function() return 0.35 end,
+        getCooledCoolantFilledPercentage = function() return 0.65 end,
+        getTemperature = function() return 850 end,
+        getBurnRate = function() return 5 end,
+    },
     boilerValve_0 = {
         getBoilRate = function() return 120 end,
         getBoilCapacity = function() return 200 end,
@@ -99,6 +105,7 @@ local types = {
     reinforcedInductionPort_0 = "mekanism:reinforced_induction_port",
     turbineValve_0 = "mekanismgenerators:turbine_valve",
     boilerValve_0 = "mekanism:boiler_valve",
+    fissionReactorLogicAdapter_0 = "mekanism:fission_reactor_logic_adapter",
     mekanism_storage = "mekanism:energy_storage",
     emergency_tank = "mekanism:dynamic_tank",
     mekanism_universal_cable = "mekanism:universal_cable",
@@ -145,8 +152,13 @@ assert(snapshot.mek.consumption == 60)
 assert(snapshot.mek.consumerCount == 1)
 assert(#snapshot.mek.matrices == 1)
 assert(snapshot.mek.matrices[1].name == "inductionPort_0")
-assert(snapshot.mek.boilerCount == 1)
+assert(snapshot.mek.boilerCount == 1,
+    "reactor adapters must not be misclassified as thermoelectric boilers")
 assert(snapshot.mek.boilers[1].name == "boilerValve_0")
+for _, issue in ipairs(snapshot.telemetryErrors or {}) do
+    assert(issue.device ~= "fissionReactorLogicAdapter_0",
+        "reactor adapter coolant telemetry must not trigger boiler API errors")
+end
 assert(snapshot.mek.boilers[1].boilRate == 120)
 assert(snapshot.mek.boilers[1].waterPercent == 0.75)
 assert(snapshot.mek.matrixInput == 50)
