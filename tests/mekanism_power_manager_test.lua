@@ -23,6 +23,10 @@ local devices = {
     mekanism_machine = {
         getEnergyUsage = function() return 60 end,
     },
+    mekanism_machine_without_usage_api = {
+        getEnergy = function() return 10 end,
+        getMaxEnergy = function() return 100 end,
+    },
     induction_matrix = {
         getLastInput = function() return 50 end,
         getLastOutput = function() return 40 end,
@@ -63,6 +67,7 @@ local types = {
     mekanism_gas_generator = "mekanismgenerators:gas_generator",
     mekanism_turbine = "mekanismgenerators:industrial_turbine",
     mekanism_machine = "mekanism:machine",
+    mekanism_machine_without_usage_api = "mekanism:machine",
     induction_matrix = "mekanism:induction_matrix",
     mekanism_storage = "mekanism:energy_storage",
     emergency_tank = "mekanism:dynamic_tank",
@@ -100,6 +105,9 @@ assert(snapshot.mek.turbineProduction == 80)
 assert(snapshot.mek.consumption == 60)
 assert(snapshot.mek.consumerCount == 1)
 assert(#snapshot.mek.matrices == 1)
+assert(snapshot.mek.matrixInput == 50)
+assert(snapshot.mek.matrixOutput == 40)
+assert(snapshot.mek.matrixCount == 1)
 assert(#snapshot.mek.storage == 2,
     "Mekanism energy storage must include Universal Cable buffers")
 
@@ -113,7 +121,7 @@ assert(storagePercentages.mekanism_universal_cable == 0.5)
 assert(snapshot.reserveCoolantCount == 1)
 assert(snapshot.reserveCoolantMinimumPercent == 0.25)
 assert(#snapshot.tanks == 1 and snapshot.tanks[1].emergency == true)
-assert(#snapshot.devices == 8,
+assert(#snapshot.devices == 9,
     "non-Mekanism peripherals must not appear in the Mekanism inventory")
 assert(snapshot.powerGrid == nil,
     "the snapshot must not expose the removed Create Power Grid subsystem")
