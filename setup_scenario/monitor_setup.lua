@@ -236,9 +236,8 @@ else
                 break
             end
         elseif event=="mouse_scroll" then
-            local direction,x=b,a
-            x=b
-            if x and x<split then
+            local direction,mouseX=a,b
+            if mouseX and mouseX<split then
                 focus="monitors"
                 selectedMonitor=math.max(1,math.min(#names,selectedMonitor+direction))
             else
