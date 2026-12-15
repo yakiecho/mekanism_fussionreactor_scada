@@ -18,14 +18,14 @@ INSTALL_FILE = ROOT / "install.lua"
 def runtime_paths() -> list[str]:
     source = INSTALL_FILE.read_text(encoding="utf-8")
     match = re.search(
-        r"local RUNTIME_FILES\\s*=\\s*\\{(.*?)\\n\\}",
+        r"local RUNTIME_FILES\s*=\s*\{(.*?)\n\}",
         source,
         flags=re.DOTALL,
     )
     if not match:
         raise RuntimeError("Cannot find RUNTIME_FILES in install.lua")
     paths = re.findall(
-        r'^\\s*\\["([^"]+)"\\]\\s*=\\s*true\\s*,?\\s*$',
+        r'^\s*\["([^"]+)"\]\s*=\s*true\s*,?\s*$',
         match.group(1),
         re.MULTILINE,
     )
@@ -81,7 +81,7 @@ def main() -> int:
 
     if args.write:
         VERSION_FILE.write_text(
-            json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n",
+            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
         print(f"Updated SHA-256 values for {len(expected_paths) - 1} runtime files.")
