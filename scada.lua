@@ -75,6 +75,22 @@ local FIELD_INFO = {
     matrixInput = {label="Matrix input", unit="J/t", min=0},
     matrixOutput = {label="Matrix output", unit="J/t", min=0},
     reserveCoolantPercent = {label="Reserve coolant", unit="%", min=0, max=1, multiplier=100},
+    fuelAmount = {label="Fuel amount", unit="mB", min=0},
+    fuelCapacity = {label="Fuel capacity", unit="mB", min=0},
+    wasteAmount = {label="Waste amount", unit="mB", min=0},
+    wasteCapacity = {label="Waste capacity", unit="mB", min=0},
+    coolantAmount = {label="Coolant amount", unit="mB", min=0},
+    coolantCapacity = {label="Coolant capacity", unit="mB", min=0},
+    coolantNeeded = {label="Coolant needed", unit="mB", min=0},
+    heatedCoolantAmount = {label="Heated coolant amount", unit="mB", min=0},
+    heatedCoolantCapacity = {label="Heated coolant capacity", unit="mB", min=0},
+    heatedCoolantNeeded = {label="Heated coolant needed", unit="mB", min=0},
+    turbineSteamPercent = {label="Turbine steam", unit="%", min=0, max=1, multiplier=100},
+    matrixChargePercent = {label="Matrix charge", unit="%", min=0, max=1, multiplier=100},
+    boilerWaterPercent = {label="Boiler water", unit="%", min=0, max=1, multiplier=100},
+    boilerTemperature = {label="Boiler temperature", unit="K", min=0},
+    boilerSteamPercent = {label="Boiler steam", unit="%", min=0, max=1, multiplier=100},
+    storageChargePercent = {label="Energy storage", unit="%", min=0, max=1, multiplier=100},
 }
 
 
@@ -224,10 +240,67 @@ end
 local function drawHeader(m, title, subtitle)
     local w = m.getSize()
     fillRow(m,1,colors.blue)
-    writeAt(m,2,1,title,colors.white,colors.blue,w-2)
+    writeAt(m,2,1,title,colors.white,colors.blue,w-3)
     if subtitle then
         fillRow(m,2,colors.gray)
-        writeAt(m,2,2,subtitle,colors.white,colors.gray,w-2)
+        writeAt(m,2,2,subtitle,colors.white,colors.gray,w-3)
+    end
+end
+
+local function drawLoading(entry)
+    local m = entry.object
+    local w, h = m.getSize()
+    m.setBackgroundColor(colors.black)
+    m.setTextColor(colors.white)
+    m.clear()
+    local title = "MEKANISM FISSION SCADA"
+    local loading = "LOADING..."
+    writeAt(m, math.max(1, math.floor((w - #title) / 2) + 1),
+        math.max(1, math.floor(h / 2) - 2), title, colors.cyan, nil, w)
+    writeAt(m, math.max(1, math.floor((w - #loading) / 2) + 1),
+        math.max(1, math.floor(h / 2)), loading, colors.white, nil, w)
+    writeAt(m, 2, math.min(h, math.floor(h / 2) + 2),
+        "INITIALIZING TELEMETRY / ACCESS / DEVICES", colors.gray, nil, w - 3)
+    writeAt(m, w, 1, math.floor(os.clock() * 2) % 2 == 0 and "*" or ".",
+        colors.lime, nil, 1)
+end
+
+local function drawMonitorOverlay(entry, data)
+    local m = entry.object
+    local w, h = m.getSize()
+    local blink = math.floor(os.clock() * 2) % 2 == 0
+
+    -- The heartbeat is independent of reactor telemetry and stays visible on
+    -- every assigned monitor, including graph and diagnostics screens.
+    writeAt(m, w, 1, blink and "*" or ".", blink and colors.lime or colors.gray, nil, 1)
+
+    local keycards = config.keycards or {}
+    if panelLocked and keycards.enabled == true then
+        local readerName = keycards.reader
+        local readerReady = false
+        if type(readerName) == "string" and readerName ~= "" then
+            readerReady = peripheral.isPresent(readerName)
+                and peripheral.getType(readerName) == "rfid_reader"
+        else
+            readerReady = peripheral.find("rfid_reader") ~= nil
+        end
+        local accessText = not readerReady and "RFID [OFFLINE]" or
+            (blink and "RFID [SCAN]" or "RFID [WAIT]")
+        writeAt(m, math.max(1, w - #accessText + 1), math.min(2, h),
+            accessText, readerReady and colors.lime or colors.red, nil, #accessText)
+    end
+
+    local failed = {}
+    if type(data) == "table" and type(data.telemetryErrors) == "table" then
+        for key in pairs(data.telemetryErrors) do failed[#failed + 1] = tostring(key) end
+        table.sort(failed)
+    elseif type(data) ~= "table" and pollReason ~= "WAITING FOR FIRST POLL" then
+        failed[1] = tostring(pollReason)
+    end
+    if #failed > 0 then
+        local message = "TELEMETRY ERROR: " .. table.concat(failed, ", ")
+        local maxWidth = math.max(1, w - 14)
+        writeAt(m, 2, math.min(2, h), message, colors.red, nil, maxWidth)
     end
 end
 
@@ -351,6 +424,29 @@ local function getGraphValue(field, data, energy)
     if field == "matrixInput" then return mek.matrixInput end
     if field == "matrixOutput" then return mek.matrixOutput end
     if field == "reserveCoolantPercent" then return energy.reserveCoolantPercent end
+
+    local function average(list, key)
+        local total, count = 0, 0
+        for _, item in ipairs(list or {}) do
+            local value = tonumber(item[key])
+            if value then total, count = total + value, count + 1 end
+        end
+        return count > 0 and total / count or nil
+    end
+    if field == "matrixChargePercent" then return average(mek.matrices, "chargePercent") end
+    if field == "boilerWaterPercent" then return average(mek.boilers, "waterPercent") end
+    if field == "boilerTemperature" then return average(mek.boilers, "temperature") end
+    if field == "boilerSteamPercent" then return average(mek.boilers, "steamPercent") end
+    if field == "storageChargePercent" then return average(mek.storage, "chargePercent") end
+    if field == "turbineSteamPercent" then
+        local maximum
+        for _, device in ipairs(energy.devices or {}) do
+            if device.kind == "mekanism_turbine" and type(device.steamPercent) == "number" then
+                maximum = maximum and math.max(maximum, device.steamPercent) or device.steamPercent
+            end
+        end
+        return maximum
+    end
     return nil
 end
 
@@ -623,10 +719,20 @@ local function renderSensors(entry, data)
             {"TEMPERATURE", data and number(data.temperature, " C") or nil, colors.cyan},
             {"DAMAGE", data and pct(data.damage) or nil, colors.orange},
             {"FUEL", data and pct(data.fuelPercent) or nil, colors.lime},
+            {"FUEL AMOUNT", data and number(data.fuelAmount, " mB") or nil, colors.cyan},
+            {"FUEL CAPACITY", data and number(data.fuelCapacity, " mB") or nil, colors.cyan},
             {"COOLANT", data and pct(data.coolantPercent) or nil, colors.cyan},
+            {"COOLANT AMOUNT", data and number(data.coolantAmount, " mB") or nil, colors.cyan},
+            {"COOLANT CAPACITY", data and number(data.coolantCapacity, " mB") or nil, colors.cyan},
+            {"COOLANT NEEDED", data and number(data.coolantNeeded, " mB") or nil, colors.cyan},
             {"HEATED COOLANT", data and pct(data.heatedCoolantPercent) or nil, colors.cyan},
+            {"HEATED AMOUNT", data and number(data.heatedCoolantAmount, " mB") or nil, colors.cyan},
+            {"HEATED CAPACITY", data and number(data.heatedCoolantCapacity, " mB") or nil, colors.cyan},
+            {"HEATED NEEDED", data and number(data.heatedCoolantNeeded, " mB") or nil, colors.cyan},
             {"WASTE", data and pct(data.wastePercent) or nil, colors.orange},
-            {"BURN RATE", data and number(data.burnRate, " mB/t") or nil, colors.cyan},
+            {"WASTE AMOUNT", data and number(data.wasteAmount, " mB") or nil, colors.orange},
+            {"WASTE CAPACITY", data and number(data.wasteCapacity, " mB") or nil, colors.orange},
+            {"BURN TARGET", data and number(data.burnRate, " mB/t") or nil, colors.cyan},
             {"ACTUAL BURN", data and number(data.actualBurnRate, " mB/t") or nil, colors.cyan},
             {"MAX BURN", data and number(data.maxBurnRate, " mB/t") or nil, colors.cyan},
             {"HEAT CAPACITY", number(latestInfo.heatCapacity), colors.cyan},
@@ -826,6 +932,11 @@ local function renderReactor(entry, data)
     elseif totalEntries > 0 then
         writeAt(m, 2, h, string.format("LOGS %d / %d", #entries, totalEntries),
             colors.lightGray, nil, w - 2)
+    end
+
+    if not panelLocked and panelRole == "admin" and w >= 36 then
+        drawButton(m, side, math.floor((w - 8) / 2) + 1, h, 8,
+            "CLEAR", "CLEAR_LOG", colors.red)
     end
 end
 
@@ -1029,6 +1140,7 @@ local function render(entry,data)
     elseif entry.role=="reactor" then renderReactor(entry,data)
     elseif entry.role=="power" then renderPower(entry,data)
     else renderMain(entry,data) end
+    drawMonitorOverlay(entry, data)
 end
 
 local function touchHandler()
@@ -1049,6 +1161,19 @@ local function touchHandler()
                 elseif action=="LOG_NEWER" then
                     local pageSize = logPageSizes[side] or 1
                     logOffsets[side] = math.max(0, (logOffsets[side] or 0) - pageSize)
+                elseif action=="CLEAR_LOG" then
+                    if not panelLocked and panelRole == "admin"
+                        and KeycardAuth.canPerform(panelRole, "CLEAR_LOG") then
+                        local cleared, clearError = logger:clear()
+                        if cleared then
+                            for name in pairs(logOffsets) do logOffsets[name] = 0 end
+                            cachedLogKey = nil
+                        else
+                            logger:error("Log clear failed: " .. tostring(clearError))
+                        end
+                    else
+                        logger:warn("Log clear denied: administrator access required")
+                    end
                 elseif panelLocked then
                     if action=="CLR" then pinBuffer=""
                     elseif action=="OK" then authenticatePin()
@@ -1155,7 +1280,18 @@ local function safetyLoop()
         else
             latestData = data
             lastTelemetry = os.clock()
-            pollHealthy = type(data.telemetryErrors) ~= "table" or next(data.telemetryErrors) == nil
+            local telemetryErrors = type(data.telemetryErrors) == "table"
+                and data.telemetryErrors or {}
+            pollHealthy = next(telemetryErrors) == nil
+
+            local failedNames = {}
+            for key in pairs(telemetryErrors) do failedNames[#failedNames + 1] = tostring(key) end
+            table.sort(failedNames)
+            if #failedNames > 0 then
+                pollReason = "NO RESPONSE: " .. table.concat(failedNames, ", ")
+            else
+                pollReason = "OK"
+            end
 
             local ok, reason = safety:precheck(data)
             if not ok then
@@ -1164,6 +1300,8 @@ local function safetyLoop()
                 desiredRunning = false
                 auto:setEnabled(false)
                 reactor:scram(reason, true)
+            else
+                safetyHealthy = true
             end
 
             updateRedstoneInterlocks(data)
@@ -1252,21 +1390,34 @@ local function autoLoop()
     end
 end
 
+local startupUntil = os.clock() + math.max(0, tonumber(config.loadingScreenSeconds) or 1.5)
+for _, entry in ipairs(monitors) do
+    local ok, err = pcall(drawLoading, entry)
+    if not ok then logger:warn("Loading screen failed [" .. entry.name .. "]: " .. tostring(err)) end
+end
+
 local function displayLoop()
     while true do
-        if latestData and os.clock()-lastTelemetry>(config.telemetryTimeout or 1) then
-            latestData=nil;pollHealthy=false;pollReason="TELEMETRY TIMEOUT";safetyHealthy=false
-            desiredRunning=false
-            auto:setEnabled(false)
-            reactor:scram(pollReason, true)
-            moreRed:setSignal("emergencyStop", true)
-            moreRed:setSignal("emergencyCoolant", true)
-        end
-        appendHistory(latestData, latestEnergy)
-        alarmActive=alarm:isPlaying()
-        for _,entry in ipairs(monitors) do
-            local ok,err=pcall(render,entry,latestData)
-            if not ok then logger:error("Monitor render failed ["..entry.name.."]: "..tostring(err)) end
+        if os.clock() < startupUntil then
+            for _, entry in ipairs(monitors) do
+                local ok, err = pcall(drawLoading, entry)
+                if not ok then logger:error("Loading screen failed [" .. entry.name .. "]: " .. tostring(err)) end
+            end
+        else
+            if latestData and os.clock()-lastTelemetry>(config.telemetryTimeout or 1) then
+                latestData=nil;pollHealthy=false;pollReason="TELEMETRY TIMEOUT";safetyHealthy=false
+                desiredRunning=false
+                auto:setEnabled(false)
+                reactor:scram(pollReason, true)
+                moreRed:setSignal("emergencyStop", true)
+                moreRed:setSignal("emergencyCoolant", true)
+            end
+            appendHistory(latestData, latestEnergy)
+            alarmActive=alarm:isPlaying()
+            for _,entry in ipairs(monitors) do
+                local ok,err=pcall(render,entry,latestData)
+                if not ok then logger:error("Monitor render failed ["..entry.name.."]: "..tostring(err)) end
+            end
         end
         sleep(config.uiRefreshRate or 0.25)
     end
