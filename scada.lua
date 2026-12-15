@@ -266,6 +266,183 @@ local function drawLoading(entry)
         colors.lime, nil, 1)
 end
 
+local startupResults = {}
+local startupIntegrityOk = true
+
+local function drawStartupReport(entry)
+    local m = entry.object
+    local w, h = m.getSize()
+    m.setBackgroundColor(colors.black)
+    m.setTextColor(colors.white)
+    m.clear()
+    drawHeader(m, "MEKANISM FISSION SCADA", "STARTUP DIAGNOSTICS")
+    writeAt(m, 2, 4, "SYSTEM INITIALIZATION", colors.cyan, nil, w - 2)
+
+    local maxRows = math.max(1, h - 7)
+    for index = 1, math.min(#startupResults, maxRows) do
+        local item = startupResults[index]
+        local color = item.status == "OK" and colors.lime
+            or (item.status == "WARN" and colors.orange or colors.red)
+        writeAt(m, 2, 4 + index, "[" .. item.status .. "] " .. item.label,
+            color, nil, w - 3)
+    end
+
+    local footerY = h - 1
+    if not startupIntegrityOk then
+        writeAt(m, 2, footerY, "INTEGRITY FAILURE: CONTROLS LOCKED", colors.red, nil, w - 2)
+    else
+        writeAt(m, 2, footerY, "STARTUP CHECK COMPLETE", colors.lime, nil, w - 2)
+    end
+end
+
+local function addStartupResult(label, status, detail)
+    startupResults[#startupResults + 1] = {
+        label = tostring(label) .. (detail and (": " .. tostring(detail)) or ""),
+        status = status
+    }
+end
+
+local function readFile(path)
+    local handle, err = fs.open(path, "rb")
+    if not handle then return nil, err or "OPEN FAILED" end
+    local ok, content = pcall(handle.readAll)
+    handle.close()
+    if not ok then return nil, content end
+    return content
+end
+
+local function checkFileIntegrity()
+    local content, readError = readFile("/SCADA/version.json")
+    if not content then
+        return false, "version.json: " .. tostring(readError)
+    end
+
+    local decodeOk, manifest = pcall(textutils.unserializeJSON, content)
+    if not decodeOk or type(manifest) ~= "table" or type(manifest.files) ~= "table" then
+        return false, "INVALID VERSION MANIFEST"
+    end
+
+    local checked, failures = 0, {}
+    for _, item in ipairs(manifest.files) do
+        if type(item) == "table" and type(item.path) == "string"
+            and type(item.sha256) == "string" then
+            local relative = item.path:gsub("^/+", "")
+            -- config.lua contains local operator settings and is intentionally mutable.
+            if relative ~= "config.lua" then
+                local path = fs.combine("/SCADA", relative)
+                local fileContent, fileError = readFile(path)
+                if not fileContent then
+                    failures[#failures + 1] = relative .. " (MISSING: " .. tostring(fileError) .. ")"
+                else
+                    checked = checked + 1
+                    local actual = sha256(fileContent)
+                    if type(actual) ~= "string"
+                        or string.lower(actual) ~= string.lower(item.sha256) then
+                        failures[#failures + 1] = relative .. " (HASH MISMATCH)"
+                    end
+                end
+            end
+        end
+    end
+
+    if #failures > 0 then
+        return false, tostring(#failures) .. " file(s): " .. table.concat(failures, ", ")
+    end
+    return true, tostring(checked) .. " files verified"
+end
+
+local function runStartupChecks()
+    startupResults = {}
+    startupIntegrityOk = true
+
+    local integrityOk, integrityDetail = checkFileIntegrity()
+    startupIntegrityOk = integrityOk
+    addStartupResult("FILE INTEGRITY", integrityOk and "OK" or "FAIL", integrityDetail)
+
+    local monitorOk, monitorCount = pcall(function()
+        for _, entry in ipairs(monitors) do
+            local width, height = entry.object.getSize()
+            if type(width) ~= "number" or type(height) ~= "number"
+                or width < 20 or height < 10 then
+                error(entry.name .. " has invalid dimensions")
+            end
+        end
+        return #monitors
+    end)
+    addStartupResult("DISPLAYS", monitorOk and "OK" or "FAIL",
+        monitorOk and (tostring(monitorCount) .. " connected") or tostring(monitorCount))
+
+    local reactorOk, reactorDetail = pcall(function()
+        if not reactor:isConnected() then error("REACTOR ADAPTER DISCONNECTED") end
+        local data, err = reactor:getData()
+        if type(data) ~= "table" then error(err or "NO REACTOR TELEMETRY") end
+        local safe, reason = safety:precheck(data)
+        if not safe then error(reason or "SAFETY PRECHECK FAILED") end
+        return "adapter and safety telemetry OK"
+    end)
+    addStartupResult("REACTOR", reactorOk and "OK" or "FAIL",
+        reactorOk and reactorDetail or tostring(reactorDetail))
+
+    local powerOk, powerDetail = pcall(function()
+        local snapshot = mekPower:poll()
+        if type(snapshot) ~= "table" then error("NO POWER SNAPSHOT") end
+        local errors = snapshot.telemetryErrors or {}
+        if #errors > 0 then
+            return "WARN", tostring(#errors) .. " telemetry issue(s)"
+        end
+        return "OK", tostring(#(snapshot.devices or {})) .. " device(s) detected"
+    end)
+    if powerOk and powerDetail == "WARN" then
+        addStartupResult("MEKANISM POWER", "WARN", select(3, pcall(function()
+            local snapshot = mekPower:getSnapshot()
+            return snapshot
+        end)) or "telemetry issues")
+    elseif powerOk then
+        addStartupResult("MEKANISM POWER", "OK", powerDetail)
+    else
+        addStartupResult("MEKANISM POWER", "WARN", tostring(powerDetail))
+    end
+
+    local redstoneConfigured = config.moreRed and config.moreRed.outputs
+        and next(config.moreRed.outputs) ~= nil
+    if redstoneConfigured then
+        local redstoneOk = type(redstone) == "table"
+            and type(redstone.getBundledOutput) == "function"
+            and type(redstone.setBundledOutput) == "function"
+        addStartupResult("MORE RED", redstoneOk and "OK" or "WARN",
+            redstoneOk and "bundled redstone API available" or "bundled redstone API unavailable")
+    else
+        addStartupResult("MORE RED", "WARN", "no bundled outputs configured")
+    end
+
+    local keycards = config.keycards or {}
+    if keycards.enabled == true then
+        local readerName = keycards.reader
+        local readerOk = type(readerName) == "string" and readerName ~= ""
+            and peripheral.isPresent(readerName)
+            and peripheral.getType(readerName) == "rfid_reader"
+        addStartupResult("KEYCARD READER", readerOk and "OK" or "WARN",
+            readerOk and readerName or "configured reader unavailable")
+        addStartupResult("KEYCARD CRYPTO", keycardPublicKey and "OK" or "WARN",
+            keycardPublicKey and "public key loaded" or tostring(keycardCryptoError or "public key unavailable"))
+    else
+        addStartupResult("KEYCARD", "WARN", "access control disabled")
+    end
+
+    if not startupIntegrityOk then
+        auto:setEnabled(false)
+        reactor:scram("FILE INTEGRITY FAILURE", true)
+        moreRed:setSignal("emergencyStop", true)
+        moreRed:setSignal("emergencyCoolant", true)
+        logger:error("Startup blocked by file integrity check: " .. integrityDetail)
+    end
+
+    for _, entry in ipairs(monitors) do
+        local ok, err = pcall(drawStartupReport, entry)
+        if not ok then logger:error("Startup report failed [" .. entry.name .. "]: " .. tostring(err)) end
+    end
+end
+
 local function drawTurnOff(entry)
     local m = entry.object
     local w, h = m.getSize()
@@ -1606,8 +1783,8 @@ local function displayLoop()
     while true do
         if not systemLoaded then
             for _, entry in ipairs(monitors) do
-                local ok, err = pcall(drawLoading, entry)
-                if not ok then logger:error("Loading screen failed [" .. entry.name .. "]: " .. tostring(err)) end
+                local ok, err = pcall(drawStartupReport, entry)
+                if not ok then logger:error("Startup report failed [" .. entry.name .. "]: " .. tostring(err)) end
             end
         else
             if latestData and os.clock()-lastTelemetry>(config.telemetryTimeout or 1) then
@@ -1629,7 +1806,8 @@ local function displayLoop()
     end
 end
 
-logger:info("SCADA started with "..#monitors.." display(s)")
-systemLoaded = true
+runStartupChecks()
+logger:info("SCADA startup checks finished with "..#startupResults.." result(s)")
+systemLoaded = startupIntegrityOk
 parallel.waitForAll(safetyLoop,infoLoop,powerLoop,autoLoop,displayLoop,
 touchHandler,cardHandler,function() alarm:run() end)
