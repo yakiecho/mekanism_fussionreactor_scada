@@ -437,29 +437,19 @@ local function renderMain(entry,data)
             if panelRole=="viewer" then
                 buttonRow(h-5,{{"LOCK","LOCK",colors.gray}})
             else
-                -- Reactor state and computer restart are grouped together.
-                local startLabel = data and data.status and "STOP" or "START"
-                local startAction = startLabel
+                -- Main operation group: reactor start/stop beside computer reboot.
                 local runControls = {
-                    {startLabel,startAction,data and data.status and colors.red or colors.green}
+                    {data and data.status and "STOP" or "START",
+                        data and data.status and "STOP" or "START",
+                        data and data.status and colors.red or colors.green}
                 }
                 if panelRole=="admin" then
                     runControls[#runControls+1]={"REBOOT","REBOOT",colors.orange}
                 end
-                buttonRow(h-7,runControls,2,math.min(w-1, rightX-2))
-
-                -- Automation and access controls have their own group.
-                local modeControls = {
-                    {auto.enabled and "AUTO ON" or "AUTO","AUTO",auto.enabled and colors.lime or colors.blue},
-                    {"LOCK","LOCK",colors.gray}
-                }
-                if panelRole=="admin" and reactor.emergency then
-                    modeControls[#modeControls+1]={"RESET","RESET",colors.red}
-                end
-                if panelRole=="admin" then
-                    modeControls[#modeControls+1]={"SETTINGS","SYSTEM_SETTINGS",colors.blue}
-                end
-                buttonRow(h-5,modeControls)
+                runControls[#runControls+1]={auto.enabled and "AUTO ON" or "AUTO",
+                    "AUTO",auto.enabled and colors.lime or colors.blue}
+                runControls[#runControls+1]={"LOCK","LOCK",colors.gray}
+                buttonRow(h-5,runControls)
 
                 -- Burn-rate / control-rod adjustments are visually isolated.
                 buttonRow(h-3,{
@@ -468,15 +458,21 @@ local function renderMain(entry,data)
                     {"-20","BURN:-20",colors.orange},{"+20","BURN:20",colors.green}
                 })
 
+                -- Administrative maintenance actions stay on the bottom row.
                 if panelRole=="admin" then
-                    if pendingSystemAction then
-                        buttonRow(h-1,{
-                            {"CONFIRM "..string.upper(pendingSystemAction),"CONFIRM_SYSTEM",colors.red},
-                            {"CANCEL","CANCEL_SYSTEM",colors.gray}
-                        })
-                    else
-                        buttonRow(h-1,{{"SHUTDOWN","SHUTDOWN",colors.red}})
+                    local systemControls = {}
+                    if reactor.emergency then
+                        systemControls[#systemControls+1]={"RESET","RESET",colors.red}
                     end
+                    if pendingSystemAction then
+                        systemControls[#systemControls+1]={"CONFIRM "..string.upper(pendingSystemAction),
+                            "CONFIRM_SYSTEM",colors.red}
+                        systemControls[#systemControls+1]={"CANCEL","CANCEL_SYSTEM",colors.gray}
+                    else
+                        systemControls[#systemControls+1]={"SETTINGS","SYSTEM_SETTINGS",colors.blue}
+                        systemControls[#systemControls+1]={"SHUTDOWN","SHUTDOWN",colors.red}
+                    end
+                    buttonRow(h-1,systemControls)
                 end
             end
         else
