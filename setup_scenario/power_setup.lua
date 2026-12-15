@@ -2,10 +2,10 @@ local ui = dofile("/SCADA/ui.lua")
 package.path = "/SCADA/?.lua;" .. package.path
 
 local config = dofile("/SCADA/config.lua")
-local PowerGridManager = require("PowerGridManager")
+local MekanismPowerManager = require("MekanismPowerManager")
 
 config.power = type(config.power) == "table" and config.power or {}
-config.power.gauges = type(config.power.gauges) == "table" and config.power.gauges or {}
+config.power.gauges = nil
 config.power.emergencyTanks = type(config.power.emergencyTanks) == "table"
     and config.power.emergencyTanks or {}
 config.power.controlledTurbines = type(config.power.controlledTurbines) == "table"
@@ -14,11 +14,11 @@ config.moreRed = type(config.moreRed) == "table" and config.moreRed or {}
 config.moreRed.outputs = type(config.moreRed.outputs) == "table"
     and config.moreRed.outputs or {}
 
-local manager = PowerGridManager:new(config)
+local manager = MekanismPowerManager:new(config)
 local snapshot = manager:poll()
 local devices = snapshot.devices or {}
 local selected, scroll = 1, 0
-local feedback = "Select a detected peripheral to configure its role."
+local feedback = "Select a detected Mekanism peripheral to configure it."
 local feedbackColor = ui.theme.blue
 
 local function isEmergencyTank(name)
@@ -42,30 +42,12 @@ local function scan()
     snapshot = manager:poll()
     devices = snapshot.devices or {}
     selected, scroll = 1, 0
-    feedback = "Peripheral scan completed: " .. tostring(#devices) .. " device(s)."
+    feedback = "Mekanism scan completed: " .. tostring(#devices) .. " device(s)."
     feedbackColor = ui.theme.green
 end
 
 local function configureDevice(device)
-    if device.kind == "power_gauge" then
-        local current = config.power.gauges[device.name] or "observe"
-        local role, accepted = ui.selectList(
-            "POWER GAUGE ROLE",
-            device.name .. "  |  Assign this reading to a power-flow category.",
-            {
-                {label="SOURCE  |  generator output", value="source"},
-                {label="LOAD  |  network consumption", value="load"},
-                {label="OBSERVE  |  display only", value="observe"}
-            },
-            current,
-            false
-        )
-        if accepted then
-            config.power.gauges[device.name] = role
-            feedback = device.name .. " assigned as " .. string.upper(role)
-            feedbackColor = ui.theme.green
-        end
-    elseif device.kind == "mekanism_turbine" then
+    if device.kind == "mekanism_turbine" then
         local current = config.power.controlledTurbines[device.name] == true and "yes" or "no"
         local choice, accepted = ui.selectList(
             "INDUSTRIAL TURBINE CONTROL",
@@ -102,12 +84,7 @@ local function configureDevice(device)
     else
         local details = "Peripheral type: " .. tostring(device.peripheralType) ..
             "\nDetected as: " .. tostring(device.kind)
-        if device.kind == "powergrid_battery" then
-            details = details .. "\nEnergy: " .. tostring(device.energy or "N/A") ..
-                "\nCapacity: " .. tostring(device.capacity or "N/A") ..
-                "\nCharge: " .. (device.chargePercent and
-                    string.format("%.1f%%", device.chargePercent * 100) or "N/A")
-        elseif device.kind == "mekanism_turbine" then
+        if device.kind == "mekanism_turbine" then
             details = details .. "\nProduction: " .. tostring(device.production or "N/A") ..
                 " J/t\nSteam: " .. (device.steamPercent and
                     string.format("%.1f%%", device.steamPercent * 100) or "N/A")
@@ -292,8 +269,8 @@ end
 while true do
     ui.clear()
     local w, h = term.getSize()
-    ui.title("MEKANISM FISSION SCADA  /  POWER TOPOLOGY")
-    ui.panel(2, 3, w - 2, h - 5, "CONNECTED POWER / FLUID PERIPHERALS")
+    ui.title("MEKANISM FISSION SCADA  /  MEKANISM DEVICE MANAGER")
+    ui.panel(2, 3, w - 2, h - 5, "CONNECTED MEKANISM POWER / FLUID PERIPHERALS")
 
     local visible = math.max(1, h - 9)
     local maxScroll = math.max(0, #devices - visible)
@@ -302,7 +279,7 @@ while true do
     if selected > scroll + visible then scroll = selected - visible end
     scroll = math.max(0, math.min(maxScroll, scroll))
 
-    ui.label(4, 4, "POWER GRID GAUGES: SOURCE / LOAD / OBSERVE", ui.theme.cyan)
+    ui.label(4, 4, "MEKANISM GENERATION / MACHINES / STORAGE / FLUID", ui.theme.cyan)
     if #devices == 0 then
         ui.label(4, 6, "No supported peripherals detected.", ui.theme.orange)
         ui.label(4, 7, "Connect devices through a wired modem and rescan.", ui.theme.textDark)
@@ -311,21 +288,19 @@ while true do
             local index = i + scroll
             local device = devices[index]
             local extra = ""
-            if device.kind == "power_gauge" then
-                extra = "  [" .. string.upper(tostring(config.power.gauges[device.name] or "observe")) .. "]"
-            elseif device.kind == "fluid_tank" then
+            if device.kind == "fluid_tank" then
                 extra = isEmergencyTank(device.name) and "  [COOLANT RESERVE]" or "  [TANK]"
-            elseif device.kind == "mekanism_turbine" or device.kind == "mekanism_generator" then
-                extra = "  [" .. tostring(device.production or "N/A") .. " J/t]"
-            elseif device.kind == "mekanism_consumer" then
-                extra = "  [" .. tostring(device.energyUsage or "N/A") .. " J/t]"
             elseif device.kind == "mekanism_turbine" then
                 local controlled = config.power.controlledTurbines[device.name] == true
                 extra = "  [" .. (device.steamPercent and
                     string.format("STEAM %.0f%%", device.steamPercent * 100) or "STEAM N/A") ..
                     " / " .. tostring(device.dumpingMode or "N/A") ..
                     (controlled and " / CONTROL" or " / MONITOR") .. "]"
-            elseif device.kind == "powergrid_battery" then
+            elseif device.kind == "mekanism_generator" then
+                extra = "  [" .. tostring(device.production or "N/A") .. " J/t]"
+            elseif device.kind == "mekanism_consumer" then
+                extra = "  [" .. tostring(device.energyUsage or "N/A") .. " J/t]"
+            elseif device.kind == "mekanism_energy_storage" then
                 extra = "  [" .. (device.chargePercent and
                     string.format("%.0f%%", device.chargePercent * 100) or "N/A") .. "]"
             end
