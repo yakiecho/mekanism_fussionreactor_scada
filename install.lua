@@ -68,7 +68,7 @@ local function drawProgress(stage, detail, current, total, message)
     writeAt(x + 2, y + 3, tostring(detail or ""),
         colors.lightGray, colors.gray, panelW - 4)
     if panelH >= 9 then
-        writeAt(x + 2, y + panelH - 3, "CDN  /  jsDelivr",
+        writeAt(x + 2, y + panelH - 3, "SOURCE  /  GitHub or jsDelivr",
             colors.lightGray, colors.gray, panelW - 4)
     end
 
@@ -112,51 +112,6 @@ local function requestJson(url, label)
     return data
 end
 
-local function safeRelativePath(path)
-    if type(path) ~= "string" or path == "" then return false end
-    if path:sub(1, 1) == "/" or path:find("\\", 1, true) or path:find(":", 1, true) then
-        return false
-    end
-    for part in path:gmatch("[^/]+") do
-        if part == "" or part == "." or part == ".." then return false end
-    end
-    return true
-end
-
-local function validateManifest(data)
-    if type(data) ~= "table" or tonumber(data.schemaVersion) ~= 1 then
-        error("Unsupported CDN manifest schema", 0)
-    end
-    if type(data.version) ~= "string" or type(data.build) ~= "number" then
-        error("CDN manifest has no valid version/build", 0)
-    end
-    if type(data.sourceRef) ~= "string" or not data.sourceRef:match("^[%da-fA-F]+$") or #data.sourceRef ~= 40 then
-        error("CDN manifest has an invalid source commit", 0)
-    end
-    if type(data.files) ~= "table" or #data.files == 0 then
-        error("CDN manifest contains no files", 0)
-    end
-
-    local seen, foundSha = {}, false
-    for _, item in ipairs(data.files) do
-        if type(item) ~= "table" or not safeRelativePath(item.path) then
-            error("CDN manifest contains an unsafe file path", 0)
-        end
-        if seen[item.path] then
-            error("Duplicate file in CDN manifest: " .. item.path, 0)
-        end
-        if type(item.sha256) ~= "string" or not item.sha256:match("^[%da-fA-F]+$") or #item.sha256 ~= 64 then
-            error("Invalid SHA-256 for " .. item.path, 0)
-        end
-        if type(item.size) ~= "number" or item.size < 0 then
-            error("Invalid file size for " .. item.path, 0)
-        end
-        seen[item.path] = true
-        if item.path == "sha256.lua" then foundSha = true end
-    end
-
-    if not foundSha then error("CDN manifest is missing sha256.lua", 0) end
-end
 
 local function writeFile(path, value)
     local directory = fs.getDir(path)
@@ -176,20 +131,6 @@ local function writeFile(path, value)
     end
 end
 
-local function downloadFile(item, index, total)
-    drawProgress("DOWNLOADING FILES", item.path, index - 1, total)
-    local body = requestBody(baseUrl .. item.path, "CDN download failed: " .. item.path)
-
-    if #body ~= item.size then
-        error("Size mismatch for " .. item.path, 0)
-    end
-    if type(sha256) ~= "function" or sha256(body) ~= string.lower(item.sha256) then
-        error("SHA-256 mismatch for " .. item.path, 0)
-    end
-
-    writeFile(fs.combine(STAGING_DIR, item.path), body)
-    drawProgress("DOWNLOADING FILES", item.path, index, total)
-end
 
 local function backupConfig()
     if fs.exists(CONFIG_BACKUP) then fs.delete(CONFIG_BACKUP) end
