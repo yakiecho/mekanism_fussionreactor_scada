@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import re
 import sys
@@ -69,7 +70,11 @@ def main() -> int:
     for path in runtime_paths:
         if not (ROOT / path).is_file():
             raise RuntimeError(f"Runtime file listed in install.lua does not exist: {path}")
-        files.append({"path": path})
+        entry = {
+            "path": path,
+            "sha256": hashlib.sha256((ROOT / path).read_bytes()).hexdigest(),
+        }
+        files.append(entry)
 
     changelog = args.changelog or current.get("changelog", [])
     metadata = {
