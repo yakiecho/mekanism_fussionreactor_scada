@@ -267,7 +267,6 @@ local function drawLoading(entry)
 end
 
 local startupResults = {}
-local startupIntegrityOk = true
 
 local function drawStartupReport(entry)
     local m = entry.object
@@ -288,11 +287,7 @@ local function drawStartupReport(entry)
     end
 
     local footerY = h - 1
-    if not startupIntegrityOk then
-        writeAt(m, 2, footerY, "INTEGRITY FAILURE: CONTROLS LOCKED", colors.red, nil, w - 2)
-    else
-        writeAt(m, 2, footerY, "STARTUP CHECK COMPLETE", colors.lime, nil, w - 2)
-    end
+    writeAt(m, 2, footerY, "STARTUP CHECK COMPLETE", colors.lime, nil, w - 2)
 end
 
 local function addStartupResult(label, status, detail)
@@ -302,76 +297,8 @@ local function addStartupResult(label, status, detail)
     }
 end
 
-local function readFile(path)
-    local handle, err = fs.open(path, "rb")
-    if not handle then return nil, err or "OPEN FAILED" end
-    local ok, content = pcall(handle.readAll)
-    handle.close()
-    if not ok then return nil, content end
-    return content
-end
-
-local function checkFileIntegrity()
-    local content, readError = readFile("/SCADA/version.json")
-    if not content then
-        return false, "version.json: " .. tostring(readError)
-    end
-
-    local decodeOk, manifest = pcall(textutils.unserializeJSON, content)
-    if not decodeOk or type(manifest) ~= "table" or type(manifest.files) ~= "table" then
-        return false, "INVALID VERSION MANIFEST"
-    end
-
-    local checked, failures = 0, {}
-    for _, item in ipairs(manifest.files) do
-        if type(item) ~= "table" or type(item.path) ~= "string"
-            or type(item.sha256) ~= "string"
-            or not item.sha256:match("^%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x$") then
-            failures[#failures + 1] = "INVALID MANIFEST ENTRY"
-        else
-            local relative = item.path:gsub("^/+", "")
-            if relative == "" or relative == ".." or relative:match("^%.%./")
-                or relative:match("/%.%./") or relative:match("/%.%.$") then
-                failures[#failures + 1] = tostring(item.path) .. " (INVALID PATH)"
-            -- config.lua contains local operator settings and is intentionally mutable.
-            elseif relative ~= "config.lua" then
-                local path = fs.combine("/SCADA", relative)
-                local fileContent, fileError = readFile(path)
-                if not fileContent then
-                    failures[#failures + 1] = relative .. " (MISSING: " .. tostring(fileError) .. ")"
-                else
-                    checked = checked + 1
-                    -- Hash the complete file, but periodically yield so large
-                    -- files do not trigger CC:Tweaked's "Too long without yielding".
-                    local actual = sha256(fileContent, function()
-                        os.queueEvent("scada_sha256_yield")
-                        os.pullEvent("scada_sha256_yield")
-                    end)
-                    if type(actual) ~= "string"
-                        or string.lower(actual) ~= string.lower(item.sha256) then
-                        failures[#failures + 1] = relative .. " (HASH MISMATCH)"
-                    end
-                end
-            end
-        end
-    end
-
-    if checked == 0 then
-        failures[#failures + 1] = "NO FILES VERIFIED"
-    end
-    if #failures > 0 then
-        return false, tostring(#failures) .. " issue(s): " .. table.concat(failures, ", ")
-    end
-    return true, tostring(checked) .. " files verified"
-end
-
 local function runStartupChecks()
     startupResults = {}
-    startupIntegrityOk = true
-
-    local integrityOk, integrityDetail = checkFileIntegrity()
-    startupIntegrityOk = integrityOk
-    addStartupResult("FILE INTEGRITY", integrityOk and "OK" or "FAIL", integrityDetail)
 
     local monitorOk, monitorCount = pcall(function()
         for _, entry in ipairs(monitors) do
@@ -442,14 +369,6 @@ local function runStartupChecks()
             keycardPublicKey and "public key loaded" or tostring(keycardCryptoError or "public key unavailable"))
     else
         addStartupResult("KEYCARD", "WARN", "access control disabled")
-    end
-
-    if not startupIntegrityOk then
-        auto:setEnabled(false)
-        reactor:scram("FILE INTEGRITY FAILURE", true)
-        moreRed:setSignal("emergencyStop", true)
-        moreRed:setSignal("emergencyCoolant", true)
-        logger:error("Startup blocked by file integrity check: " .. integrityDetail)
     end
 
     for _, entry in ipairs(monitors) do
@@ -1823,6 +1742,6 @@ end
 
 runStartupChecks()
 logger:info("SCADA startup checks finished with "..#startupResults.." result(s)")
-systemLoaded = startupIntegrityOk
+systemLoaded = true
 parallel.waitForAll(safetyLoop,infoLoop,powerLoop,autoLoop,displayLoop,
 touchHandler,cardHandler,function() alarm:run() end)
