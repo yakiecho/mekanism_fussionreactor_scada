@@ -189,6 +189,17 @@ local function getManifestHashes(manifest)
     return hashes
 end
 
+local function hasManifestHashChanges(remote, localVersion)
+    local localHashes = getManifestHashes(localVersion)
+    for _, item in ipairs(remote.files or {}) do
+        local localHash = localHashes[item.path]
+        if localHash == nil or localHash ~= string.lower(item.sha256) then
+            return true
+        end
+    end
+    return false
+end
+
 local function updateFromManifest(remote, localVersion, source)
     if type(remote.files) ~= "table" then error("version.json has no files list", 0) end
     local changed = {}
@@ -274,7 +285,8 @@ local function run()
     local hasNewRelease = isNewer(remote, localVersion)
     local manifestChanged = tonumber(remote.manifest_version or 0) ~=
         tonumber(localVersion.manifest_version or 0)
-    if not hasNewRelease and not manifestChanged then
+    local manifestHashesChanged = hasManifestHashChanges(remote, localVersion)
+    if not hasNewRelease and not manifestChanged and not manifestHashesChanged then
         print("SCADA is up to date: " .. localVersion.version ..
             " (" .. tostring(localVersion.version_code) .. "), build " .. localVersion.build)
         cache.lastCheck = now
