@@ -64,15 +64,11 @@ SCADA also checks for an unexpected running reactor. If the reactor reports runn
 
 AUTO adjusts burn rate while the reactor is already running under SCADA control. AUTO does not start the reactor.
 
-Control priority is given to resource and safety conditions:
+AUTO calculates a complete burn-rate target on every control cycle instead of changing the setpoint by a fixed step. Temperature error and the configured gain determine the initial target. Resource buffers then apply proportional limits: low coolant/fuel reserves and nearly full waste, heated-coolant or turbine-steam buffers reduce the target continuously. An empty reserve or a completely full output buffer produces a zero target. The most restrictive resource limit wins.
 
-- Low reactor coolant or emergency coolant reserve reduces burn.
-- High heated-coolant buffer, turbine steam buffer or waste level reduces burn.
-- Low fuel reserve reduces burn.
-- When resource levels are safe, burn rate follows the configured target temperature and deadband.
-- Optional power balancing reduces burn when connected Mekanism generation is higher than machine consumption and storage is high. It raises burn when consumption exceeds generation and storage is low.
+Optional Mekanism power balancing adjusts the calculated target using measured generation and machine load. It reduces production when generation exceeds demand and storage is high. It increases production when demand exceeds generation and storage is low. If measured load is idle and storage is high, AUTO calculates a zero target. Resource constraints always override a power deficit.
 
-Power balancing is optional. Enable it only when the scanned generators, turbines, machines and storage devices belong to the same electrical system. Peripheral discovery does not reveal the physical cable topology.
+Power balancing is optional. Enable it only when the scanned generators, turbines, machines and storage devices belong to the same electrical system. Peripheral discovery does not reveal the physical cable topology. AUTO never starts a stopped reactor.
 
 Common AUTO settings in `config.lua`:
 
@@ -80,7 +76,7 @@ Common AUTO settings in `config.lua`:
 | --- | --- |
 | `autoTargetTemperature` | Target reactor temperature in °C |
 | `autoDeadband` | Temperature range where AUTO does not adjust burn |
-| `autoBurnStep` | Burn-rate adjustment per control step |
+| `autoTemperatureGain` | Burn-rate correction per degree of temperature error |
 | `autoCoolantWarn` | Reactor coolant threshold |
 | `autoEmergencyCoolantWarn` | Emergency reserve coolant threshold |
 | `autoFuelWarn` | Fuel reserve threshold |

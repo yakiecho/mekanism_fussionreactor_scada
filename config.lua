@@ -16,7 +16,7 @@ return {
   update = true,
   updateSource = "jsdelivr",
   maxPinAttempts = 3,
-  autoBurnStep = 0.1,
+  autoTemperatureGain = 0.01,
   autoDeadband = 15,
   systemSetupPrompted = false,
   safetyInterval = 0.2,

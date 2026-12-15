@@ -91,12 +91,12 @@ local pages = {
     {
         id = "AUTO",
         title = "AUTOMATIC CONTROL",
-        description = "Target temperature and burn-rate adjustment steps.",
+        description = "Calculated burn-rate setpoint from temperature, resources and power demand.",
         fields = {
             {label="Auto control enabled on startup", path={"autoEnabled"}, kind="toggle"},
             {label="Target temperature (C)", path={"autoTargetTemperature"}, kind="number", min=0, max=100000, step=10},
             {label="Temperature deadband (C)", path={"autoDeadband"}, kind="number", min=0, max=100000, step=1},
-            {label="Automatic burn-rate step", path={"autoBurnStep"}, kind="number", min=0.001, max=100000, step=0.05},
+            {label="Temperature control gain", path={"autoTemperatureGain"}, kind="number", min=0.0001, max=1, step=0.001},
             {label="Manual burn-rate step", path={"burnStep"}, kind="number", min=0.001, max=100000, step=0.05},
             {label="Automatic controller interval (s)", path={"autoInterval"}, kind="number", min=0.1, max=60, step=0.1},
         }
@@ -149,7 +149,7 @@ local function normalizeConfig()
     config.maxWaste = tonumber(config.maxWaste) or 0.9
     config.maxDamage = tonumber(config.maxDamage) or 0
     config.burnStep = tonumber(config.burnStep) or 0.1
-    config.autoBurnStep = tonumber(config.autoBurnStep) or 0.1
+    config.autoTemperatureGain = tonumber(config.autoTemperatureGain) or 0.01
     config.alarmRepeats = tonumber(config.alarmRepeats) or 2
     config.alarmFile = config.alarmFile or "SCADA/alarm2.dfpwm"
     config.logFile = config.logFile or "SCADA/events.log"

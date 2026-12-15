@@ -1,9 +1,13 @@
 {
   "version": "1.4.8",
   "version_code": 148,
-  "build": 15,
+  "build": 16,
   "date": "2026-12-15",
   "changelog": [
+    "Replace fixed-step AUTO with a calculated burn-rate setpoint",
+    "Scale burn rate against coolant, fuel, waste, heated-coolant and turbine-steam buffers",
+    "Calculate power demand balancing from generation/load ratio and storage state",
+    "Add temperature control gain to system setup and remove automatic burn-step setting",
     "Store release metadata and the complete runtime file manifest in version.json",
     "Remove the separate version/manifest.json file and directory",
     "Restore a version metadata generator that fills the runtime file list from install.lua",
@@ -15,8 +19,8 @@
     "Remove unused generator and machine-load sections from the Power monitor",
     "Display Induction Matrix stored energy, capacity, and charge level with red-to-green indication"
   ],
-  "manifest_version": 2,
-  "description": "Unified release metadata and runtime file manifest in version.json.",
+  "manifest_version": 3,
+  "description": "Calculated AUTO burn-rate control with proportional resource limits and power balancing.",
   "files": [
     {
       "path": "AlarmManager.lua",
@@ -26,9 +30,9 @@
     },
     {
       "path": "AutoController.lua",
-      "revision": 14,
-      "version_code": 147,
-      "build": 14
+      "revision": 15,
+      "version_code": 148,
+      "build": 16
     },
     {
       "path": "Base64.lua",
@@ -104,9 +108,9 @@
     },
     {
       "path": "config.lua",
-      "revision": 14,
-      "version_code": 147,
-      "build": 14
+      "revision": 15,
+      "version_code": 148,
+      "build": 16
     },
     {
       "path": "lib/ccryptolib/LICENSE",
@@ -218,9 +222,9 @@
     },
     {
       "path": "setup_scenario/system_setup.lua",
-      "revision": 14,
-      "version_code": 147,
-      "build": 14
+      "revision": 15,
+      "version_code": 148,
+      "build": 16
     },
     {
       "path": "setup_scenario/welcome.lua",
@@ -248,9 +252,9 @@
     },
     {
       "path": "version.json",
-      "revision": 15,
+      "revision": 16,
       "version_code": 148,
-      "build": 15
+      "build": 16
     }
   ]
 }
