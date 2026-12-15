@@ -1,6 +1,7 @@
 -- SCADA manifest-based updater.
 -- The remote manifest is the only metadata request needed to decide whether to update.
 local config = dofile("/SCADA/config.lua")
+dofile("/SCADA/sha256.lua")
 
 local USER, REPO, BRANCH = "yakiecho", "mekanism_fussionreactor_scada", "main"
 local INSTALL_DIR = "/SCADA"
@@ -203,8 +204,13 @@ local function updateFromManifest(remote, localVersion, source)
             local url = baseUrl .. path .. "?v=" ..
                 tostring(remote.manifest_version) .. "-" .. tostring(remote.build)
             local body = requestBody(url)
-            -- Write directly to the destination. No staging copy and no hash pass,
-            -- keeping peak disk usage low on standard 1 MB CC:Tweaked computers.
+            if type(item.sha256) == "string" then
+                local actualHash = sha256(body)
+                if actualHash ~= item.sha256 then
+                    error("SHA-256 mismatch for " .. path ..
+                        ": expected " .. item.sha256 .. ", received " .. tostring(actualHash), 0)
+                end
+            end
             writeFile(fs.combine(INSTALL_DIR, path), body)
             sleep(0)
         end
@@ -220,8 +226,8 @@ local function updateFromManifest(remote, localVersion, source)
     cache.lastCheck = os.epoch("utc")
     cache.manifestVersion = tonumber(remote.manifest_version) or 0
     cache.version = remote.version
-    cache.versionCode = metadata.version_code
-    cache.build = metadata.build
+    cache.versionCode = remote.version_code
+    cache.build = remote.build
     saveCache(cache)
 
     local obsolete = INSTALL_DIR .. "/PowerGridManager.lua"
