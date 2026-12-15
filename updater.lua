@@ -1,7 +1,6 @@
 -- SCADA manifest-based updater.
 -- The remote manifest is the only metadata request needed to decide whether to update.
 local config = dofile("/SCADA/config.lua")
-dofile("/SCADA/sha256.lua")
 
 local USER, REPO, BRANCH = "yakiecho", "mekanism_fussionreactor_scada", "main"
 local INSTALL_DIR = "/SCADA"
@@ -188,25 +187,23 @@ local function showRelease(remote, localVersion)
     return string.lower((read() or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
-local function readLocalHash(path)
-    local fullPath = fs.combine(INSTALL_DIR, path)
-    if not fs.exists(fullPath) or fs.isDir(fullPath) then return nil end
-    local file = fs.open(fullPath, "r")
-    if not file then return nil end
-    local body = file.readAll()
-    file.close()
-    return sha256(body)
+local function getManifestHashes(manifest)
+    local hashes = {}
+    for _, item in ipairs(type(manifest.files) == "table" and manifest.files or {}) do
+        if type(item) == "table" and type(item.path) == "string"
+            and type(item.sha256) == "string" then
+            hashes[item.path] = string.lower(item.sha256)
+        end
+    end
+    return hashes
 end
 
-local function hasRuntimeHashChanges(remote)
-    if type(remote.files) ~= "table" then return false end
-    for _, item in ipairs(remote.files) do
-        if type(item) == "table" and type(item.path) == "string" then
-            local actualHash = readLocalHash(item.path)
-            if actualHash == nil or
-                (type(item.sha256) == "string" and actualHash ~= item.sha256) then
-                return true
-            end
+local function hasManifestHashChanges(remote, localVersion)
+    local localHashes = getManifestHashes(localVersion)
+    for _, item in ipairs(remote.files or {}) do
+        local localHash = localHashes[item.path]
+        if localHash == nil or localHash ~= string.lower(item.sha256) then
+            return true
         end
     end
     return false
@@ -215,15 +212,18 @@ end
 local function updateFromManifest(remote, localVersion, source)
     if type(remote.files) ~= "table" then error("version.json has no files list", 0) end
     local changed = {}
+    local localHashes = getManifestHashes(localVersion)
 
     for _, item in ipairs(remote.files) do
         if type(item) ~= "table" or not validPath(item.path) then
             error("Manifest contains an invalid file path", 0)
         end
 
-        local actualHash = readLocalHash(item.path)
-        local needsUpdate = actualHash == nil or actualHash ~= item.sha256
-        if needsUpdate then changed[#changed + 1] = item end
+        local recordedHash = localHashes[item.path]
+        local remoteHash = string.lower(item.sha256)
+        if recordedHash == nil or recordedHash ~= remoteHash then
+            changed[#changed + 1] = item
+        end
     end
 
     if #changed == 0 then
@@ -242,13 +242,6 @@ local function updateFromManifest(remote, localVersion, source)
             local url = baseUrl .. path .. "?v=" ..
                 tostring(remote.manifest_version) .. "-" .. tostring(remote.build)
             local body = requestBody(url)
-            if type(item.sha256) == "string" then
-                local actualHash = sha256(body)
-                if actualHash ~= item.sha256 then
-                    error("SHA-256 mismatch for " .. path ..
-                        ": expected " .. item.sha256 .. ", received " .. tostring(actualHash), 0)
-                end
-            end
             writeFile(fs.combine(INSTALL_DIR, path), body)
             sleep(0)
         end
@@ -304,9 +297,8 @@ local function run()
     local hasNewRelease = isNewer(remote, localVersion)
     local manifestChanged = tonumber(remote.manifest_version or 0) ~=
         tonumber(localVersion.manifest_version or 0)
-    local runtimeHashesChanged = hasRuntimeHashChanges(remote)
-
-    if not hasNewRelease and not manifestChanged and not runtimeHashesChanged then
+    local manifestHashesChanged = hasManifestHashChanges(remote, localVersion)
+    if not hasNewRelease and not manifestChanged and not manifestHashesChanged then
         print("SCADA is up to date: " .. localVersion.version ..
             " (" .. tostring(localVersion.version_code) .. "), build " .. localVersion.build)
         cache.lastCheck = now
