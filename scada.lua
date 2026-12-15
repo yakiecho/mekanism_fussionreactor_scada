@@ -1,5 +1,5 @@
 local config = dofile("/SCADA/config.lua")
-package.path = "/SCADA/?.lua;" .. package.path
+shell.setDir("/SCADA")
 
 if config.setupComplete ~= true then
     shell.run("/SCADA/setup_scenario/welcome.lua")
@@ -837,81 +837,60 @@ local function renderPower(entry, data)
     m.setTextColor(colors.white)
     m.clear()
 
-    drawHeader(m, "MEKANISM POWER / LIVE SCHEME",
-        "INDUSTRIAL TURBINES  |  INDUCTION MATRICES  |  LIVE TELEMETRY")
+    drawHeader(m, "MEKANISM POWER / LIVE TELEMETRY",
+        "GENERATION  |  TURBINES  |  MATRIX  |  STORAGE")
 
     local energy = latestEnergy or {}
     local mek = energy.mek or {}
     local devices = energy.devices or {}
+    local peripheralConfig = (config.power and config.power.peripherals) or {}
 
-    local function n(value, decimals)
+    local function compact(value, unit)
         if type(value) ~= "number" then return "N/A" end
-        return string.format("%." .. tostring(decimals or 0) .. "f", value)
+        local absolute = math.abs(value)
+        local suffixes = {"", "K", "M", "G", "T", "P", "E"}
+        local index = 1
+        while absolute >= 1000 and index < #suffixes do
+            value = value / 1000
+            absolute = absolute / 1000
+            index = index + 1
+        end
+        local number
+        if index == 1 or absolute >= 100 then
+            number = string.format("%.0f", value)
+        elseif absolute >= 10 then
+            number = string.format("%.1f", value)
+        else
+            number = string.format("%.2f", value)
+        end
+        return number .. suffixes[index] .. (unit or "")
     end
+
     local function line(y, value, color)
         if y >= 3 and y < h - 1 then
             writeAt(m, 2, y, value, color or colors.lightGray, nil, w - 2)
         end
     end
-    local function drawProgress(y, label, current, maximum, percentValue, unit, color)
-        local ratio = type(percentValue) == "number" and percentValue or nil
-        if ratio == nil and type(current) == "number" and type(maximum) == "number" and maximum > 0 then
-            ratio = current / maximum
-        end
-
-        local barWidth = math.max(5, math.min(14, math.floor(w * 0.25)))
-        local barX = 14
-        writeAt(m, 2, y, label, colors.lightGray, nil, 11)
-        if ratio == nil then
-            drawBar(m, barX, y, barWidth, 0, colors.gray)
-            writeAt(m, barX + barWidth + 1, y, "N/A", colors.gray, nil,
-                math.max(1, w - barX - barWidth - 1))
-            return
-        end
-        ratio = math.max(0, math.min(1, ratio))
-        drawBar(m, barX, y, barWidth, ratio, color)
-        local valueText = n(current) .. "/" .. n(maximum) .. (unit or "") ..
-            "  " .. n(ratio * 100) .. "%"
-        writeAt(m, barX + barWidth + 1, y, valueText, colors.white, nil,
-            math.max(1, w - barX - barWidth - 1))
-    end
 
     local state = not data and "NO TELEMETRY" or
         (reactor.emergency and "SCRAM" or (data.status and "RUNNING" or "STANDBY"))
     line(3, "[REACTOR] " .. state .. "  TEMP " ..
-        (data and n(data.temperature, 1) or "N/A") .. " C  BURN " ..
-        (data and n(data.actualBurnRate, 2) or "N/A") .. " mB/t",
+        (data and string.format("%.1f", data.temperature or 0) or "N/A") .. " C  BURN " ..
+        (data and string.format("%.2f", data.actualBurnRate or 0) or "N/A") .. " mB/t",
         reactor.emergency and colors.red or (data and data.status and colors.lime or colors.orange))
 
-    line(4, "[FISSION REACTOR] ---- STEAM ----> [INDUSTRIAL TURBINES] ---- J/t ----> [POWER NETWORK]",
-        colors.cyan)
-    line(5, "INDUSTRIAL TURBINES " .. tostring(mek.turbineCount or 0) ..
-        "  OUTPUT " .. n(mek.turbineProduction) .. " J/t", colors.lime)
-
-    local consumerCount = tonumber(mek.consumerCount) or 0
-    line(6, "MACHINE LOAD SENSORS " .. tostring(consumerCount) ..
-        "  CONSUMPTION " .. (consumerCount > 0 and n(mek.consumption) .. " J/t" or "N/A"),
-        colors.orange)
-
-    local balance
-    if consumerCount > 0 and type(mek.production) == "number"
-        and type(mek.consumption) == "number" then
-        balance = mek.production - mek.consumption
-    end
-    line(7, "MEK BALANCE " .. (balance and n(balance) or "N/A") .. " J/t", colors.cyan)
-    line(8, "INDUCTION MATRICES " .. tostring(mek.matrixCount or 0) ..
-        "  TOTAL IN " .. n(mek.matrixInput) .. " J/t  TOTAL OUT " ..
-        n(mek.matrixOutput) .. " J/t", colors.cyan)
-
-    local storage = mek.storage or {}
-    local storageText = {}
-    for i = 1, math.min(2, #storage) do
-        storageText[#storageText + 1] = tostring(storage[i].name) .. " " ..
-            (storage[i].chargePercent and n(storage[i].chargePercent * 100) .. "%" or "N/A")
-    end
-    line(9, "MEK STORAGE " .. tostring(#storage) .. "  " ..
-        (#storageText > 0 and table.concat(storageText, " | ") or "NO METERED STORAGE") ..
-        "  |  RESERVE TANKS " .. tostring(energy.reserveCoolantCount or 0), colors.lightGray)
+    line(4, "POWER BALANCE  |  MEKANISM PERIPHERAL TELEMETRY", colors.cyan)
+    line(5, "GENERATORS  " .. tostring(mek.generatorCount or 0) ..
+        "  OUT " .. compact(mek.generatorProduction, " FE/t"), colors.lime)
+    line(6, "TURBINES  " .. tostring(mek.turbineCount or 0) ..
+        "  OUT " .. compact(mek.turbineProduction, " FE/t"), colors.cyan)
+    line(7, "MACHINE LOADS  " .. tostring(mek.consumerCount or 0) ..
+        "  USE " .. compact(mek.consumption, " FE/t"), colors.orange)
+    line(8, "MATRIX  " .. tostring(mek.matrixCount or 0) ..
+        "  IN " .. compact(mek.matrixInput, " FE/t") ..
+        "  OUT " .. compact(mek.matrixOutput, " FE/t"), colors.cyan)
+    line(9, "ENERGY STORAGE  " .. tostring(#(mek.storage or {})) ..
+        "  |  RESERVE TANKS  " .. tostring(energy.reserveCoolantCount or 0), colors.lightGray)
 
     local moreRedStatus = {}
     for _, name in ipairs({"emergencyStop", "emergencyCoolant", "steamBypass"}) do
@@ -921,53 +900,95 @@ local function renderPower(entry, data)
                 (stateValue == nil and "IDLE" or (stateValue and "ON" or "OFF"))
         end
     end
-    line(10, "MORE RED " .. (#moreRedStatus > 0 and table.concat(moreRedStatus, "  ") or "NOT CONFIGURED"),
+    line(10, "MORE RED  " .. (#moreRedStatus > 0 and table.concat(moreRedStatus, "  ") or "NOT CONFIGURED"),
         colors.orange)
 
     local entries = {}
     for _, device in ipairs(devices) do
-        if device.kind == "mekanism_turbine" then
-            entries[#entries + 1] = {kind = "turbine", device = device}
-        elseif device.kind == "induction_matrix" then
-            entries[#entries + 1] = {kind = "matrix", device = device}
+        local settings = peripheralConfig[device.name]
+        local visibleByDefault = device.kind ~= "peripheral"
+        local showDevice = type(settings) == "table" and settings.show ~= false
+            or settings == nil and visibleByDefault
+        if showDevice then
+            local displayName = type(settings) == "table" and
+                tostring(settings.displayName or "") or ""
+            if displayName == "" then displayName = tostring(device.name) end
+
+            local kind = tostring(device.kind or "peripheral")
+            local shortKind, metric, buffer = "OTHER", "", ""
+            if kind == "mekanism_turbine" then
+                shortKind = "TURB"
+                metric = "OUT " .. compact(device.production, " FE/t")
+                buffer = "STM " .. (type(device.steamPercent) == "number" and
+                    string.format("%.0f%%", device.steamPercent * 100) or "N/A")
+                if type(device.steamAmount) == "number" and type(device.steamCapacity) == "number" then
+                    buffer = buffer .. " " .. compact(device.steamAmount) .. "/" ..
+                        compact(device.steamCapacity) .. "B"
+                end
+                if type(device.energyPercent) == "number" then
+                    buffer = buffer .. " E " .. string.format("%.0f%%", device.energyPercent * 100)
+                end
+            elseif kind == "induction_matrix" then
+                shortKind = "MATRIX"
+                metric = "IN " .. compact(device.lastInput) .. " OUT " .. compact(device.lastOutput)
+                buffer = "ENERGY " .. (type(device.chargePercent) == "number" and
+                    string.format("%.0f%%", device.chargePercent * 100) or "N/A")
+            elseif kind == "mekanism_generator" then
+                shortKind = "GEN"
+                metric = "OUT " .. compact(device.production, " FE/t")
+            elseif kind == "mekanism_consumer" then
+                shortKind = "LOAD"
+                metric = "USE " .. compact(device.energyUsage, " FE/t")
+            elseif kind == "mekanism_energy_storage" then
+                shortKind = "STORE"
+                metric = compact(device.energy) .. "/" .. compact(device.capacity)
+                buffer = type(device.chargePercent) == "number" and
+                    string.format("%.0f%%", device.chargePercent * 100) or ""
+            elseif kind == "mekanism_boiler" then
+                shortKind = "BOILER"
+                metric = "BOIL " .. compact(device.boilRate, " mB/t")
+                buffer = type(device.steamPercent) == "number" and
+                    string.format("STM %.0f%%", device.steamPercent * 100) or ""
+            elseif kind == "fluid_tank" then
+                shortKind = "TANK"
+                metric = "FLUID " .. (type(device.filledPercent) == "number" and
+                    string.format("%.0f%%", device.filledPercent * 100) or "N/A")
+                buffer = device.emergency and "RESERVE" or ""
+            end
+            entries[#entries + 1] = {
+                name = displayName,
+                kind = shortKind,
+                metric = metric,
+                buffer = buffer
+            }
         end
     end
 
-    local firstY = 11
+    local firstY = 12
     local visibleRows = math.max(1, h - firstY - 2)
-    local perPage = math.max(1, math.floor(visibleRows / 4))
-    local pageCount = math.max(1, math.ceil(#entries / perPage))
+    local pageCount = math.max(1, math.ceil(#entries / visibleRows))
     local page = math.max(1, math.min(pageCount, tonumber(powerPages[side]) or 1))
     powerPages[side], powerPageCounts[side] = page, pageCount
 
-    local firstIndex = (page - 1) * perPage + 1
-    local lastIndex = math.min(#entries, firstIndex + perPage - 1)
+    local nameWidth = math.max(9, math.min(16, math.floor(w * 0.32)))
+    local typeX = nameWidth + 3
+    local metricX = typeX + 8
+    line(11, "DEVICE" .. string.rep(" ", math.max(1, nameWidth - 6)) ..
+        "TYPE     TELEMETRY / BUFFER", colors.white)
+
     if #entries == 0 then
-        line(firstY, "NO INDUSTRIAL TURBINES OR INDUCTION MATRICES DETECTED", colors.orange)
+        line(firstY, "NO POWER PERIPHERALS DETECTED", colors.orange)
     else
-        local y = firstY
+        local firstIndex = (page - 1) * visibleRows + 1
+        local lastIndex = math.min(#entries, firstIndex + visibleRows - 1)
         for index = firstIndex, lastIndex do
             local item = entries[index]
-            local device = item.device
-            if item.kind == "turbine" then
-                line(y, "TURBINE  " .. tostring(device.name) ..
-                    "  MODE " .. tostring(device.dumpingMode or "N/A"), colors.cyan)
-                writeAt(m, 2, y + 1, "STEAM INPUT  " .. n(device.steamInputRate) .. " B/t",
-                    colors.blue, nil, w - 2)
-                drawProgress(y + 2, "STEAM BUFFER", device.steamAmount, device.steamCapacity,
-                    device.steamPercent, " B", colors.blue)
-                drawProgress(y + 3, "POWER OUTPUT", device.production, device.maxProduction,
-                    nil, " J/t", colors.lime)
-            else
-                line(y, "INDUCTION MATRIX  " .. tostring(device.name), colors.cyan)
-                writeAt(m, 2, y + 1, "INPUT  " .. n(device.lastInput) .. " J/t",
-                    colors.lime, nil, w - 2)
-                writeAt(m, 2, y + 2, "OUTPUT " .. n(device.lastOutput) .. " J/t",
-                    colors.orange, nil, w - 2)
-                drawProgress(y + 3, "ENERGY", device.energy, device.capacity,
-                    device.chargePercent, " J", colors.cyan)
-            end
-            y = y + 4
+            local y = firstY + index - firstIndex
+            writeAt(m, 2, y, item.name, colors.white, nil, nameWidth)
+            writeAt(m, typeX, y, item.kind, colors.cyan, nil, 7)
+            local rest = item.metric
+            if item.buffer ~= "" then rest = rest .. "  " .. item.buffer end
+            writeAt(m, metricX, y, rest, colors.lightGray, nil, math.max(1, w - metricX))
         end
     end
 
@@ -978,7 +999,7 @@ local function renderPower(entry, data)
     writeAt(m, math.max(22, w - 20), h - 1,
         "PAGE " .. tostring(page) .. "/" .. tostring(pageCount),
         colors.lightGray, nil, math.max(1, w - math.max(22, w - 20) + 1))
-    writeAt(m, 2, h, "DEVICES " .. tostring(#devices) ..
+    writeAt(m, 2, h, "DEVICES " .. tostring(#entries) ..
         "  |  AUTO " .. (auto.enabled and "ON" or "OFF") ..
         "  |  " .. tostring(auto.lastReason or "IDLE"), colors.lightGray, nil, w - 2)
 end

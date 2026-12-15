@@ -739,9 +739,12 @@ function ui.message(title, message, color)
         end
 
         ui.button(math.floor((w - 10) / 2) + 1, y + boxH - 2, 10, "OK", ui.theme.green, true, "MESSAGE_OK")
-        ui.status("Click OK to continue", ui.theme.blue)
-        local _, _, cx, cy = os.pullEvent("mouse_click")
-        if ui.getButton(cx, cy) == "MESSAGE_OK" then return end
+        ui.status("ENTER or click OK to continue", ui.theme.blue)
+        local event, key, cx, cy = os.pullEvent()
+        if event == "mouse_click" and ui.getButton(cx, cy) == "MESSAGE_OK" then return end
+        if event == "key" and keys and (key == keys.enter or key == keys.numPadEnter or key == keys.space) then
+            return
+        end
     end
 end
 

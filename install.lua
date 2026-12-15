@@ -202,7 +202,7 @@ end
 
 local function installStartup()
     local startupCode = [[
-package.path = "/SCADA/?.lua;" .. package.path
+shell.setDir("/SCADA")
 print("Starting SCADA...")
 
 local config = dofile("/SCADA/config.lua")

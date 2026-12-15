@@ -1,7 +1,6 @@
 local Crypto = {}
 
 local LIB_ROOT = "/SCADA/lib/"
-package.path = LIB_ROOT .. "?.lua;" .. LIB_ROOT .. "?/init.lua;" .. package.path
 
 local PRIVATE_PATH = "/SCADA/private/keycard_private.hex"
 local PUBLIC_PATH = "/SCADA/private/keycard_public.hex"
@@ -13,13 +12,25 @@ local random
 local function loadLibrary()
     if ed25519 and random then return end
 
+    local previousDir
+    if shell and type(shell.dir) == "function" and type(shell.setDir) == "function" then
+        previousDir = shell.dir()
+        shell.setDir(LIB_ROOT)
+    end
     local ok, result = pcall(require, "ccryptolib.ed25519")
+    if previousDir then shell.setDir(previousDir) end
     if not ok then
         error("CCryptoLib Ed25519 is unavailable: " .. tostring(result))
     end
     ed25519 = result
 
+    previousDir = nil
+    if shell and type(shell.dir) == "function" and type(shell.setDir) == "function" then
+        previousDir = shell.dir()
+        shell.setDir(LIB_ROOT)
+    end
     local randomOk, randomResult = pcall(require, "ccryptolib.random")
+    if previousDir then shell.setDir(previousDir) end
     if not randomOk then
         error("CCryptoLib random module is unavailable: " .. tostring(randomResult))
     end

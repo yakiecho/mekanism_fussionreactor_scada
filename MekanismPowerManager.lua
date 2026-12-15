@@ -34,7 +34,9 @@ end
 
 local function readStackAmount(device, method)
     local ok, stack = call(device, method)
-    if not ok or type(stack) ~= "table" then return nil end
+    if not ok then return nil end
+    if finite(stack) then return stack end
+    if type(stack) ~= "table" then return nil end
     local amount = tonumber(stack.amount or stack.count or stack.stored)
     if finite(amount) then return amount end
     return nil
@@ -123,12 +125,15 @@ function MekanismPowerManager:poll()
             local record = {name = name, peripheralType = peripheralType or "unknown"}
             local kind
             local lowerName = string.lower(name)
-            local isInductionPort = lowerName:find("inductionPort", 1, true) ~= nil
-            local isTurbineValve = lowerName:find("turbineValve", 1, true) ~= nil
-            local isBoilerValve = lowerName:find("boilerValve", 1, true) ~= nil
-            local isMekanismPeripheral = type(peripheralType) == "string"
-                and (peripheralType:match("^mekanism:") ~= nil
-                    or peripheralType:match("^mekanismgenerators:") ~= nil)
+            local lowerType = string.lower(tostring(peripheralType or ""))
+            local isInductionPort = lowerName:find("inductionport", 1, true) ~= nil
+                or lowerType:find("induction_port", 1, true) ~= nil
+            local isTurbineValve = lowerName:find("turbinevalve", 1, true) ~= nil
+                or lowerType:find("turbine_valve", 1, true) ~= nil
+            local isBoilerValve = lowerName:find("boilervalve", 1, true) ~= nil
+                or lowerType:find("boiler_valve", 1, true) ~= nil
+            local isMekanismPeripheral = lowerType:match("^mekanism:") ~= nil
+                or lowerType:match("^mekanismgenerators:") ~= nil
 
             -- Multiblock telemetry is exposed through functional ports and valves.
             local production = readNumber(device, "getProductionRate")
@@ -141,9 +146,17 @@ function MekanismPowerManager:poll()
             end
             local steamInput = readNumber(device, "getLastSteamInputRate")
             local flowRate = readNumber(device, "getFlowRate")
-            local isTurbine = isMekanismPeripheral and not isBoilerValve
-                and (isTurbineValve or steamPercent ~= nil or steamInput ~= nil or flowRate ~= nil
-                    or (hasMethod(device, "getDumpingMode") and hasMethod(device, "getMaxFlowRate")))
+            -- Advanced Peripherals and native Mekanism expose the same turbine methods
+            -- under different peripheral namespaces. Identify turbines by their API
+            -- signature, not namespace alone (which also excludes valid wrappers).
+            local isTurbine = not isBoilerValve and (
+                isTurbineValve
+                or (steamPercent ~= nil and steamInput ~= nil
+                    and hasMethod(device, "getDumpingMode"))
+                or (steamPercent ~= nil and flowRate ~= nil
+                    and hasMethod(device, "getMaxFlowRate")
+                    and hasMethod(device, "getProductionRate"))
+            )
 
             if isInductionPort then
                 record.isInductionPort = true
@@ -158,6 +171,14 @@ function MekanismPowerManager:poll()
                 record.steamPercent = steamPercent
                 record.steamAmount = steamAmount
                 record.steamCapacity = steamCapacity
+                record.energy = readNumber(device, "getEnergy")
+                record.energyCapacity = readNumber(device, "getEnergyCapacity")
+                    or readNumber(device, "getMaxEnergy")
+                record.energyPercent = percent(readNumber(device, "getEnergyFilledPercentage"))
+                if record.energyPercent == nil and record.energy ~= nil
+                    and record.energyCapacity and record.energyCapacity > 0 then
+                    record.energyPercent = record.energy / record.energyCapacity
+                end
                 record.steamInputRate = steamInput
                 record.flowRate = flowRate
                 record.maxFlowRate = readNumber(device, "getMaxFlowRate")
@@ -169,7 +190,9 @@ function MekanismPowerManager:poll()
                     snapshot.mek.production = snapshot.mek.production + math.max(0, production)
                 end
                 kind = record.kind
-            elseif production ~= nil and isMekanismPeripheral then
+            elseif production ~= nil and (isMekanismPeripheral
+                or (hasMethod(device, "getMaxProduction") and
+                    (hasMethod(device, "getFuel") or hasMethod(device, "getFuelFilledPercentage")))) then
                 record.kind = "mekanism_generator"
                 record.production = production
                 record.maxProduction = maxOutput
@@ -245,8 +268,9 @@ function MekanismPowerManager:poll()
                 (percent(readNumber(device, "getFilledPercentage")) or
                     (cableCapacity and cableCapacity > 0 and cableBuffer / cableCapacity or nil)) or nil
 
-            if storedEnergy ~= nil or storedPercent ~= nil
-                or (cableBuffer ~= nil and cableCapacity ~= nil) then
+            if record.kind ~= "mekanism_turbine" and record.kind ~= "induction_matrix"
+                and (storedEnergy ~= nil or storedPercent ~= nil
+                    or (cableBuffer ~= nil and cableCapacity ~= nil)) then
                 record.kind = record.kind or "mekanism_energy_storage"
                 record.energy = storedEnergy or cableBuffer
                 record.capacity = maxEnergy or cableCapacity
@@ -290,8 +314,10 @@ function MekanismPowerManager:poll()
                 tankCapacity = tankCapacity or readNumber(device, "getCapacity")
             end
 
-            if (hasFluidAPI or genericTank) and
-                (tankPercent ~= nil or tankCapacity ~= nil or tankStoredOk) then
+            local explicitlySelectedReserve = mapValue(self.config.power.emergencyTanks, name) == true
+            if (isMekanismPeripheral or explicitlySelectedReserve)
+                and (hasFluidAPI or genericTank)
+                and (tankPercent ~= nil or tankCapacity ~= nil or tankStoredOk) then
                 local tank = {
                     name = name,
                     peripheralType = peripheralType or "unknown",
@@ -314,7 +340,13 @@ function MekanismPowerManager:poll()
             end
 
             record.kind = record.kind or kind or "peripheral"
-            snapshot.devices[#snapshot.devices + 1] = record
+            -- Keep the power inventory scoped to Mekanism devices and recognized
+            -- Advanced Peripherals turbine wrappers. Unrelated mod peripherals may
+            -- expose similarly named methods but must not pollute the power monitor.
+            if isMekanismPeripheral or isTurbine or isInductionPort or isBoilerValve
+                or explicitlySelectedReserve then
+                snapshot.devices[#snapshot.devices + 1] = record
+            end
         end
     end
 

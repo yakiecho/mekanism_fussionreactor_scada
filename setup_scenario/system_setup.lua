@@ -157,19 +157,57 @@ end
 
 normalizeConfig()
 
-local function formatValue(field)
+local function displayValue(field)
     if field.kind == "pin" then return config.pin and "SET (HASHED)" or "NOT SET" end
     local value = getPath(field.path)
     if field.kind == "toggle" then return value and "ON" or "OFF" end
     if field.kind == "peripheral" or field.kind == "peripheral_any" then
         if value == nil or value == "" then return field.autoLabel or "AUTO DETECT" end
+        return tostring(value)
     end
+    if value == nil then return "NOT SET" end
+    return tostring(value)
+end
+
+local function editField(field)
+    if field.kind == "pin" then
+        local value, accepted = ui.textInput(
+            "CHANGE OPERATOR PIN",
+            "Enter a new numeric PIN (4-8 digits).",
+            "",
+            {numeric=true, maxLength=8, mask=true}
+        )
+        if accepted then
+            if #value < 4 then
+                ui.message("INVALID PIN", "The PIN must contain at least 4 digits.", ui.theme.red)
+                return
+            end
+            config.pin = sha256(value)
+        end
+        return
+    end
+
+    if field.kind == "toggle" then
+        local current = getPath(field.path) == true and "on" or "off"
+        local value, accepted = ui.selectList(
+            "CHANGE SETTING",
+            field.label,
+            {
+                {label="ENABLED", value="on"},
+                {label="DISABLED", value="off"}
+            },
+            current,
+            false
+        )
+        if accepted then setPath(field.path, value == "on") end
+        return
+    end
+
     if field.kind == "peripheral" or field.kind == "peripheral_any" then
         local options = {
             {label=field.autoLabel or "AUTO DETECT", value=""}
         }
-        local detected = listPeripherals(field.peripheralType)
-        if field.kind == "peripheral_any" then detected = listPeripherals(nil) end
+        local detected = listPeripherals(field.kind == "peripheral_any" and nil or field.peripheralType)
         for _, item in ipairs(detected) do options[#options + 1] = item end
 
         local current = tostring(getPath(field.path) or "")
@@ -178,12 +216,12 @@ local function formatValue(field)
             if tostring(item.value) == current then found = true break end
         end
         if not found then
-            options[#options + 1] = {label="Current: " .. current .. " (not detected)", value=current}
+            options[#options + 1] = {label="CURRENT: " .. current .. " (NOT DETECTED)", value=current}
         end
 
         local value, accepted = ui.selectList(
             "SELECT PERIPHERAL",
-            field.label .. "  |  detected devices",
+            field.label .. "  |  " .. tostring(#detected) .. " detected",
             options,
             current,
             true
@@ -198,14 +236,15 @@ local function formatValue(field)
     if field.path and field.path[1] == "autoTargetTemperature" then
         maximum = math.min(maximum, tonumber(config.maxTemperature) or maximum)
     end
+
     local value, accepted = ui.textInput(
         "EDIT SETTING",
         field.label .. "  |  allowed: " .. tostring(field.min or "any") ..
             " .. " .. tostring(maximum or "any"),
         tostring(current or ""),
         {
-            numeric = numeric,
-            maxLength = field.maxLength or (numeric and 12 or 64)
+            numeric=numeric,
+            maxLength=field.maxLength or (numeric and 12 or 64)
         }
     )
     if not accepted then return end
@@ -245,7 +284,7 @@ local function drawLanding()
     end
 end
 
-local function drawSettings(pageIndex, scroll)
+local function drawSettings(pageIndex, scroll, selectedField)
     local page = pages[pageIndex]
     local w, h = term.getSize()
     ui.clear()
@@ -270,85 +309,134 @@ local function drawSettings(pageIndex, scroll)
     local visible = math.max(1, h - 11)
     local maxScroll = math.max(0, #page.fields - visible)
     scroll = math.max(0, math.min(maxScroll, scroll))
+    selectedField = math.max(1, math.min(#page.fields, selectedField or 1))
 
     for i = 1, math.min(visible, #page.fields - scroll) do
         local index = i + scroll
         local field = page.fields[index]
-        local line = field.label .. "  :  " .. formatValue(field)
-        ui.button(4, 4 + i, w - 8, line, ui.theme.panelDark, true, "FIELD:" .. tostring(index))
+        local line = field.label .. "  :  " .. displayValue(field)
+        ui.button(4, 4 + i, w - 8, line,
+            index == selectedField and colors.blue or ui.theme.panelDark,
+            true, "FIELD:" .. tostring(index))
     end
 
-    ui.button(2, h - 4, 8, "UP", ui.theme.gray, scroll > 0, "SCROLL_UP")
-    ui.button(11, h - 4, 8, "DOWN", ui.theme.gray, scroll < maxScroll, "SCROLL_DOWN")
-    ui.label(22, h - 4, "Page " .. tostring(pageIndex) .. "/" .. tostring(#pages) ..
-        "  |  " .. tostring(#page.fields) .. " settings", ui.theme.textDark)
+    ui.button(2, h - 4, 7, "UP", ui.theme.gray, scroll > 0, "SCROLL_UP")
+    ui.button(10, h - 4, 7, "DOWN", ui.theme.gray, scroll < maxScroll, "SCROLL_DOWN")
+    ui.label(19, h - 4, "PAGE " .. tostring(pageIndex) .. "/" .. tostring(#pages), ui.theme.textDark)
 
-    ui.button(2, h - 2, 10, "CARD TOOL", ui.theme.orange, true, "CARD_TOOL")
-    ui.button(13, h - 2, 10, "DISPLAYS", ui.theme.blue, true, "DISPLAYS")
+    ui.button(2, h - 2, 7, "PREV", ui.theme.gray, pageIndex > 1, "PAGE_PREV")
+    ui.button(10, h - 2, 7, "NEXT", ui.theme.blue, pageIndex < #pages, "PAGE_NEXT")
+    ui.button(18, h - 2, 7, "CARD", ui.theme.orange, true, "CARD_TOOL")
+    ui.button(26, h - 2, 7, "MON", ui.theme.blue, true, "DISPLAYS")
     ui.button(w - 19, h - 2, 8, "CANCEL", ui.theme.red, true, "CANCEL")
     ui.button(w - 10, h - 2, 9, "SAVE", ui.theme.green, true, "SAVE")
-    ui.status("Select a setting to edit it. Changes are staged until SAVE.", ui.theme.blue)
+    ui.status("UP/DOWN select  |  ENTER edit  |  LEFT/RIGHT change page", ui.theme.blue)
 
-    return visible, maxScroll
+    return visible, maxScroll, selectedField
+end
+
+local function runChild(path, title)
+    local ok, result = pcall(shell.run, path)
+    if not ok or result == false then
+        ui.message(title or "SETUP ERROR", tostring(ok and "Child setup returned an error." or result), ui.theme.red)
+    end
+    config = dofile(CONFIG_PATH)
+    normalizeConfig()
 end
 
 local function editSettings()
-    local pageIndex = 1
-    local scroll = 0
+    local pageIndex, scroll, selectedField = 1, 0, 1
+    local keyCodes = keys or {}
 
     while true do
-        local visible, maxScroll = drawSettings(pageIndex, scroll)
-        local _, _, x, y = os.pullEvent("mouse_click")
-        local action = ui.getButton(x, y)
+        local visible, maxScroll
+        visible, maxScroll, selectedField = drawSettings(pageIndex, scroll, selectedField)
+        local event, a, b, d = os.pullEvent()
 
-        if action and action:sub(1, 4) == "TAB:" then
-            pageIndex = tonumber(action:sub(5)) or 1
-            scroll = 0
-        elseif action == "SCROLL_UP" then
-            scroll = math.max(0, scroll - visible)
-        elseif action == "SCROLL_DOWN" then
-            scroll = math.min(maxScroll, scroll + visible)
-        elseif action == "CARD_TOOL" then
-            shell.run("/SCADA/cardConfigurator.lua")
-            config = dofile(CONFIG_PATH)
-            normalizeConfig()
-        elseif action == "DISPLAYS" then
-            shell.run("/SCADA/setup_scenario/monitor_setup.lua")
-            config = dofile(CONFIG_PATH)
-            normalizeConfig()
-        elseif action == "CANCEL" then
-            config = dofile(CONFIG_PATH)
-            normalizeConfig()
-            return false
-        elseif action == "SAVE" then
-            if config.autoTargetTemperature > config.maxTemperature then
-                config.autoTargetTemperature = config.maxTemperature
+        if event == "key" then
+            if a == keyCodes.up then
+                selectedField = math.max(1, selectedField - 1)
+                if selectedField <= scroll then scroll = selectedField - 1 end
+            elseif a == keyCodes.down then
+                selectedField = math.min(#pages[pageIndex].fields, selectedField + 1)
+                if selectedField > scroll + visible then scroll = selectedField - visible end
+            elseif a == keyCodes.pageUp then
+                selectedField = math.max(1, selectedField - visible)
+                scroll = math.max(0, scroll - visible)
+            elseif a == keyCodes.pageDown then
+                selectedField = math.min(#pages[pageIndex].fields, selectedField + visible)
+                scroll = math.min(maxScroll, scroll + visible)
+            elseif a == keyCodes.enter then
+                editField(pages[pageIndex].fields[selectedField])
+            elseif a == keyCodes.left then
+                pageIndex = math.max(1, pageIndex - 1)
+                scroll, selectedField = 0, 1
+            elseif a == keyCodes.right then
+                pageIndex = math.min(#pages, pageIndex + 1)
+                scroll, selectedField = 0, 1
+            elseif a == keyCodes.escape then
+                config = dofile(CONFIG_PATH)
+                normalizeConfig()
+                return false
             end
-            config.systemSetupPrompted = true
-            saveConfig()
-            ui.message("CONFIGURATION SAVED", "System settings were saved to /SCADA/config.lua.", ui.theme.green)
-            return true
-        elseif action and action:sub(1, 6) == "FIELD:" then
-            local index = tonumber(action:sub(7))
-            local field = index and pages[pageIndex].fields[index]
-            if field then editField(field) end
+        elseif event == "mouse_click" then
+            local action = ui.getButton(b, d)
+            if action and action:sub(1, 4) == "TAB:" then
+                pageIndex = math.max(1, math.min(#pages, tonumber(action:sub(5)) or 1))
+                scroll, selectedField = 0, 1
+            elseif action == "PAGE_PREV" then
+                pageIndex = math.max(1, pageIndex - 1)
+                scroll, selectedField = 0, 1
+            elseif action == "PAGE_NEXT" then
+                pageIndex = math.min(#pages, pageIndex + 1)
+                scroll, selectedField = 0, 1
+            elseif action == "SCROLL_UP" then
+                scroll = math.max(0, scroll - visible)
+                selectedField = math.max(1, math.min(#pages[pageIndex].fields, scroll + 1))
+            elseif action == "SCROLL_DOWN" then
+                scroll = math.min(maxScroll, scroll + visible)
+                selectedField = math.max(1, math.min(#pages[pageIndex].fields, scroll + 1))
+            elseif action == "CARD_TOOL" then
+                runChild("/SCADA/cardConfigurator.lua", "CARD CONFIGURATION ERROR")
+            elseif action == "DISPLAYS" then
+                runChild("/SCADA/setup_scenario/monitor_setup.lua", "MONITOR SETUP ERROR")
+            elseif action == "CANCEL" then
+                config = dofile(CONFIG_PATH)
+                normalizeConfig()
+                return false
+            elseif action == "SAVE" then
+                if config.autoTargetTemperature > config.maxTemperature then
+                    config.autoTargetTemperature = config.maxTemperature
+                end
+                config.systemSetupPrompted = true
+                saveConfig()
+                ui.message("CONFIGURATION SAVED", "System settings were saved to /SCADA/config.lua.", ui.theme.green)
+                return true
+            elseif action and action:sub(1, 6) == "FIELD:" then
+                local index = tonumber(action:sub(7))
+                if index and pages[pageIndex].fields[index] then
+                    selectedField = index
+                    editField(pages[pageIndex].fields[index])
+                end
+            end
         end
     end
 end
 
 while true do
     drawLanding()
-    local _, _, x, y = os.pullEvent("mouse_click")
-    local action = ui.getButton(x, y)
+    local event, a, b, d = os.pullEvent()
+    local action
+    if event == "mouse_click" then action = ui.getButton(b, d) end
 
-    if action == "OPEN" then
+    if (action == "OPEN") or (event == "key" and a == (keys or {}).enter) then
         if editSettings() then return end
     elseif action == "SKIP" then
         config.systemSetupPrompted = true
         saveConfig()
         ui.message("SETUP SKIPPED", "Defaults were preserved. Run system_setup.lua later to configure the installation.", ui.theme.green)
         return
-    elseif action == "EXIT" then
+    elseif action == "EXIT" or (event == "key" and a == (keys or {}).escape) then
         return
     end
 end

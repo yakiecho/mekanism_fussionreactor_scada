@@ -1,7 +1,7 @@
 local ui = dofile("/SCADA/ui.lua")
 local codec = require("cc.base64")
 
-package.path = "/SCADA/?.lua;" .. package.path
+shell.setDir("/SCADA")
 local CONFIG_PATH = "/SCADA/config.lua"
 
 local Base64 = require("Base64")
