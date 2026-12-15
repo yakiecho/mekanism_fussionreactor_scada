@@ -14,6 +14,7 @@ return {
   autoStorageLow = 0.20,
   setupComplete = true,
   update = false,
+  updateSource = "jsdelivr",
   maxPinAttempts = 3,
   autoBurnStep = 0.1,
   autoDeadband = 15,

@@ -4,13 +4,13 @@ local REPO = "mekanism_fussionreactor_scada"
 local INSTALL_DIR = "SCADA"
 local STAGING_DIR = "SCADA.installing"
 local PREVIOUS_DIR = "SCADA.previous"
-local MANIFEST_URL = ("https://cdn.jsdelivr.net/gh/%s/%s@main/manifest.json"):format(USER, REPO)
-local CDN_FILE_BASE = ("https://cdn.jsdelivr.net/gh/%s/%s@"):format(USER, REPO)
 
 local CONFIG_FILE = fs.combine(INSTALL_DIR, "config.lua")
 local STAGING_CONFIG = fs.combine(STAGING_DIR, "config.lua")
 local CONFIG_BACKUP = "config_backup.lua"
-local GITHUB_API = ("https://api.github.com/repos/%s/%s/contents"):format(USER, REPO)
+local API_BASE = ("https://api.github.com/repos/%s/%s"):format(USER, REPO)
+local RAW_BASE = ("https://raw.githubusercontent.com/%s/%s/"):format(USER, REPO)
+local CDN_BASE = ("https://cdn.jsdelivr.net/gh/%s/%s@"):format(USER, REPO)
 local arguments = {...}
 local useGithub = false
 for _, argument in ipairs(arguments) do
@@ -18,8 +18,6 @@ for _, argument in ipairs(arguments) do
 end
 
 local files = {}
-local manifest
-local baseUrl
 
 local function setColors(fg, bg)
     term.setTextColor(fg or colors.white)
@@ -278,106 +276,118 @@ shell.run("/SCADA/scada.lua")
     writeFile("startup.lua", startupCode)
 end
 
-local function downloadGithubDirectory(apiUrl, currentPath)
-    drawProgress("GITHUB API", currentPath, #files, 0, "Downloading repository contents")
-    local entries = requestJson(apiUrl, "GitHub Contents API")
+local RUNTIME_FILES = {
+    ["AlarmManager.lua"] = true,
+    ["AutoController.lua"] = true,
+    ["Base64.lua"] = true,
+    ["FissionReactor.lua"] = true,
+    ["KeycardAuth.lua"] = true,
+    ["KeycardCrypto.lua"] = true,
+    ["KeycardDB.lua"] = true,
+    ["Logger.lua"] = true,
+    ["MekanismPowerManager.lua"] = true,
+    ["MoreRedControl.lua"] = true,
+    ["SafetyController.lua"] = true,
+    ["alarm.dfpwm"] = true,
+    ["alarm2.dfpwm"] = true,
+    ["cardConfigurator.lua"] = true,
+    ["config.lua"] = true,
+    ["lib/ccryptolib/LICENSE"] = true,
+    ["lib/ccryptolib/README.md"] = true,
+    ["lib/ccryptolib/blake3.lua"] = true,
+    ["lib/ccryptolib/chacha20.lua"] = true,
+    ["lib/ccryptolib/config.lua"] = true,
+    ["lib/ccryptolib/ed25519.lua"] = true,
+    ["lib/ccryptolib/internal/edwards25519.lua"] = true,
+    ["lib/ccryptolib/internal/fp.lua"] = true,
+    ["lib/ccryptolib/internal/fq.lua"] = true,
+    ["lib/ccryptolib/internal/hw.lua"] = true,
+    ["lib/ccryptolib/internal/mp.lua"] = true,
+    ["lib/ccryptolib/internal/packing.lua"] = true,
+    ["lib/ccryptolib/internal/sha512.lua"] = true,
+    ["lib/ccryptolib/internal/util.lua"] = true,
+    ["lib/ccryptolib/random.lua"] = true,
+    ["scada.lua"] = true,
+    ["setup_scenario/monitor_setup.lua"] = true,
+    ["setup_scenario/power_setup.lua"] = true,
+    ["setup_scenario/system_setup.lua"] = true,
+    ["setup_scenario/welcome.lua"] = true,
+    ["sha256.lua"] = true,
+    ["ui.lua"] = true,
+    ["updater.lua"] = true,
+    ["version.json"] = true,
+}
 
-    for _, item in ipairs(entries) do
-        local name = item.name or item.path
-        local path = fs.combine(currentPath, name)
-
-        if item.type == "dir" then
-            if not fs.exists(path) then fs.makeDir(path) end
-            downloadGithubDirectory(item.url, path)
-        elseif item.type == "file" then
-            local relativePath = path:sub(#STAGING_DIR + 2)
-            if relativePath ~= "install.lua" and relativePath ~= ".update" then
-                drawProgress("GITHUB DOWNLOAD", relativePath, #files, 0)
-                local downloadUrl = item.download_url or
-                    ("https://raw.githubusercontent.com/%s/%s/main/%s")
-                        :format(USER, REPO, relativePath)
-                local body = requestBody(
-                    downloadUrl .. "?v=" .. tostring(item.sha or ""),
-                    "GitHub download failed: " .. relativePath
-                )
-                writeFile(path, body)
-                files[#files + 1] = {path = relativePath}
-            end
+local function collectRepositoryFiles()
+    drawProgress("READING REPOSITORY", "Reading GitHub tree", 0, 0)
+    local commit = requestJson(API_BASE .. "/commits/main", "GitHub commit")
+    if type(commit.sha) ~= "string" or type(commit.commit) ~= "table"
+        or type(commit.commit.tree) ~= "table" or type(commit.commit.tree.sha) ~= "string" then
+        error("GitHub returned an invalid commit/tree response", 0)
+    end
+    local tree = requestJson(API_BASE .. "/git/trees/" .. commit.commit.tree.sha .. "?recursive=1",
+        "GitHub recursive tree")
+    if type(tree.tree) ~= "table" then error("GitHub tree response has no file list", 0) end
+    local result = {}
+    for _, entry in ipairs(tree.tree) do
+        if entry.type == "blob" and RUNTIME_FILES[entry.path] then
+            result[#result + 1] = {path = entry.path, sha = entry.sha, size = tonumber(entry.size) or 0}
         end
     end
+    if #result == 0 then error("GitHub returned no SCADA runtime files", 0) end
+    table.sort(result, function(a, b)
+        if a.path == "config.lua" then return true end
+        if b.path == "config.lua" then return false end
+        return a.path < b.path
+    end)
+    return commit.sha, result
+end
+
+local function downloadRepositoryFiles(source)
+    local sourceRef, entries = collectRepositoryFiles()
+    files = entries
+    local total = #entries
+    local baseUrl = source == "github" and (RAW_BASE .. sourceRef .. "/")
+        or (CDN_BASE .. sourceRef .. "/")
+    for index, item in ipairs(entries) do
+        drawProgress(source == "github" and "GITHUB DOWNLOAD" or "CDN DOWNLOAD",
+            item.path, index - 1, total, string.format("%d/%d files", index - 1, total))
+        local url = baseUrl .. item.path
+        if source == "github" then url = url .. "?v=" .. item.sha end
+        local body = requestBody(url, source .. " download failed: " .. item.path)
+        if item.size > 0 and #body ~= item.size then error("Size mismatch for " .. item.path, 0) end
+        writeFile(fs.combine(STAGING_DIR, item.path), body)
+        drawProgress(source == "github" and "GITHUB DOWNLOAD" or "CDN DOWNLOAD",
+            item.path, index, total, string.format("%d/%d files", index, total))
+        sleep(0)
+    end
+    return sourceRef
 end
 
 local function installFromGithub()
-    drawProgress("READING GITHUB", "Using the GitHub Contents API", 0, 0)
     if fs.exists(STAGING_DIR) then fs.delete(STAGING_DIR) end
     fs.makeDir(STAGING_DIR)
     backupConfig()
-
-    downloadGithubDirectory(GITHUB_API, STAGING_DIR)
-    if #files == 0 then error("GitHub repository returned no installable files", 0) end
-
+    downloadRepositoryFiles("github")
     migrateConfig()
     installStartup()
     swapInstallation()
-
     if fs.exists(CONFIG_BACKUP) then fs.delete(CONFIG_BACKUP) end
-    drawProgress("INSTALLATION COMPLETE", "GitHub API mode",
-        #files, #files, "Installed into /SCADA")
+    drawProgress("INSTALLATION COMPLETE", "GitHub source", #files, #files, "Installed into /SCADA")
     sleep(2)
 end
 
 local function installFromCdn()
-    drawProgress("READING CDN MANIFEST", "Connecting to jsDelivr", 0, 0)
-    manifest = requestJson(MANIFEST_URL, "jsDelivr manifest")
-    validateManifest(manifest)
-    baseUrl = CDN_FILE_BASE .. manifest.sourceRef .. "/"
-    files = manifest.files
-
     if fs.exists(STAGING_DIR) then fs.delete(STAGING_DIR) end
     fs.makeDir(STAGING_DIR)
     backupConfig()
-
-    table.sort(files, function(a, b)
-        if a.path == "sha256.lua" then return true end
-        if b.path == "sha256.lua" then return false end
-        return a.path < b.path
-    end)
-
-    local shaItem
-    for _, item in ipairs(files) do
-        if item.path == "sha256.lua" then shaItem = item; break end
-    end
-    if not shaItem then error("sha256.lua is missing from the manifest", 0) end
-
-    local shaBody = requestBody(baseUrl .. shaItem.path, "CDN download failed: sha256.lua")
-    if #shaBody ~= shaItem.size then error("Size mismatch for sha256.lua", 0) end
-    writeFile(fs.combine(STAGING_DIR, "sha256.lua"), shaBody)
-    local loaded, loadError = pcall(dofile, fs.combine(STAGING_DIR, "sha256.lua"))
-    if not loaded or type(sha256) ~= "function" then
-        error("Cannot initialize SHA-256 verifier: " .. tostring(loadError), 0)
-    end
-    if sha256(shaBody) ~= string.lower(shaItem.sha256) then
-        error("SHA-256 mismatch for sha256.lua", 0)
-    end
-
-    local total = #files
-    local completed = 1
-    drawProgress("DOWNLOADING FILES", "sha256.lua", completed, total)
-    for _, item in ipairs(files) do
-        if item.path ~= "sha256.lua" then
-            downloadFile(item, completed + 1, total)
-            completed = completed + 1
-        end
-    end
-
+    local sourceRef = downloadRepositoryFiles("jsdelivr")
     migrateConfig()
     installStartup()
     swapInstallation()
-
     if fs.exists(CONFIG_BACKUP) then fs.delete(CONFIG_BACKUP) end
-    drawProgress("INSTALLATION COMPLETE",
-        tostring(manifest.version) .. "  /  build " .. tostring(manifest.build),
-        total, total, "Installed into /SCADA")
+    drawProgress("INSTALLATION COMPLETE", "jsDelivr / " .. sourceRef:sub(1, 7),
+        #files, #files, "Installed into /SCADA")
     sleep(2)
 end
 

@@ -1,18 +1,19 @@
 {
-    "version": "1.4.6",
-    "build": 13,
-    "date": "2026-12-15",
-    "changelog": [
-        "Detect Mekanism multiblock telemetry through Induction Ports, Turbine Valves and Boiler Valves",
-        "Switch initial installation and updates to jsDelivr CDN",
-        "Add SHA-256 checksums and pinned commit downloads through a generated manifest",
-        "Preserve settings during CDN-based updates and remove obsolete modules",
-        "Restrict power telemetry and turbine control to Mekanism and Mekanism Generators",
-        "Remove Create Power Grid peripherals, gauges, and graph fields",
-        "Add Mekanism-only generator, Industrial Turbine, machine, matrix, storage and tank telemetry",
-        "Restore tracked Industrial Turbine dumping modes safely after selection changes",
-        "Add More Red bundled redstone interlocks for coolant and steam valves",
-        "SCRAM reactors activated outside SCADA control",
-        "Fix RFID payload extraction in keycard authorization"
-    ]
+  "version": "1.4.7",
+  "build": 14,
+  "date": "2026-12-15",
+  "changelog": [
+    "Replace manifest updates with Git Tree SHA tracking and configurable GitHub/jsDelivr transport",
+    "Detect Mekanism multiblock telemetry through Induction Ports, Turbine Valves and Boiler Valves",
+    "Switch initial installation and updates to jsDelivr CDN",
+    "Add SHA-256 checksums and pinned commit downloads through a generated manifest",
+    "Preserve settings during CDN-based updates and remove obsolete modules",
+    "Restrict power telemetry and turbine control to Mekanism and Mekanism Generators",
+    "Remove Create Power Grid peripherals, gauges, and graph fields",
+    "Add Mekanism-only generator, Industrial Turbine, machine, matrix, storage and tank telemetry",
+    "Restore tracked Industrial Turbine dumping modes safely after selection changes",
+    "Add More Red bundled redstone interlocks for coolant and steam valves",
+    "SCRAM reactors activated outside SCADA control",
+    "Fix RFID payload extraction in keycard authorization"
+  ]
 }
