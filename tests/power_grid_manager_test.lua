@@ -63,6 +63,11 @@ local devices = {
         getCapacity = function() return 4000 end,
         getStored = function() return {name="mekanism:water", amount=1000} end,
     },
+    mek_universal_cable = {
+        getBuffer = function() return 500 end,
+        getCapacity = function() return 1000 end,
+        getFilledPercentage = function() return 0.5 end,
+    },
 }
 
 local types = {
@@ -79,6 +84,7 @@ local types = {
     induction_matrix="mekanism:induction_matrix",
     mek_storage="mekanism:energy_storage",
     emergency_tank="mekanism:dynamic_tank",
+    mek_universal_cable="mekanism:universal_cable",
 }
 
 peripheral = {
@@ -108,8 +114,15 @@ assert(snapshot.mek.turbineProduction == 80)
 assert(snapshot.mek.consumption == 60)
 assert(snapshot.mek.consumerCount == 1)
 assert(#snapshot.mek.matrices == 1)
-assert(#snapshot.mek.storage == 1)
-assert(snapshot.mek.storage[1].chargePercent == 0.9)
+assert(#snapshot.mek.storage == 2,"Mekanism energy storage must include Universal Cable buffers")
+assert(snapshot.mek.storage[1].chargePercent == 0.9 or
+    snapshot.mek.storage[2].chargePercent == 0.9)
+local cableStorage
+for _, storage in ipairs(snapshot.mek.storage) do
+    if storage.name == "mek_universal_cable" then cableStorage = storage end
+end
+assert(cableStorage and cableStorage.chargePercent == 0.5)
+
 assert(snapshot.powerGrid.source == 100 and snapshot.powerGrid.sourceCount == 1)
 assert(snapshot.powerGrid.load == 30 and snapshot.powerGrid.loadCount == 1)
 assert(#snapshot.powerGrid.batteries == 1)
@@ -121,6 +134,6 @@ assert(snapshot.powerGrid.generatorClutches[1].rpm == 120)
 assert(snapshot.reserveCoolantCount == 1)
 assert(snapshot.reserveCoolantMinimumPercent == 0.25)
 assert(snapshot.tanks[1].emergency == true)
-assert(#snapshot.devices == 13)
+assert(#snapshot.devices == 14)
 
 print("PowerGridManager tests passed")
