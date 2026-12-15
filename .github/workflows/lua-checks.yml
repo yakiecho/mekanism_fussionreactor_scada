@@ -30,3 +30,12 @@ jobs:
 
       - name: Run UI coordinate and keyboard tests
         run: lua5.2 tests/ui_test.lua
+
+      - name: Run power peripheral telemetry tests
+        run: lua5.2 tests/power_grid_manager_test.lua
+
+      - name: Run automatic reactor control tests
+        run: lua5.2 tests/auto_controller_test.lua
+
+      - name: Run bundled redstone interlock tests
+        run: lua5.2 tests/more_red_test.lua
