@@ -5,7 +5,6 @@ local config = dofile("/SCADA/config.lua")
 local USER, REPO, BRANCH = "yakiecho", "mekanism_fussionreactor_scada", "main"
 local INSTALL_DIR = "/SCADA"
 local VERSION_FILE = INSTALL_DIR .. "/version.json"
-local MANIFEST_FILE = INSTALL_DIR .. "/version/manifest.json"
 local CACHE_FILE = INSTALL_DIR .. "/.update"
 local CONFIG_FILE = INSTALL_DIR .. "/config.lua"
 local CONFIG_BACKUP = "/config_backup.lua"
@@ -153,10 +152,15 @@ local function showRelease(remote, localVersion)
     return string.lower((read() or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
-local function updateFromManifest(remote, localVersion, localManifest, source)
-    if type(remote.files) ~= "table" then error("Manifest has no files list", 0) end
-    local localFiles = type(localManifest) == "table" and
-        type(localManifest.files) == "table" and localManifest.files or {}
+local function updateFromManifest(remote, localVersion, source)
+    if type(remote.files) ~= "table" then error("version.json has no files list", 0) end
+    local localFiles = {}
+    local hasLocalManifest = type(localVersion.files) == "table"
+    for _, item in ipairs(localVersion.files or {}) do
+        if type(item) == "table" and type(item.path) == "string" then
+            localFiles[item.path] = tonumber(item.revision)
+        end
+    end
     local oldCode = tonumber(localVersion.version_code) or versionNumber(localVersion.version)
     local oldBuild = tonumber(localVersion.build) or 0
     local changed = {}
@@ -166,13 +170,14 @@ local function updateFromManifest(remote, localVersion, localManifest, source)
             error("Manifest contains an invalid file path", 0)
         end
         local revision = tonumber(item.revision) or 0
-        local localRevision = tonumber(localFiles[item.path])
+        local localRevision = localFiles[item.path]
         local needsUpdate = not fs.exists(fs.combine(INSTALL_DIR, item.path))
-        if localRevision then
+        if localRevision ~= nil then
             needsUpdate = needsUpdate or revision > localRevision
+        elseif not hasLocalManifest then
+            -- Seed the unified manifest on the first update from an older install.
+            needsUpdate = true
         else
-            -- Migration from pre-manifest installations uses the installed
-            -- semantic version/build, not file hashes.
             local itemCode = tonumber(item.version_code) or oldCode
             local itemBuild = tonumber(item.build) or oldBuild
             needsUpdate = needsUpdate or itemCode > oldCode or
@@ -205,27 +210,11 @@ local function updateFromManifest(remote, localVersion, localManifest, source)
         migrateConfig()
     end
 
-    local fileRevisions = {}
-    for _, item in ipairs(remote.files) do
-        fileRevisions[item.path] = tonumber(item.revision) or 0
-    end
-    saveJson(MANIFEST_FILE, {
-        manifest_version = tonumber(remote.manifest_version) or 0,
-        version = remote.version,
-        version_code = tonumber(remote.version_code) or versionNumber(remote.version),
-        build = tonumber(remote.build) or 0,
-        files = fileRevisions
-    })
-
-    -- Update metadata last so an interrupted download is retried next startup.
-    local metadata = {
-        version = remote.version,
-        version_code = tonumber(remote.version_code) or versionNumber(remote.version),
-        build = tonumber(remote.build) or 0,
-        date = remote.date,
-        changelog = remote.changelog or {}
-    }
-    saveJson(VERSION_FILE, metadata)
+    -- Keep release metadata and the complete file manifest together.
+    -- Write version.json last so interrupted downloads are retried next startup.
+    remote.version_code = tonumber(remote.version_code) or versionNumber(remote.version)
+    remote.build = tonumber(remote.build) or 0
+    saveJson(VERSION_FILE, remote)
     local cache = loadCache()
     cache.lastCheck = os.epoch("utc")
     cache.manifestVersion = tonumber(remote.manifest_version) or 0
@@ -250,11 +239,11 @@ local function run()
 
     local source = string.lower(tostring(config.updateSource or "jsdelivr"))
     if source ~= "github" and source ~= "jsdelivr" then source = "jsdelivr" end
-    local manifestUrl = source == "github" and
-        (RAW_BASE .. "version/manifest.json") or
-        (CDN_BASE .. "version/manifest.json")
+    local versionUrl = source == "github" and
+        (RAW_BASE .. "version.json") or
+        (CDN_BASE .. "version.json")
     print("Checking for SCADA updates...")
-    local remote = decodeJson(requestBody(manifestUrl), "version/manifest.json")
+    local remote = decodeJson(requestBody(versionUrl), "version.json")
     if type(remote.manifest_version) ~= "number" or type(remote.files) ~= "table"
         or type(remote.version) ~= "string" then
         error("Remote manifest is missing required fields", 0)
@@ -262,10 +251,9 @@ local function run()
     remote.version_code = tonumber(remote.version_code) or versionNumber(remote.version)
 
     local localVersion = loadLocalVersion()
-    local localManifest = readJson(MANIFEST_FILE)
     local hasNewRelease = isNewer(remote, localVersion)
-    local manifestChanged = tonumber(remote.manifest_version) ~=
-        tonumber(localManifest and localManifest.manifest_version or 0)
+    local manifestChanged = tonumber(remote.manifest_version or 0) ~=
+        tonumber(localVersion.manifest_version or 0)
 
     if not hasNewRelease and not manifestChanged then
         print("SCADA is up to date: " .. localVersion.version ..
@@ -289,7 +277,7 @@ local function run()
         return
     end
 
-    updateFromManifest(remote, localVersion, localManifest, source)
+    updateFromManifest(remote, localVersion, source)
 end
 
 local ok, err = pcall(run)
