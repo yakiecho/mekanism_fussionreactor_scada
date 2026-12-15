@@ -1,0 +1,126 @@
+package.path = "./?.lua;" .. package.path
+
+local devices = {
+    pg_source = {
+        power = function() return 100 end,
+        rangePercentage = function() return 0.5 end,
+        maxRange = function() return 200 end,
+    },
+    pg_load = {
+        power = function() return 30 end,
+        rangePercentage = function() return 0.3 end,
+        maxRange = function() return 100 end,
+    },
+    battery = {
+        energy = function() return 750 end,
+        capacity = function() return 1000 end,
+        chargePercentage = function() return 0.75 end,
+        powerDraw = function() return 12 end,
+    },
+    voltage = {
+        voltage = function() return 120 end,
+        maxRange = function() return 240 end,
+    },
+    current = {
+        current = function() return 4 end,
+        maxRange = function() return 10 end,
+    },
+    meter = {
+        energy = function() return 5000 end,
+        maxRange = function() return 99999 end,
+    },
+    clutch = {
+        mode = function() return "CLUTCH" end,
+        load = function() return 0.65 end,
+        rpm = function() return 120 end,
+    },
+    mek_generator = {
+        getProductionRate = function() return 120 end,
+        getMaxOutput = function() return 200 end,
+    },
+    mek_turbine = {
+        getProductionRate = function() return 80 end,
+        getMaxProduction = function() return 100 end,
+        getSteamFilledPercentage = function() return 0.92 end,
+        getLastSteamInputRate = function() return 500 end,
+        getFlowRate = function() return 540 end,
+    },
+    mek_machine = {
+        getEnergyUsage = function() return 60 end,
+    },
+    induction_matrix = {
+        getLastInput = function() return 50 end,
+        getLastOutput = function() return 40 end,
+        getTransferCap = function() return 200 end,
+    },
+    mek_storage = {
+        getEnergy = function() return 900 end,
+        getMaxEnergy = function() return 1000 end,
+        getEnergyFilledPercentage = function() return 0.9 end,
+    },
+    emergency_tank = {
+        getFilledPercentage = function() return 0.25 end,
+        getCapacity = function() return 4000 end,
+        getStored = function() return {name="mekanism:water", amount=1000} end,
+    },
+}
+
+local types = {
+    pg_source="powergrid_power_gauge",
+    pg_load="powergrid_power_gauge",
+    battery="powergrid_battery",
+    voltage="powergrid_voltage_gauge",
+    current="powergrid_current_gauge",
+    meter="powergrid_energy_meter",
+    clutch="powergrid_generator_clutch",
+    mek_generator="mekanism:generators",
+    mek_turbine="mekanism:industrial_turbine",
+    mek_machine="mekanism:machine",
+    induction_matrix="mekanism:induction_matrix",
+    mek_storage="mekanism:energy_storage",
+    emergency_tank="mekanism:dynamic_tank",
+}
+
+peripheral = {
+    getNames = function()
+        local names = {}
+        for name in pairs(devices) do names[#names + 1] = name end
+        table.sort(names)
+        return names
+    end,
+    getType = function(name) return types[name] end,
+    wrap = function(name) return devices[name] end,
+}
+
+local PowerGridManager = require("PowerGridManager")
+local manager = PowerGridManager:new({
+    power = {
+        gauges = {pg_source="source",pg_load="load"},
+        emergencyTanks = {emergency_tank=true}
+    }
+})
+
+local snapshot = manager:poll()
+assert(snapshot.mek.production == 200,"Mekanism generation must include generators and turbines")
+assert(snapshot.mek.generatorCount == 1)
+assert(snapshot.mek.turbineCount == 1)
+assert(snapshot.mek.turbineProduction == 80)
+assert(snapshot.mek.consumption == 60)
+assert(snapshot.mek.consumerCount == 1)
+assert(#snapshot.mek.matrices == 1)
+assert(#snapshot.mek.storage == 1)
+assert(snapshot.mek.storage[1].chargePercent == 0.9)
+assert(snapshot.powerGrid.source == 100 and snapshot.powerGrid.sourceCount == 1)
+assert(snapshot.powerGrid.load == 30 and snapshot.powerGrid.loadCount == 1)
+assert(#snapshot.powerGrid.batteries == 1)
+assert(snapshot.powerGrid.batteries[1].chargePercent == 0.75)
+assert(snapshot.powerGrid.voltage[1].value == 120)
+assert(snapshot.powerGrid.current[1].value == 4)
+assert(snapshot.powerGrid.energyMeters[1].value == 5000)
+assert(snapshot.powerGrid.generatorClutches[1].rpm == 120)
+assert(snapshot.reserveCoolantCount == 1)
+assert(snapshot.reserveCoolantMinimumPercent == 0.25)
+assert(snapshot.tanks[1].emergency == true)
+assert(#snapshot.devices == 13)
+
+print("PowerGridManager tests passed")
