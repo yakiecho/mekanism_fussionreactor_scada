@@ -12,19 +12,25 @@ local random
 local function loadLibrary()
     if ed25519 and random then return end
 
-    local previousDir = shell.dir()
-    shell.setDir(LIB_ROOT)
+    local previousDir
+    if shell and type(shell.dir) == "function" and type(shell.setDir) == "function" then
+        previousDir = shell.dir()
+        shell.setDir(LIB_ROOT)
+    end
     local ok, result = pcall(require, "ccryptolib.ed25519")
-    shell.setDir(previousDir)
+    if previousDir then shell.setDir(previousDir) end
     if not ok then
         error("CCryptoLib Ed25519 is unavailable: " .. tostring(result))
     end
     ed25519 = result
 
-    previousDir = shell.dir()
-    shell.setDir(LIB_ROOT)
+    previousDir = nil
+    if shell and type(shell.dir) == "function" and type(shell.setDir) == "function" then
+        previousDir = shell.dir()
+        shell.setDir(LIB_ROOT)
+    end
     local randomOk, randomResult = pcall(require, "ccryptolib.random")
-    shell.setDir(previousDir)
+    if previousDir then shell.setDir(previousDir) end
     if not randomOk then
         error("CCryptoLib random module is unavailable: " .. tostring(randomResult))
     end
