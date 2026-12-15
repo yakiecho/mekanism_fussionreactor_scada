@@ -930,7 +930,7 @@ local function renderPower(entry, data)
 
     local firstY = 11
     local visibleRows = math.max(1, h - firstY - 2)
-    local perPage = math.max(1, math.floor(visibleRows / 3))
+    local perPage = math.max(1, math.floor(visibleRows / 4))
     local pageCount = math.max(1, math.ceil(#entries / perPage))
     local page = math.max(1, math.min(pageCount, tonumber(powerPages[side]) or 1))
     powerPages[side], powerPageCounts[side] = page, pageCount
@@ -947,21 +947,22 @@ local function renderPower(entry, data)
             if item.kind == "turbine" then
                 line(y, "TURBINE  " .. tostring(device.name) ..
                     "  MODE " .. tostring(device.dumpingMode or "N/A"), colors.cyan)
-                drawProgress(y + 1, "STEAM", device.steamAmount, device.steamCapacity,
+                writeAt(m, 2, y + 1, "STEAM INPUT  " .. n(device.steamInputRate) .. " B/t",
+                    colors.blue, nil, w - 2)
+                drawProgress(y + 2, "STEAM BUFFER", device.steamAmount, device.steamCapacity,
                     device.steamPercent, " B", colors.blue)
-                drawProgress(y + 2, "POWER OUT", device.production, device.maxProduction,
+                drawProgress(y + 3, "POWER OUTPUT", device.production, device.maxProduction,
                     nil, " J/t", colors.lime)
             else
                 line(y, "INDUCTION MATRIX  " .. tostring(device.name), colors.cyan)
-                writeAt(m, 2, y + 1, "INPUT " .. n(device.lastInput) .. " J/t",
-                    colors.lime, nil, math.floor((w - 3) / 2))
-                writeAt(m, math.floor(w / 2) + 1, y + 1,
-                    "OUTPUT " .. n(device.lastOutput) .. " J/t",
-                    colors.orange, nil, math.max(1, w - math.floor(w / 2) - 1))
-                drawProgress(y + 2, "ENERGY", device.energy, device.capacity,
+                writeAt(m, 2, y + 1, "INPUT  " .. n(device.lastInput) .. " J/t",
+                    colors.lime, nil, w - 2)
+                writeAt(m, 2, y + 2, "OUTPUT " .. n(device.lastOutput) .. " J/t",
+                    colors.orange, nil, w - 2)
+                drawProgress(y + 3, "ENERGY", device.energy, device.capacity,
                     device.chargePercent, " J", colors.cyan)
             end
-            y = y + 3
+            y = y + 4
         end
     end
 
