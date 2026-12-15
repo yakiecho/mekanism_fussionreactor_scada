@@ -49,6 +49,8 @@ dofile(shaFile)
 
 local panelLocked, pinBuffer = true, ""
 local panelRole, panelIdentity = nil, nil
+local pinChangeMode, pinChangeFirst = false, nil
+local pendingSystemAction = nil
 local failedPins, lockoutUntil = 0, 0
 local buttons, monitors = {}, {}
 local latestData, lastTelemetry = nil, 0
@@ -382,41 +384,81 @@ local function renderMain(entry,data)
         writeAt(m,rightX,6,"ACCESS LOCKED",colors.orange,nil,17)
         writeAt(m,rightX,7,"PIN: "..string.rep("*",#pinBuffer),colors.white,nil,17)
         local labels={"1","2","3","4","5","6","7","8","9","CLR","0","OK"}
-        local keyW=4
         for i,label in ipairs(labels) do
             local col=(i-1)%3
             local row=math.floor((i-1)/3)
-            drawButton(m,side,rightX+col*4,9+row*2,keyW,label,label,colors.gray)
+            drawButton(m,side,rightX+col*4,9+row*2,4,label,label,colors.gray)
         end
+    elseif pinChangeMode then
+        writeAt(m,rightX,6,"CHANGE PIN",colors.cyan,nil,17)
+        writeAt(m,rightX,7,pinChangeFirst and "CONFIRM NEW PIN" or "ENTER NEW PIN",colors.white,nil,17)
+        writeAt(m,rightX,8,string.rep("*",#pinBuffer),colors.lime,nil,17)
+        local labels={"1","2","3","4","5","6","7","8","9","CLR","0","OK"}
+        for i,label in ipairs(labels) do
+            local col=(i-1)%3
+            local row=math.floor((i-1)/3)
+            local action=label=="CLR" and "PIN_CLR" or (label=="OK" and "PIN_OK" or label)
+            drawButton(m,side,rightX+col*4,10+row*2,4,label,action,colors.gray)
+        end
+        writeAt(m,2,math.max(15,h-5),"PIN CHANGE  |  4-8 DIGITS, ENTER TWICE",colors.orange,nil,math.max(1,w-20))
     else
-        writeAt(m,rightX,6,"ROLE: "..string.upper(tostring(panelRole or "UNKNOWN")),
-            colors.cyan,nil,17)
-        writeAt(m,rightX,7,tostring(panelIdentity or ""):sub(1,17),
-            colors.white,nil,17)
-
-        local actions = {}
-        if panelRole == "viewer" then
+        writeAt(m,rightX,6,"ROLE: "..string.upper(tostring(panelRole or "UNKNOWN")),colors.cyan,nil,17)
+        writeAt(m,rightX,7,tostring(panelIdentity or ""):sub(1,17),colors.white,nil,17)
+        if panelRole=="viewer" then
             writeAt(m,2,math.max(15,h-5),"VIEW ONLY",colors.orange)
-            actions={{"LOCK","LOCK",colors.gray}}
+        elseif panelRole=="admin" then
+            writeAt(m,2,math.max(15,h-5),"OPERATOR CONSOLE  /  ADMIN",colors.cyan)
         else
-            writeAt(m,2,math.max(15,h-5),"CONTROL",colors.cyan)
-            actions={
-                {data and data.status and "STOP" or "START",data and data.status and "STOP" or "START",data and data.status and colors.red or colors.green},
-                {"-","-",colors.orange},{"+","+",colors.green},
-                {auto.enabled and "AUTO ON" or "AUTO","AUTO",auto.enabled and colors.lime or colors.blue},
-                {"LOCK","LOCK",colors.gray},
-            }
-            if panelRole == "admin" and reactor.emergency then
-                actions[#actions+1]={"RESET","RESET",colors.red}
-            end
+            writeAt(m,2,math.max(15,h-5),"OPERATOR CONSOLE",colors.cyan)
         end
 
-        local gap=1
-        local bw=math.max(3,math.floor((w-gap*(#actions+1))/#actions))
-        local x=gap+1
-        for _,a in ipairs(actions) do
-            drawButton(m,side,x,h-1,bw,a[1],a[2],a[3])
-            x=x+bw+gap
+        if h >= 19 and w >= 38 then
+            local function buttonRow(y, items)
+                local gap=1
+                local bw=math.max(4,math.floor((w-gap*(#items+1))/#items))
+                local x=gap+1
+                for _,item in ipairs(items) do
+                    drawButton(m,side,x,y,bw,item[1],item[2],item[3])
+                    x=x+bw+gap
+                end
+            end
+
+            if panelRole=="viewer" then
+                buttonRow(h-5,{{"LOCK","LOCK",colors.gray}})
+            else
+                local primary={
+                    {data and data.status and "STOP" or "START",data and data.status and "STOP" or "START",
+                        data and data.status and colors.red or colors.green},
+                    {auto.enabled and "AUTO ON" or "AUTO","AUTO",auto.enabled and colors.lime or colors.blue},
+                    {"LOCK","LOCK",colors.gray}
+                }
+                if panelRole=="admin" and reactor.emergency then
+                    primary[#primary+1]={"RESET","RESET",colors.red}
+                end
+                buttonRow(h-5,primary)
+                buttonRow(h-3,{
+                    {"-5","BURN:-5",colors.orange},{"+5","BURN:5",colors.green},
+                    {"-10","BURN:-10",colors.orange},{"+10","BURN:10",colors.green},
+                    {"-20","BURN:-20",colors.orange},{"+20","BURN:20",colors.green}
+                })
+                if panelRole=="admin" then
+                    if pendingSystemAction then
+                        buttonRow(h-1,{
+                            {"CONFIRM "..string.upper(pendingSystemAction),"CONFIRM_SYSTEM",colors.red},
+                            {"CANCEL","CANCEL_SYSTEM",colors.gray}
+                        })
+                    else
+                        buttonRow(h-1,{
+                            {"REBOOT","REBOOT",colors.orange},{"SHUTDOWN","SHUTDOWN",colors.red},
+                            {"SYSTEM SETTINGS","SYSTEM_SETTINGS",colors.blue},
+                            {"CHANGE PASSWORD","CHANGE_PASSWORD",colors.gray}
+                        })
+                    end
+                end
+            end
+        else
+            writeAt(m,2,math.max(15,h-3),"MAINSCADA REQUIRES 38x19 FOR FULL CONTROLS",
+                colors.orange,nil,w-2)
         end
     end
     writeAt(m,2,h,"POLL "..(pollHealthy and "OK" or "FAULT").."  |  SAFETY "..(safetyHealthy and "ARMED" or "TRIPPED"),
@@ -1228,10 +1270,60 @@ local function touchHandler()
                     if action=="CLR" then pinBuffer=""
                     elseif action=="OK" then authenticatePin()
                     elseif tonumber(action) and #pinBuffer<8 and os.clock()>=lockoutUntil then pinBuffer=pinBuffer..action end
+                elseif pinChangeMode then
+                    if action=="PIN_CLR" then
+                        pinBuffer=""
+                    elseif tonumber(action) and #pinBuffer<8 then
+                        pinBuffer=pinBuffer..action
+                    elseif action=="PIN_OK" then
+                        if #pinBuffer<4 then
+                            logger:warn("PIN change rejected: PIN must contain 4-8 digits")
+                            pinBuffer=""
+                        elseif not pinChangeFirst then
+                            pinChangeFirst=pinBuffer
+                            pinBuffer=""
+                        elseif pinBuffer==pinChangeFirst then
+                            config.pin=sha256(pinBuffer)
+                            local file=fs.open("/SCADA/config.lua","w")
+                            if file then
+                                file.write("return "..textutils.serialize(config))
+                                file.close()
+                                logger:info("Administrator PIN changed")
+                            else
+                                logger:error("Cannot save changed administrator PIN")
+                            end
+                            pinChangeMode,pinChangeFirst,pinBuffer=false,nil,""
+                        else
+                            logger:warn("PIN change rejected: confirmation does not match")
+                            pinChangeFirst,pinBuffer=nil,""
+                        end
+                    end
                 else
                     if action=="LOCK" then
                         lockPanel()
-                    elseif not KeycardAuth.canPerform(panelRole, action) then
+                    elseif action=="CHANGE_PASSWORD" and panelRole=="admin" then
+                        pinChangeMode,pinChangeFirst,pinBuffer=true,nil,""
+                    elseif action=="CANCEL_SYSTEM" then
+                        pendingSystemAction=nil
+                    elseif action=="REBOOT" and panelRole=="admin" then
+                        pendingSystemAction="reboot"
+                    elseif action=="SHUTDOWN" and panelRole=="admin" then
+                        pendingSystemAction="shutdown"
+                    elseif action=="CONFIRM_SYSTEM" and panelRole=="admin" then
+                        local requested=pendingSystemAction
+                        pendingSystemAction=nil
+                        logger:warn("System "..tostring(requested).." requested from MainSCADA")
+                        if requested=="reboot" then os.reboot()
+                        elseif requested=="shutdown" then os.shutdown() end
+                    elseif action=="SYSTEM_SETTINGS" and panelRole=="admin" then
+                        logger:info("Opening system_setup from MainSCADA")
+                        local setupOk,setupResult=pcall(shell.run,"/SCADA/setup_scenario/system_setup.lua")
+                        if not setupOk or setupResult==false then
+                            logger:error("System settings failed: "..tostring(setupResult))
+                        end
+                        config=dofile("/SCADA/config.lua")
+                    elseif not KeycardAuth.canPerform(panelRole,
+                        (action:match("^BURN:") and "+" or action)) then
                         logger:warn("Access denied for role " .. tostring(panelRole) ..
                             " on action " .. tostring(action))
                     elseif action=="START" then
@@ -1247,14 +1339,13 @@ local function touchHandler()
                         local ok,msg=reactor:stop()
                         if not reactor.emergency then moreRed:setSignal("emergencyStop", false) end
                         logResult(ok,msg,"STOP")
-                    elseif action=="+" then
-                        auto:setEnabled(false)
-                        local ok,msg=reactor:changeBurnRate(config.burnStep or 0.1)
-                        logResult(ok,msg,"BURN RATE")
-                    elseif action=="-" then
-                        auto:setEnabled(false)
-                        local ok,msg=reactor:changeBurnRate(-(config.burnStep or 0.1))
-                        logResult(ok,msg,"BURN RATE")
+                    elseif action:match("^BURN:") then
+                        local delta=tonumber(action:match("^BURN:(%-?%d+)$"))
+                        if delta then
+                            auto:setEnabled(false)
+                            local ok,msg=reactor:changeBurnRate(delta)
+                            logResult(ok,msg,"BURN RATE "..(delta>0 and "+" or "")..tostring(delta))
+                        end
                     elseif action=="RESET" then
                         auto:setEnabled(false)
                         local ok,msg=reactor:resetAlarm()
