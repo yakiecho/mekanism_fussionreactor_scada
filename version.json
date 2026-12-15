@@ -89,7 +89,7 @@
     },
     {
       "path": "config.lua",
-      "sha256": "bff034c153debe67d1e025f1d73b8080f41f50d359799cdab0e52147fe15e376"
+      "sha256": "27b48a3354c86065783f4ddc96e7b1e753d895e51614c72101de478cc144c40d"
     },
     {
       "path": "lib/ccryptolib/LICENSE",
