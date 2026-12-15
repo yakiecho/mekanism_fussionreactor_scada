@@ -96,7 +96,7 @@
       "revision": 15,
       "version_code": 148,
       "build": 17,
-      "sha256": "15e2f7693cc511eeac5635b9f33cd33543d5b06682efc22fa254088937f01307"
+      "sha256": "3dbba8cc6ea2f1b02832c82cefd2ee1ca94e6eed42aac04eba8366c67d9f1a0e"
     },
     {
       "path": "alarm.dfpwm",
@@ -236,7 +236,7 @@
       "revision": 16,
       "version_code": 148,
       "build": 17,
-      "sha256": "62586a049309897668a4dd408fd91d8d7f020591be969a6a2a65c8f2dbf4f62f"
+      "sha256": "4eab2d9f405941e1aa8be5e13a374b28d83a73f1e0686378ddf3c0103b882263"
     },
     {
       "path": "setup_scenario/monitor_setup.lua",
