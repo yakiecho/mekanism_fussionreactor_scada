@@ -58,7 +58,9 @@ return {
     sampleInterval = 1,
     gauges = {},
     emergencyTanks = {},
+    controlledTurbines = {},
     autoBalanceMekanism = false,
+    autoSteamRelief = false,
   },
   moreRed = {
     outputs = {},
