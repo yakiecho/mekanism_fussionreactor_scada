@@ -99,6 +99,19 @@ local _,deficitReactor,_,deficitOk,deficitReason = makeController({
 assert(deficitOk and deficitReason=="MEKANISM LOAD EXCEEDS GENERATION")
 assert(math.abs(deficitReactor.rate-5.1)<0.000001)
 
+local _,generatorOnlyReactor,_,generatorOnlyOk,generatorOnlyReason = makeController({
+    power={autoBalanceMekanism=true}
+}, {}, {
+    mek={
+        turbineCount=0,generatorCount=1,consumerCount=1,
+        production=200,consumption=100,
+        storage={{chargePercent=0.95}}
+    }
+})
+assert(generatorOnlyOk and generatorOnlyReason=="MEKANISM GENERATION EXCEEDS LOAD",
+    "Mekanism generators must support balancing even without an Industrial Turbine")
+assert(math.abs(generatorOnlyReactor.rate-4.9)<0.000001)
+
 local _,hotReactor,_,hotOk,hotReason = makeController({}, {temperature=700})
 assert(hotOk and hotReason=="TEMPERATURE ABOVE TARGET")
 assert(math.abs(hotReactor.rate-4.9)<0.000001)
