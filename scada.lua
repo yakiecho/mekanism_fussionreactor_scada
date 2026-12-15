@@ -400,7 +400,8 @@ local function renderMain(entry,data)
             local action=label=="CLR" and "PIN_CLR" or (label=="OK" and "PIN_OK" or label)
             drawButton(m,side,rightX+col*4,10+row*2,4,label,action,colors.gray)
         end
-        writeAt(m,2,math.max(15,h-5),"PIN CHANGE  |  4-8 DIGITS, ENTER TWICE",colors.orange,nil,math.max(1,w-20))
+        writeAt(m,2,math.max(15,h-5),"4-8 DIGITS  |  ENTER TWICE",colors.orange,nil,math.max(1,w-20))
+        drawButton(m,side,2,h-3,9,"CANCEL","PIN_CANCEL",colors.red)
     else
         writeAt(m,rightX,6,"ROLE: "..string.upper(tostring(panelRole or "UNKNOWN")),colors.cyan,nil,17)
         writeAt(m,rightX,7,tostring(panelIdentity or ""):sub(1,17),colors.white,nil,17)
@@ -450,8 +451,8 @@ local function renderMain(entry,data)
                     else
                         buttonRow(h-1,{
                             {"REBOOT","REBOOT",colors.orange},{"SHUTDOWN","SHUTDOWN",colors.red},
-                            {"SYSTEM SETTINGS","SYSTEM_SETTINGS",colors.blue},
-                            {"CHANGE PASSWORD","CHANGE_PASSWORD",colors.gray}
+                            {"SETTINGS","SYSTEM_SETTINGS",colors.blue},
+                            {"PASSWORD","CHANGE_PASSWORD",colors.gray}
                         })
                     end
                 end
@@ -1271,7 +1272,9 @@ local function touchHandler()
                     elseif action=="OK" then authenticatePin()
                     elseif tonumber(action) and #pinBuffer<8 and os.clock()>=lockoutUntil then pinBuffer=pinBuffer..action end
                 elseif pinChangeMode then
-                    if action=="PIN_CLR" then
+                    if action=="PIN_CANCEL" then
+                        pinChangeMode,pinChangeFirst,pinBuffer=false,nil,""
+                    elseif action=="PIN_CLR" then
                         pinBuffer=""
                     elseif tonumber(action) and #pinBuffer<8 then
                         pinBuffer=pinBuffer..action
@@ -1322,6 +1325,10 @@ local function touchHandler()
                             logger:error("System settings failed: "..tostring(setupResult))
                         end
                         config=dofile("/SCADA/config.lua")
+                        reactor.config=config
+                        auto.config=config
+                        mekPower.config=config
+                        moreRed.config=config
                     elseif not KeycardAuth.canPerform(panelRole,
                         (action:match("^BURN:") and "+" or action)) then
                         logger:warn("Access denied for role " .. tostring(panelRole) ..
