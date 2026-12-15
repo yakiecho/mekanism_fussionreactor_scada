@@ -1,13 +1,13 @@
 {
-    "version": "1.4.3",
-    "build": 10,
+    "version": "1.4.4",
+    "build": 11,
     "date": "2026-12-15",
     "changelog": [
         "Correct UI hitboxes and add keyboard navigation to selectors",
-        "Add Mekanism and Create Power Grid peripheral telemetry",
-        "Add configurable power distribution monitor and graph metrics",
-        "Add AUTO resource protection and optional Mekanism energy balancing",
-        "Add per-turbine DUMPING_EXCESS steam relief with original mode restore",
+        "Restrict power telemetry and turbine control to Mekanism and Mekanism Generators",
+        "Remove Create Power Grid peripherals, gauges, and graph fields",
+        "Add Mekanism-only generator, Industrial Turbine, machine, matrix, storage and tank telemetry",
+        "Restore tracked Industrial Turbine dumping modes safely after selection changes",
         "Add More Red bundled redstone interlocks for coolant and steam valves",
         "SCRAM reactors activated outside SCADA control",
         "Fix RFID payload extraction in keycard authorization"
