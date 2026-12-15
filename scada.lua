@@ -324,11 +324,16 @@ local function checkFileIntegrity()
 
     local checked, failures = 0, {}
     for _, item in ipairs(manifest.files) do
-        if type(item) == "table" and type(item.path) == "string"
-            and type(item.sha256) == "string" then
+        if type(item) ~= "table" or type(item.path) ~= "string"
+            or type(item.sha256) ~= "string"
+            or not item.sha256:match("^%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x$") then
+            failures[#failures + 1] = "INVALID MANIFEST ENTRY"
+        else
             local relative = item.path:gsub("^/+", "")
+            if relative:match("(^|/)%.%.(/|$)") or relative == "" then
+                failures[#failures + 1] = tostring(item.path) .. " (INVALID PATH)"
             -- config.lua contains local operator settings and is intentionally mutable.
-            if relative ~= "config.lua" then
+            elseif relative ~= "config.lua" then
                 local path = fs.combine("/SCADA", relative)
                 local fileContent, fileError = readFile(path)
                 if not fileContent then
@@ -345,8 +350,11 @@ local function checkFileIntegrity()
         end
     end
 
+    if checked == 0 then
+        failures[#failures + 1] = "NO FILES VERIFIED"
+    end
     if #failures > 0 then
-        return false, tostring(#failures) .. " file(s): " .. table.concat(failures, ", ")
+        return false, tostring(#failures) .. " issue(s): " .. table.concat(failures, ", ")
     end
     return true, tostring(checked) .. " files verified"
 end
