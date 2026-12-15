@@ -1331,11 +1331,25 @@ end
 
 local function powerLoop()
     local lastError
+    local lastTelemetryFailure
     while true do
         local ok, result = pcall(mekPower.poll, mekPower)
         if ok and type(result) == "table" then
             latestEnergy = result
             lastError = nil
+            local failures = {}
+            for _, issue in ipairs(result.telemetryErrors or {}) do
+                failures[#failures + 1] = tostring(issue.device) .. "." ..
+                    tostring(issue.field) .. " (" .. tostring(issue.method) .. ")"
+            end
+            table.sort(failures)
+            local failureMessage = #failures > 0 and table.concat(failures, "; ") or nil
+            if failureMessage and failureMessage ~= lastTelemetryFailure then
+                logger:warn("Mekanism telemetry failure: " .. failureMessage)
+            elseif not failureMessage and lastTelemetryFailure then
+                logger:info("Mekanism telemetry recovered")
+            end
+            lastTelemetryFailure = failureMessage
         elseif not ok then
             local message = tostring(result)
             if message ~= lastError then
