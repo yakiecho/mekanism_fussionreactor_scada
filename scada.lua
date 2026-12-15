@@ -22,7 +22,7 @@ local AlarmManager = require("AlarmManager")
 local ReactorClass = require("FissionReactor")
 local SafetyController = require("SafetyController")
 local AutoController = require("AutoController")
-local PowerGridManager = require("PowerGridManager")
+local MekanismPowerManager = require("MekanismPowerManager")
 local MoreRedControl = require("MoreRedControl")
 local KeycardAuth = require("KeycardAuth")
 local KeycardDB = require("KeycardDB")
@@ -40,7 +40,7 @@ local logger = Logger:new(config.logFile, config.maxLogBytes)
 local alarm = AlarmManager:new(config.alarmFile, config.alarmRepeats, config.speaker)
 local reactor = ReactorClass:new(config, logger, alarm)
 local safety = SafetyController:new(reactor, logger)
-local powerGrid = PowerGridManager:new(config, logger)
+local mekPower = MekanismPowerManager:new(config, logger)
 local moreRed = MoreRedControl:new(config, logger)
 local auto = AutoController:new(config, reactor, logger, moreRed)
 
@@ -52,7 +52,7 @@ local panelRole, panelIdentity = nil, nil
 local failedPins, lockoutUntil = 0, 0
 local buttons, monitors = {}, {}
 local latestData, lastTelemetry = nil, 0
-local latestEnergy = powerGrid:getSnapshot()
+local latestEnergy = mekPower:getSnapshot()
 local desiredRunning = false
 local unauthorizedStartLatched = false
 local pollHealthy, pollReason, safetyHealthy = false, "WAITING FOR FIRST POLL", false
@@ -73,8 +73,8 @@ local FIELD_INFO = {
     damage = {label="Damage", unit="%", min=0, max=1, multiplier=100},
     mekProduction = {label="Mek generation", unit="J/t", min=0},
     mekConsumption = {label="Mek load", unit="J/t", min=0},
-    powerGridSource = {label="PG source", unit="units", min=0},
-    powerGridLoad = {label="PG load", unit="units", min=0},
+    mekPowerSource = {label="PG source", unit="units", min=0},
+    mekPowerLoad = {label="PG load", unit="units", min=0},
     reserveCoolantPercent = {label="Reserve coolant", unit="%", min=0, max=1, multiplier=100},
 }
 
@@ -345,11 +345,10 @@ local function getGraphValue(field, data, energy)
     end
     if type(energy) ~= "table" then return nil end
     local mek = energy.mek or {}
-    local pg = energy.powerGrid or {}
     if field == "mekProduction" then return mek.production end
     if field == "mekConsumption" then return mek.consumption end
-    if field == "powerGridSource" then return pg.source end
-    if field == "powerGridLoad" then return pg.load end
+    if field == "mekPowerSource" then return pg.source end
+    if field == "mekPowerLoad" then return pg.load end
     if field == "reserveCoolantPercent" then return energy.reserveCoolantPercent end
     return nil
 end
@@ -837,12 +836,12 @@ local function renderPower(entry, data)
     m.setTextColor(colors.white)
     m.clear()
 
-    drawHeader(m, "POWER DISTRIBUTION / LIVE SCHEME",
-        "PERIPHERAL TOTALS  |  NO CABLE TOPOLOGY SCAN")
+    drawHeader(m, "MEKANISM POWER / LIVE SCHEME",
+        "MEKANISM TELEMETRY  |  NO PHYSICAL NETWORK SCAN")
 
     local energy = latestEnergy or {}
     local mek = energy.mek or {}
-    local pg = energy.powerGrid or {}
+    local pg = energy.mekPower or {}
     local devices = energy.devices or {}
 
     local function n(value, decimals)
@@ -891,6 +890,18 @@ local function renderPower(entry, data)
     line(row, "MEK GENERATORS " .. tostring(mek.generatorCount or 0) ..
         "  OUTPUT " .. n(mek.production) .. " J/t", colors.lime)
     row = row + 1
+
+    local turbineSteam = {}
+    for _, device in ipairs(devices) do
+        if device.kind == "mekanism_turbine" and type(device.steamPercent) == "number" then
+            turbineSteam[#turbineSteam + 1] = n(device.steamPercent * 100, 0) .. "%/" ..
+                tostring(device.dumpingMode or "N/A")
+        end
+    end
+    line(row, "MEK TURBINES " .. tostring(mek.turbineCount or 0) ..
+        "  OUTPUT " .. n(mek.turbineProduction) .. " J/t  STEAM " ..
+        (#turbineSteam > 0 and table.concat(turbineSteam, "/") or "N/A"), colors.cyan)
+    row = row + 1
     line(row, "MEK MACHINE LOAD " .. tostring(mek.consumerCount or 0) ..
         "  CONSUMPTION " .. n(mek.consumption) .. " J/t", colors.orange)
     row = row + 1
@@ -924,36 +935,6 @@ local function renderPower(entry, data)
     row = row + 1
 
     if row <= h then
-        line(row, "CREATE POWER GRID  /  SEPARATE ELECTRICAL NETWORK", colors.blue)
-        row = row + 1
-    end
-    line(row, "SOURCES " .. tostring(pg.sourceCount or 0) .. " = " .. n(pg.source) ..
-        "  |  LOADS " .. tostring(pg.loadCount or 0) .. " = " .. n(pg.load), colors.white)
-    row = row + 1
-
-    local batteryText = {}
-    for i = 1, math.min(2, #(pg.batteries or {})) do
-        local battery = pg.batteries[i]
-        batteryText[#batteryText + 1] = tostring(battery.name) .. " " ..
-            (battery.chargePercent and n(battery.chargePercent * 100, 0) .. "%" or "N/A")
-    end
-    line(row, "POWER GRID BATTERIES " .. tostring(#(pg.batteries or {})) ..
-        "  " .. (#batteryText > 0 and table.concat(batteryText, " | ") or "NONE"), colors.lightGray)
-    row = row + 1
-
-    local voltage = pg.voltage and pg.voltage[1]
-    local current = pg.current and pg.current[1]
-    line(row, "VOLTAGE " .. n(voltage and voltage.value) ..
-        "  CURRENT " .. n(current and current.value), colors.cyan)
-    row = row + 1
-
-    local clutch = pg.generatorClutches and pg.generatorClutches[1]
-    line(row, "GENERATOR CLUTCH " .. tostring(#(pg.generatorClutches or {})) ..
-        "  RPM " .. n(clutch and clutch.rpm, 0) ..
-        "  LOAD " .. n(clutch and clutch.load) ..
-        "  MODE " .. tostring(clutch and clutch.mode or "N/A"), colors.lightGray)
-    row = row + 1
-
     local moreRedStatus = {}
     for _, name in ipairs({"emergencyStop", "emergencyCoolant", "steamBypass"}) do
         if moreRed:configured(name) then
@@ -1158,7 +1139,7 @@ end
 local function powerLoop()
     local lastError
     while true do
-        local ok, result = pcall(powerGrid.poll, powerGrid)
+        local ok, result = pcall(mekPower.poll, mekPower)
         if ok and type(result) == "table" then
             latestEnergy = result
             lastError = nil
@@ -1183,7 +1164,7 @@ local function powerLoop()
             end
 
             local ok, applied, reason = pcall(
-                powerGrid.setTurbineSteamRelief, powerGrid, steamHigh)
+                mekPower.setTurbineSteamRelief, mekPower, steamHigh)
             if not ok then
                 if lastError ~= tostring(applied) then
                     logger:warn("Turbine steam relief failed: " .. tostring(applied))
@@ -1197,9 +1178,9 @@ local function powerLoop()
             else
                 lastError = nil
             end
-        elseif powerGrid.steamReliefActive then
+        elseif mekPower.steamReliefActive then
             local ok, applied, reason = pcall(
-                powerGrid.setTurbineSteamRelief, powerGrid, false)
+                mekPower.setTurbineSteamRelief, mekPower, false)
             if not ok or not applied then
                 logger:warn("Cannot restore original turbine mode: " ..
                     tostring(ok and reason or applied))
