@@ -207,7 +207,8 @@ local function toggleAutoBalance()
     if config.power.autoBalanceMekanism ~= true then
         local choice, accepted = ui.selectList(
             "ENABLE MEKANISM ENERGY BALANCING",
-            "AUTO totals every connected Mekanism generator, turbine and machine load. " ..
+            "AUTO compares Mekanism generator/turbine output with machine load sensors that expose getEnergyUsage. " ..
+                "The native Mekanism machine API does not expose a universal load method, so balancing stays inactive without valid load readings. " ..
                 "Use this only when these peripherals belong to the same electrical system.",
             {
                 {label="ENABLE AUTO BALANCE", value="yes"},
