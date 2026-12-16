@@ -53,8 +53,8 @@ end
 
 function RemoteControl:run(handler)
     local ok, reason = self:open()
-    if not ok then
-        while true do sleep(5) end
+    if not ok and self.logger and self.config.enabled == true then
+        self.logger:warn("Remote control unavailable: " .. tostring(reason))
     end
 
     while true do
