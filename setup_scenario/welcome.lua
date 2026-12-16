@@ -30,8 +30,11 @@ end
 
 while true do
     draw()
-    local _, _, x, y = os.pullEvent("mouse_click")
-    local action = ui.getButton(x, y)
+    local event, _, x, y = os.pullEvent()
+    local action
+    if event == "mouse_click" or event == "monitor_touch" then
+        action = ui.getButton(x, y)
+    end
 
     if action == "DISPLAYS" then
         shell.run("/SCADA/setup_scenario/monitor_setup.lua")
