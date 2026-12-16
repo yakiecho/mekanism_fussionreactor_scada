@@ -148,6 +148,21 @@ if #monitors == 0 then
 end
 if #monitors == 0 then error("No SCADA monitors found. Run setup.lua and assign a monitor.") end
 
+local function saveRuntimeConfig()
+    local file, err = fs.open("/SCADA/config.lua", "w")
+    if not file then
+        logger:error("Cannot save configuration: " .. tostring(err))
+        return false
+    end
+    local ok, writeError = pcall(file.write, "return " .. textutils.serialize(config))
+    pcall(file.close)
+    if not ok then
+        logger:error("Cannot save configuration: " .. tostring(writeError))
+        return false
+    end
+    return true
+end
+
 local function logResult(ok, value, action)
     if ok then logger:info(action .. ": " .. tostring(value or "OK"))
     else logger:warn(action .. " rejected: " .. tostring(value)) end
@@ -1244,6 +1259,20 @@ local function renderPower(entry, data)
         end
     end
 
+    local function formatEta(seconds)
+        if type(seconds) ~= "number" or seconds < 0 then return nil end
+        if seconds < 60 then return string.format("%ds", math.ceil(seconds)) end
+        if seconds < 3600 then return string.format("%dm", math.ceil(seconds / 60)) end
+        if seconds < 86400 then return string.format("%dh", math.ceil(seconds / 3600)) end
+        return string.format("%dd", math.ceil(seconds / 86400))
+    end
+
+    local nameColors = {
+        white=colors.white, cyan=colors.cyan, lime=colors.lime, green=colors.green,
+        yellow=colors.yellow, orange=colors.orange, red=colors.red, pink=colors.pink,
+        purple=colors.purple, blue=colors.blue, lightBlue=colors.lightBlue, gray=colors.gray
+    }
+
     local function chargeColor(value)
         if type(value) ~= "number" then return colors.gray end
         if value < 0.20 then return colors.red end
@@ -1389,7 +1418,10 @@ local function renderPower(entry, data)
                     buffer = buffer,
                     chargePercent = kind == "induction_matrix" and device.chargePercent or nil,
                     matrixEnergy = kind == "induction_matrix" and device.energy or nil,
-                    matrixCapacity = kind == "induction_matrix" and device.capacity or nil
+                    matrixCapacity = kind == "induction_matrix" and device.capacity or nil,
+                    nameColor = nameColors[type(settings) == "table" and settings.nameColor or "white"]
+                        or colors.white,
+                    fillEtaSeconds = device.fillEtaSeconds
                 }
             end
         end
@@ -1415,7 +1447,7 @@ local function renderPower(entry, data)
         for index = firstIndex, lastIndex do
             local item = entries[index]
             local y = firstY + index - firstIndex
-            writeAt(m, 2, y, item.name, colors.white, nil, nameWidth)
+            writeAt(m, 2, y, item.name, item.nameColor, nil, nameWidth)
             writeAt(m, typeX, y, item.kind, colors.cyan, nil, 7)
             local rest = item.metric
             if item.kind == "MATRIX" and type(item.matrixEnergy) == "number"
@@ -1424,6 +1456,9 @@ local function renderPower(entry, data)
                     "/" .. compact(item.matrixCapacity) .. " J"
             end
             if item.buffer ~= "" then rest = rest .. "  " .. item.buffer end
+            local etaText = formatEta(item.fillEtaSeconds)
+            if etaText then rest = rest .. "  FULL IN " .. etaText end
+            writeAt(m, 2, y, item.name, item.nameColor, nil, nameWidth)
             writeAt(m, metricX, y, rest, colors.lightGray, nil, math.max(1, w - metricX))
             if item.kind == "MATRIX" and type(item.chargePercent) == "number" then
                 local pct = math.max(0, math.min(1, item.chargePercent))
@@ -1440,9 +1475,17 @@ local function renderPower(entry, data)
         drawButton(m, side, 2, h - 1, 8, "PREV", "POWER_PREV", colors.gray)
         drawButton(m, side, 11, h - 1, 8, "NEXT", "POWER_NEXT", colors.gray)
     end
-    writeAt(m, math.max(22, w - 20), h - 1,
-        "PAGE " .. tostring(page) .. "/" .. tostring(pageCount),
-        colors.lightGray, nil, math.max(1, w - math.max(22, w - 20) + 1))
+    if w >= 40 then
+        drawButton(m, side, 21, h - 1, 12, "MODE " .. tostring(auto.mode or "AUTO"),
+            "POWER_MODE", colors.blue)
+        writeAt(m, math.max(35, w - 12), h - 1,
+            "P" .. tostring(page) .. "/" .. tostring(pageCount),
+            colors.lightGray, nil, math.max(1, w - math.max(35, w - 12) + 1))
+    else
+        writeAt(m, math.max(1, w - 12), h - 1,
+            "P" .. tostring(page) .. "/" .. tostring(pageCount),
+            colors.lightGray, nil, 12)
+    end
     writeAt(m, 2, h, "DEVICES " .. tostring(#entries) ..
         "  |  AUTO " .. (auto.enabled and "ON" or "OFF") ..
         "  |  " .. tostring(auto.lastReason or "IDLE"), colors.lightGray, nil, w - 2)
