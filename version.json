@@ -180,11 +180,11 @@
     },
     {
       "path": "setup_scenario/system_setup.lua",
-      "sha256": "5d8ba7e5268798913f49cee5776b7efdcdb7adcc5e78d2f461d210ee7adfa244"
+      "sha256": "fcca5c9af4bb94107990c2f44178256850a25dad901947e1973786f363383646"
     },
     {
       "path": "setup_scenario/welcome.lua",
-      "sha256": "dd1d09d725a8714f22e7cb2dbdffe9e30ee26bcd4bd6c45402d3e944e67fa761"
+      "sha256": "39f612d5c908a97315d161e3b063d0ab0e4334bc4f3be1fd6cba207870341234"
     },
     {
       "path": "sha256.lua",
@@ -192,7 +192,7 @@
     },
     {
       "path": "ui.lua",
-      "sha256": "68012950b940c4ed9cc6958f7e804a4ab22c3e62d2f2f2036f632c9b744d8813"
+      "sha256": "e9877c44fd00997f07bb83983ce0a080d326c1b62f22a7aa8962bed35af26701"
     },
     {
       "path": "updater.lua",
