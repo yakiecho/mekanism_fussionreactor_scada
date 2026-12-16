@@ -1,8 +1,8 @@
 {
-  "manifest_version": 11,
+  "manifest_version": 12,
   "version": "1.5.1",
   "version_code": 151,
-  "build": 27,
+  "build": 28,
   "date": "2026-12-16",
   "description": "",
   "changelog": [
@@ -146,6 +146,10 @@
       "sha256": "44f121efa8a18dc24903c4ba0d9e5c0a88e7761a1deee432c4ce7c135193ba24"
     },
     {
+      "path": "setup_scenario/about.lua",
+      "sha256": "79abdf2f688942829eee011845fbbe3927ef62235f5bd5b4c3b04bff9fb86661"
+    },
+    {
       "path": "setup_scenario/monitor_setup.lua",
       "sha256": "b71541667121882754865fc45e5c9a70d59ca3d827a548da1712b86ff9178966"
     },
@@ -159,7 +163,7 @@
     },
     {
       "path": "setup_scenario/welcome.lua",
-      "sha256": "c9c1702fa32a846aa805427bac9944ed3e0444b9352ad3c8aca441ee9bc03840"
+      "sha256": "8abdfa9fb00224ab8e1a9809a352fa22ae5496504de9ab04b2891605ac2a8905"
     },
     {
       "path": "sha256.lua",
