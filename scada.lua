@@ -1445,7 +1445,8 @@ local function renderPower(entry, data)
                     matrixCapacity = kind == "induction_matrix" and device.capacity or nil,
                     nameColor = nameColors[type(settings) == "table" and settings.nameColor or "white"]
                         or colors.white,
-                    fillEtaSeconds = device.fillEtaSeconds
+                    fillEtaSeconds = device.fillEtaSeconds,
+                    fillEtaKind = device.fillEtaKind
                 }
             end
         end
