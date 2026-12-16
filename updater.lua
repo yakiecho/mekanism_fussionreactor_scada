@@ -259,6 +259,10 @@ local function updateFromManifest(remote, localVersion, source)
     cache.version = remote.version
     cache.versionCode = remote.version_code
     cache.build = remote.build
+    cache.dismissedVersion = nil
+    cache.dismissedVersionCode = nil
+    cache.dismissedBuild = nil
+    cache.dismissedSource = nil
     saveCache(cache)
 
     local obsolete = INSTALL_DIR .. "/PowerGridManager.lua"
@@ -315,8 +319,12 @@ local function run()
         return
     elseif answer ~= "y" then
         cache.lastCheck = now
+        cache.dismissedVersion = remote.version
+        cache.dismissedVersionCode = remote.version_code
+        cache.dismissedBuild = remote.build
+        cache.dismissedSource = source
         saveCache(cache)
-        print("Update skipped. The next check will run in 24 hours.")
+        print("Update skipped. The MainSCADA update indicator will stay visible.")
         return
     end
 
