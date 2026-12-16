@@ -97,7 +97,7 @@ SCADA has three power operating profiles:
 - **ECONOMY**: reduces reserve margins and targets a lower storage charge.
 - **PEAK**: increases reserve margins and targets a higher storage charge.
 
-The profile changes the requested generation target. Reactor safety interlocks remain active in every profile. Select the profile from the MODE button on the Power monitor after unlocking the operator panel.
+The profile changes the requested generation target. Reactor safety interlocks remain active in every profile. Select the profile from the MODE button on MainSCADA after unlocking the administrator panel.
 
 SCADA reports the values returned by peripheral APIs. It does not infer physical cable routes, fluid connections or whether separate networks are connected.
 
