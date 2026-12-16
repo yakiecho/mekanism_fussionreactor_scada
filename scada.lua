@@ -1,3 +1,34 @@
+local bootConfig = dofile("/SCADA/config.lua")
+if bootConfig.setupComplete == true then
+    term.setBackgroundColor(colors.black)
+    term.setTextColor(colors.cyan)
+    term.clear()
+    term.setCursorPos(2, 2)
+    print("MEKANISM FISSION SCADA")
+    term.setTextColor(colors.white)
+    print("")
+    print("Press C within 5 seconds to open configuration.")
+    print("Starting automatically in...")
+    local remaining = 5
+    local timer = os.startTimer(1)
+    while true do
+        term.setCursorPos(2, 6)
+        term.clearLine()
+        term.setTextColor(colors.yellow)
+        write(tostring(remaining) .. " seconds ")
+        term.setTextColor(colors.white)
+        local event, value = os.pullEvent()
+        if event == "char" and string.lower(value) == "c" then
+            shell.run("/SCADA/setup_scenario/welcome.lua")
+            break
+        elseif event == "timer" and value == timer then
+            remaining = remaining - 1
+            if remaining <= 0 then break end
+            timer = os.startTimer(1)
+        end
+    end
+end
+
 local config = dofile("/SCADA/config.lua")
 shell.setDir("/SCADA")
 
