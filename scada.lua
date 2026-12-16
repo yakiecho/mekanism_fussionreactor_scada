@@ -1606,6 +1606,7 @@ local function touchHandler()
                             config.powerMode = nextMode
                             saveRuntimeConfig()
                             logger:info("Power mode set to " .. nextMode .. " from Power monitor")
+                            notifications:send("POWER MODE", "Operator selected " .. nextMode, true)
                         else
                             logger:warn("Power mode change failed: " .. tostring(result))
                         end
@@ -1647,11 +1648,13 @@ local function touchHandler()
                             moreRed:setSignal("emergencyCoolant", false)
                         end
                         logResult(ok,msg,"START")
+                        if ok then notifications:send("REACTOR", "Started from MainSCADA", true) end
                     elseif action=="STOP" then
                         auto:setEnabled(false)
                         local ok,msg=reactor:stop()
                         if not reactor.emergency then moreRed:setSignal("emergencyStop", false) end
                         logResult(ok,msg,"STOP")
+                        if ok then notifications:send("REACTOR", "Stopped from MainSCADA", true) end
                     elseif action:match("^BURN:") then
                         local delta=tonumber(action:match("^BURN:(%-?%d+)$"))
                         if delta then
