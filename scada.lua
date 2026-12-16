@@ -1180,7 +1180,7 @@ local function renderPower(entry, data)
     m.clear()
 
     drawHeader(m, "MEKANISM POWER / LIVE TELEMETRY",
-        "GENERATION  |  TURBINES  |  MATRIX  |  STORAGE")
+        "GENERATION  |  CONSUMPTION  |  STEAM  |  STORAGE")
 
     local energy = latestEnergy or {}
     local mek = energy.mek or {}
@@ -1232,10 +1232,10 @@ local function renderPower(entry, data)
 
     line(4, "POWER BALANCE  |  MEKANISM PERIPHERAL TELEMETRY", colors.cyan)
     line(5, "TURBINES  " .. tostring(mek.turbineCount or 0) ..
-        "  OUT " .. compact(mek.turbineProduction, " FE/t"), colors.cyan)
+        "  OUT " .. compact(mek.turbineProduction, " J/t"), colors.cyan)
     line(6, "MATRIX  " .. tostring(mek.matrixCount or 0) ..
-        "  IN " .. compact(mek.matrixInput, " FE/t") ..
-        "  OUT " .. compact(mek.matrixOutput, " FE/t"), colors.cyan)
+        "  IN " .. compact(mek.matrixInput, " J/t") ..
+        "  OUT " .. compact(mek.matrixOutput, " J/t"), colors.cyan)
     line(7, "ENERGY STORAGE  " .. tostring(#(mek.storage or {})) ..
         "  |  RESERVE TANKS  " .. tostring(energy.reserveCoolantCount or 0), colors.lightGray)
 
@@ -1252,13 +1252,17 @@ local function renderPower(entry, data)
     end
     local averageBoilerWater = boilerWaterCount > 0
         and string.format("%.0f%%", boilerWater / boilerWaterCount * 100) or "N/A"
-    line(8, "BOILERS  " .. tostring(boilerCount) ..
-        "  RATE " .. compact(boilerRate, " mB/t") ..
-        " / " .. compact(boilerCapacity, " mB/t") ..
-        "  WATER " .. averageBoilerWater, colors.cyan)
-    line(9, "GENERATION  " .. tostring(mek.generatorCount or 0) ..
-        " GEN  " .. compact(mek.generatorProduction, " FE/t") ..
-        "  |  LOAD " .. compact(mek.consumption, " FE/t"), colors.lightGray)
+    line(8, "BOILERS " .. tostring(boilerCount) ..
+        " RATE " .. compact(boilerRate, " mB/t") ..
+        "/" .. compact(boilerCapacity, " mB/t") ..
+        " WATER " .. averageBoilerWater ..
+        " | STEAM " .. compact(mek.steamProduction, " mB/t") ..
+        " -> " .. compact(mek.turbineSteamDemand, " mB/t"), colors.cyan)
+    local validLoadCount = tonumber(mek.consumerValidCount) or 0
+    local loadText = validLoadCount > 0 and compact(mek.consumption, " J/t") or "N/A"
+    line(9, "GEN " .. tostring(mek.generatorCount or 0) ..
+        " OUT " .. compact(mek.generatorProduction, " J/t") ..
+        " | LOAD " .. tostring(validLoadCount) .. " DEV " .. loadText, colors.lightGray)
 
     local moreRedStatus = {}
     for _, name in ipairs({"emergencyStop", "emergencyCoolant", "steamBypass"}) do
@@ -1286,7 +1290,7 @@ local function renderPower(entry, data)
             local shortKind, metric, buffer = "OTHER", "", ""
             if kind == "mekanism_turbine" then
                 shortKind = "TURB"
-                metric = "OUT " .. compact(device.production, " FE/t")
+                metric = "OUT " .. compact(device.production, " J/t")
                 buffer = "STM " .. (type(device.steamPercent) == "number" and
                     string.format("%.0f%%", device.steamPercent * 100) or "N/A")
                 if type(device.steamAmount) == "number" and type(device.steamCapacity) == "number" then
@@ -1300,9 +1304,14 @@ local function renderPower(entry, data)
                 shortKind = "MATRIX"
                 metric = "IN " .. compact(device.lastInput) .. " OUT " .. compact(device.lastOutput)
                 buffer = ""
-            elseif kind == "mekanism_generator" or kind == "mekanism_consumer" then
-                -- Generator and machine-load rows are intentionally omitted from this monitor.
-                shortKind = nil
+            elseif kind == "mekanism_generator" then
+                shortKind = "GEN"
+                metric = "OUT " .. compact(device.production, " J/t")
+                buffer = ""
+            elseif kind == "mekanism_consumer" then
+                shortKind = "LOAD"
+                metric = "USE " .. compact(device.energyUsage, " J/t")
+                buffer = ""
             elseif kind == "mekanism_energy_storage" then
                 shortKind = "STORE"
                 metric = compact(device.energy) .. "/" .. compact(device.capacity)
