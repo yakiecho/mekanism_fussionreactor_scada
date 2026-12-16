@@ -119,6 +119,24 @@ return {
 
   -- SHA-256 digest of the operator PIN. Change it through the system setup UI, not as plain text.
   pin = "c4876de490dcf38b74d6c0d4f120cf01126c3d6a3a49b93ec81caae38ea1497e",
+  -- Global power profile: AUTO, ECONOMY or PEAK.
+  powerMode = "AUTO",
+
+  -- Optional authenticated CC:Tweaked rednet remote control.
+  -- Use the same random token on the SCADA and trusted remote computers.
+  remote = {
+    enabled = false,
+    protocol = "mekanism_scada_remote",
+    token = "",
+  },
+
+  -- Optional Discord-compatible webhook notifications.
+  notifications = {
+    enabled = false,
+    webhookUrl = "",
+    minInterval = 10,
+  },
+
   -- Mekanism power network and reserve configuration.
   power = {
     -- Mekanism peripheral scan interval in seconds.
