@@ -92,7 +92,7 @@ The Power distribution monitor shows a live summary and a paginated device list.
 
 SCADA estimates time to full for turbine steam and energy buffers, Induction Matrices, energy storage, boiler water/steam/heated-coolant buffers and fluid tanks. The estimate uses the observed fill trend across consecutive telemetry samples. It appears only after a rising trend is measured. A flat or falling buffer does not receive a fabricated ETA.
 
-The Power monitor has three operating profiles:
+SCADA has three power operating profiles:
 - **AUTO**: uses the configured steam and electrical reserve margins.
 - **ECONOMY**: reduces reserve margins and targets a lower storage charge.
 - **PEAK**: increases reserve margins and targets a higher storage charge.
