@@ -226,7 +226,7 @@ local function editField(field)
             "CHANGE OPERATOR PIN",
             "Enter a new numeric PIN (4-8 digits).",
             "",
-            {numeric=true, maxLength=8, mask=true}
+            {numeric=true, integer=true, maxLength=8, mask=true}
         )
         if accepted then
             if #value < 4 then
