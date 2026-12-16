@@ -1485,7 +1485,7 @@ local function renderPower(entry, data)
     if validLoadCount > 0 then
         loadText = "LOAD " .. tostring(validLoadCount) .. " DEV " .. compact(mek.consumption, " J/t")
     elseif (tonumber(mek.matrixCount) or 0) > 0 then
-        loadText = "MATRIX OUT " .. compact(mek.matrixOutput, " J/t")
+        loadText = "MATRIX - " .. compact(mek.matrixOutput, " J/t")
     else
         loadText = "LOAD N/A"
     end
@@ -1518,6 +1518,7 @@ local function renderPower(entry, data)
 
             local kind = tostring(device.kind or "peripheral")
             local shortKind, metric, buffer = "OTHER", "", ""
+            local metricSign, metricNow, matrixInput, matrixOutput
             if kind == "mekanism_turbine" then
                 shortKind = "TURB"
                 metric = compact(device.production, " J/t")
@@ -1549,7 +1550,8 @@ local function renderPower(entry, data)
                 buffer = ""
             elseif kind == "mekanism_energy_storage" then
                 shortKind = "STORE"
-                metric = "NOW " .. compact(device.energy) .. "/" .. compact(device.capacity)
+                metric = compact(device.energy) .. "/" .. compact(device.capacity)
+                metricNow = true
                 buffer = type(device.chargePercent) == "number" and
                     string.format("%.0f%%", device.chargePercent * 100) or ""
             elseif kind == "mekanism_boiler" then
@@ -1591,6 +1593,7 @@ local function renderPower(entry, data)
                     matrixInput = kind == "induction_matrix" and device.lastInput or nil,
                     matrixOutput = kind == "induction_matrix" and device.lastOutput or nil,
                     metricSign = metricSign,
+                    metricNow = metricNow,
                     nameColor = nameColors[type(settings) == "table" and settings.nameColor or "white"]
                         or colors.white,
                     fillEtaSeconds = kind == "induction_matrix"
@@ -1644,6 +1647,10 @@ local function renderPower(entry, data)
                     writeAt(m, metricX, y, item.metricSign, colors.red)
                     writeAt(m, metricX + 2, y, rest, colors.lightGray,
                         nil, math.max(1, w - metricX - 1))
+                elseif item.metricNow then
+                    writeAt(m, metricX, y, "NOW", colors.cyan)
+                    writeAt(m, metricX + 4, y, rest, colors.lightGray,
+                        nil, math.max(1, w - metricX - 3))
                 else
                     writeAt(m, metricX, y, rest, colors.lightGray, nil, math.max(1, w - metricX))
                 end
