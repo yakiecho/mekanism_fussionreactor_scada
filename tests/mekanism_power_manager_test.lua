@@ -1,6 +1,10 @@
 package.path = "./?.lua;" .. package.path
 
 local turbineMode = "IDLE"
+local turbineSteamFill = 0.92
+local testClock = 0
+local originalClock = os.clock
+os.clock = function() return testClock end
 
 local devices = {
     mekanism_generator = {
@@ -16,7 +20,7 @@ local devices = {
         getMaxProduction = function() return 100 end,
         getSteam = function() return 920 end,
         getSteamCapacity = function() return 1000 end,
-        getSteamFilledPercentage = function() return 0.92 end,
+        getSteamFilledPercentage = function() return turbineSteamFill end,
         getEnergy = function() return 200 end,
         getMaxEnergy = function() return 1000 end,
         getEnergyFilledPercentage = function() return 0.2 end,
@@ -189,6 +193,22 @@ assert(#snapshot.devices == 13,
     "non-Mekanism peripherals must not appear in the Mekanism inventory")
 assert(snapshot.powerGrid == nil,
     "the snapshot must not expose the removed Create Power Grid subsystem")
+assert(#(snapshot.bufferEstimates or {}) == 0,
+    "first telemetry sample must not invent a fill ETA")
+
+testClock = 10
+turbineSteamFill = 0.94
+snapshot = manager:poll()
+local turbineEta
+for _, estimate in ipairs(snapshot.bufferEstimates or {}) do
+    if estimate.device == "mekanism_turbine" and estimate.kind == "steam" then
+        turbineEta = estimate.etaSeconds
+    end
+end
+assert(turbineEta and math.abs(turbineEta - 30) < 0.1,
+    "turbine steam fill ETA must use the observed increase over elapsed time")
+assert(turbine.fillEtaSeconds and turbine.fillEtaSeconds > 0,
+    "peripheral record must expose its shortest buffer fill ETA")
 
 local reliefOk = manager:setTurbineSteamRelief(true)
 assert(reliefOk == true and turbineMode == "DUMPING_EXCESS")
@@ -213,4 +233,5 @@ for _, issue in ipairs(snapshot.telemetryErrors or {}) do
 end
 assert(foundGeneratorError, "missing generator telemetry must identify the peripheral and method")
 
+os.clock = originalClock
 print("MekanismPowerManager tests passed")
