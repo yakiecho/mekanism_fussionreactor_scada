@@ -130,9 +130,17 @@ local FIELD_INFO = {
     heatedCoolantPercent = {label="Heated coolant", unit="%", min=0, max=1, multiplier=100},
     damage = {label="Damage", unit="%", min=0, max=1, multiplier=100},
     mekProduction = {label="Mek generation", unit="J/t", min=0},
+    generatorProduction = {label="Generator output", unit="J/t", min=0},
+    turbineProduction = {label="Turbine output", unit="J/t", min=0},
     mekConsumption = {label="Mek load", unit="J/t", min=0},
     matrixInput = {label="Matrix input", unit="J/t", min=0},
     matrixOutput = {label="Matrix output", unit="J/t", min=0},
+    matrixStoredEnergy = {label="Matrix stored", unit="J", min=0},
+    matrixCapacity = {label="Matrix capacity", unit="J", min=0},
+    storageEnergy = {label="Energy stored", unit="J", min=0},
+    storageCapacity = {label="Energy capacity", unit="J", min=0},
+    totalStoredEnergy = {label="Total stored", unit="J", min=0},
+    totalStorageCapacity = {label="Total capacity", unit="J", min=0},
     reserveCoolantPercent = {label="Reserve coolant", unit="%", min=0, max=1, multiplier=100},
     fuelAmount = {label="Fuel amount", unit="mB", min=0},
     fuelCapacity = {label="Fuel capacity", unit="mB", min=0},
@@ -308,6 +316,18 @@ local function checkForUpdate()
 end
 
 loadUpdateIndicator()
+
+-- Check the configured release source on every startup unless updates are disabled.
+-- Report the result in the computer terminal as well as the event log.
+if config.update ~= false then
+    print("[SCADA] Checking for updates via " ..
+        tostring(config.updateSource or "jsdelivr") .. "...")
+    local found, message = checkForUpdate()
+    print("[SCADA] " .. tostring(message))
+    if found then logger:warn(message) else logger:info(message) end
+else
+    print("[SCADA] Startup update check disabled in config.")
+end
 
 local function logResult(ok, value, action)
     if ok then logger:info(action .. ": " .. tostring(value or "OK"))
@@ -690,10 +710,13 @@ local function renderMain(entry,data)
     drawHeader(m,"FISSION REACTOR  /  CONTROL","MEKANISM SCADA  |  "..(os.date and os.date("%H:%M:%S") or "LIVE"))
     local versionLabel = "v" .. tostring(installedVersion.version or "0.0.0") ..
         " b" .. tostring(installedVersion.build or 0)
-    writeAt(m,2,2,versionLabel,colors.cyan,colors.gray,#versionLabel)
-    drawButton(m,side,math.max(1,w-4),2,3,updateState.label,"UPDATE_CHECK",updateState.color)
+    -- Keep the release label below the two-line header and make it the
+    -- manual update-check target. This avoids overwriting "MEKANISM SCADA".
+    local updateLabel = versionLabel .. " " .. tostring(updateState.label or "?")
+    drawButton(m,side,2,3,math.min(w-2,#updateLabel),updateLabel,
+        "UPDATE_CHECK",updateState.color or colors.gray)
     if updateState.dismissed or updateState.available then
-        writeAt(m,2,3,updateState.message,colors.orange,nil,math.max(1,w-4))
+        writeAt(m,2,5,updateState.message,colors.orange,nil,math.max(1,w-2))
     end
     local status = not data and "NO TELEMETRY" or (reactor.emergency and "SCRAM" or (data.status and "RUNNING" or "STANDBY"))
     local statusColor = (reactor.emergency or not data) and colors.red or (data.status and colors.lime or colors.orange)
@@ -846,12 +869,39 @@ local function getGraphValue(field, data, energy)
     if type(energy) ~= "table" then return nil end
     local mek = energy.mek or {}
     if field == "mekProduction" then return mek.production end
+    if field == "generatorProduction" then return mek.generatorProduction end
+    if field == "turbineProduction" then return mek.turbineProduction end
     if field == "mekConsumption" and (tonumber(mek.consumerCount) or 0) > 0 then
         return mek.consumption
     end
     if field == "matrixInput" then return mek.matrixInput end
     if field == "matrixOutput" then return mek.matrixOutput end
     if field == "reserveCoolantPercent" then return energy.reserveCoolantPercent end
+
+    local function aggregate(list, key)
+        local total, count = 0, 0
+        for _, item in ipairs(list or {}) do
+            local value = tonumber(item[key])
+            if value then total, count = total + value, count + 1 end
+        end
+        return count > 0 and total or nil
+    end
+    if field == "matrixStoredEnergy" then return aggregate(mek.matrices, "energy") end
+    if field == "matrixCapacity" then return aggregate(mek.matrices, "capacity") end
+    if field == "storageEnergy" then return aggregate(mek.storage, "energy") end
+    if field == "storageCapacity" then return aggregate(mek.storage, "capacity") end
+    if field == "totalStoredEnergy" then
+        local matrix = aggregate(mek.matrices, "energy")
+        local storage = aggregate(mek.storage, "energy")
+        if matrix == nil and storage == nil then return nil end
+        return (matrix or 0) + (storage or 0)
+    end
+    if field == "totalStorageCapacity" then
+        local matrix = aggregate(mek.matrices, "capacity")
+        local storage = aggregate(mek.storage, "capacity")
+        if matrix == nil and storage == nil then return nil end
+        return (matrix or 0) + (storage or 0)
+    end
 
     local function average(list, key)
         local total, count = 0, 0
@@ -1720,7 +1770,10 @@ local function touchHandler()
             if x>=b.x and x<b.x+b.w and y==b.y then
                 local action=b.action
                 if action=="UPDATE_CHECK" then
+                    print("[SCADA] Checking for updates via " ..
+                        tostring(config.updateSource or "jsdelivr") .. "...")
                     local found, message = checkForUpdate()
+                    print("[SCADA] " .. tostring(message))
                     if found then logger:warn(message) else logger:info(message) end
                 elseif action=="POWER_PREV" then
                     powerPages[side] = math.max(1, (powerPages[side] or 1) - 1)
