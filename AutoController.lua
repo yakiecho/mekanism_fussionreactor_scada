@@ -91,7 +91,7 @@ function AutoController:new(config, reactor, logger, moreRed)
         lastTargetRate = nil, lastCalculation = nil,
         filteredLoad = nil, filteredGeneration = nil,
         filteredSteamProduction = nil, filteredSteamDemand = nil,
-        filteredSteamBuffer = nil, filteredTarget = nil,
+        filteredSteamBuffer = nil,
         previousSteamBuffer = nil
     }, self)
 end
@@ -104,7 +104,7 @@ function AutoController:setEnabled(value)
     self.lastTargetRate, self.lastCalculation = nil, nil
     self.filteredLoad, self.filteredGeneration = nil, nil
     self.filteredSteamProduction, self.filteredSteamDemand = nil, nil
-    self.filteredSteamBuffer, self.filteredTarget = nil, nil
+    self.filteredSteamBuffer = nil
     self.previousSteamBuffer = nil
     if self.logger then
         self.logger:info("Automatic burn control " .. (self.enabled and "enabled" or "disabled"))
@@ -269,11 +269,9 @@ function AutoController:step(data, energy)
     end
 
     targetRate = clamp(targetRate, 0, maxRate)
-    local filteredTarget = smooth(self, "filteredTarget", targetRate, alpha)
-    if limitingFactor < 1 then
-        filteredTarget = math.min(filteredTarget, targetRate)
-        self.filteredTarget = filteredTarget
-    end
+    -- Input signals are already filtered. Do not smooth the final setpoint again:
+    -- a second lagging filter would keep pushing after the measured system has caught up.
+    local filteredTarget = targetRate
 
     self.lastReason, self.lastDecision = reason, reason
     self.lastTargetRate = targetRate
