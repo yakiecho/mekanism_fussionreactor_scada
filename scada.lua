@@ -54,6 +54,8 @@ local SafetyController = require("SafetyController")
 local AutoController = require("AutoController")
 local MekanismPowerManager = require("MekanismPowerManager")
 local MoreRedControl = require("MoreRedControl")
+local RemoteControl = require("RemoteControl")
+local NotificationManager = require("NotificationManager")
 local KeycardAuth = require("KeycardAuth")
 local KeycardDB = require("KeycardDB")
 local KeycardCrypto = require("KeycardCrypto")
@@ -73,6 +75,8 @@ local safety = SafetyController:new(reactor, logger)
 local mekPower = MekanismPowerManager:new(config, logger)
 local moreRed = MoreRedControl:new(config, logger)
 local auto = AutoController:new(config, reactor, logger, moreRed)
+local remote = RemoteControl:new(config, logger)
+local notifications = NotificationManager:new(config, logger)
 local systemLoaded = false
 
 local shaFile = fs.exists("/SCADA/sha256.lua") and "/SCADA/sha256.lua" or "sha256.lua"
@@ -1677,6 +1681,8 @@ local function updateRedstoneInterlocks(data)
 end
 
 local function safetyLoop()
+    local lastNotifiedAlarm
+    local lastNotifiedHealthy = true
     while true do
         local data, err = reactor:getData()
         pollCount = pollCount + 1
@@ -1720,6 +1726,18 @@ local function safetyLoop()
             end
 
             updateRedstoneInterlocks(data)
+        end
+
+        local alarmMessage = (not pollHealthy or reactor.emergency) and
+            tostring(pollReason or reactor.alarm or "SAFETY INTERLOCK") or nil
+        if alarmMessage and alarmMessage ~= lastNotifiedAlarm then
+            notifications:send("ALARM", alarmMessage, true)
+            lastNotifiedAlarm = alarmMessage
+            lastNotifiedHealthy = false
+        elseif not alarmMessage and not lastNotifiedHealthy then
+            notifications:send("RECOVERY", "Reactor telemetry and safety checks recovered", true)
+            lastNotifiedAlarm = nil
+            lastNotifiedHealthy = true
         end
 
         sleep(config.safetyInterval or 0.2)
@@ -1805,8 +1823,83 @@ local function powerLoop()
             end
             lastError = nil
         end
+        local notificationConfig = config.notifications or {}
+        local etaThreshold = math.max(30, tonumber(notificationConfig.etaWarningSeconds) or 300)
+        for _, estimate in ipairs(latestEnergy.bufferEstimates or {}) do
+            if type(estimate.etaSeconds) == "number" and estimate.etaSeconds <= etaThreshold then
+                notifications:send("BUFFER ETA",
+                    tostring(estimate.device) .. " " .. tostring(estimate.kind) ..
+                    " may fill in " .. tostring(math.ceil(estimate.etaSeconds)) .. " seconds", false)
+            end
+        end
         sleep(math.max(0.5, tonumber(powerConfig.sampleInterval) or 1))
     end
+end
+
+local function handleRemoteCommand(command, args, sender)
+    if command == "status" then
+        return true, {
+            reactor = latestData and (latestData.status and "RUNNING" or "STANDBY") or "NO TELEMETRY",
+            emergency = reactor.emergency == true,
+            burnRate = latestData and latestData.actualBurnRate or nil,
+            auto = auto.enabled,
+            powerMode = auto.mode,
+            reason = auto.lastReason,
+            matrixCharge = latestEnergy and latestEnergy.mek and
+                latestEnergy.mek.matrices and latestEnergy.mek.matrices[1]
+                    and latestEnergy.mek.matrices[1].chargePercent or nil
+        }
+    elseif command == "mode" then
+        local mode = string.upper(tostring(args.mode or ""))
+        local ok, result = auto:setMode(mode)
+        if not ok then return false, result end
+        config.powerMode = mode
+        saveRuntimeConfig()
+        notifications:send("POWER MODE", "Remote computer " .. tostring(sender) .. " selected " .. mode, true)
+        return true, "POWER MODE " .. mode
+    elseif command == "auto" then
+        local enabled = args.enabled == true
+        if enabled and (not latestData or latestData.status ~= true or reactor.emergency) then
+            return false, "AUTO REQUIRES A RUNNING REACTOR"
+        end
+        auto:setEnabled(enabled)
+        return true, enabled and "AUTO ENABLED" or "AUTO DISABLED"
+    elseif command == "start" then
+        if not safetyHealthy or not latestData or reactor.emergency then
+            return false, "SAFETY CHECKS ARE NOT CLEAR"
+        end
+        auto:setEnabled(false)
+        local ok, result = reactor:start()
+        if ok then
+            moreRed:setSignal("emergencyStop", false)
+            moreRed:setSignal("emergencyCoolant", false)
+            notifications:send("REACTOR", "Remote START command accepted", true)
+        end
+        return ok, result
+    elseif command == "stop" then
+        auto:setEnabled(false)
+        local ok, result = reactor:stop()
+        if ok then notifications:send("REACTOR", "Remote STOP command accepted", true) end
+        return ok, result
+    elseif command == "scram" then
+        auto:setEnabled(false)
+        local ok, result = reactor:scram("REMOTE SCRAM FROM COMPUTER " .. tostring(sender), true)
+        notifications:send("SCRAM", "Remote emergency stop from computer " .. tostring(sender), true)
+        return ok ~= false, result or "SCRAM REQUESTED"
+    elseif command == "burn" then
+        local delta = tonumber(args.delta)
+        if not delta or delta == 0 or math.abs(delta) > 100000 then
+            return false, "BURN COMMAND REQUIRES A NONZERO DELTA"
+        end
+        auto:setEnabled(false)
+        local ok, result = reactor:changeBurnRate(delta)
+        return ok, result
+    end
+    return false, "UNKNOWN COMMAND"
+end
+
+local function remoteLoop()
+    remote:run(handleRemoteCommand)
 end
 
 local function autoLoop()
@@ -1854,5 +1947,7 @@ end
 runStartupChecks()
 logger:info("SCADA startup checks finished with "..#startupResults.." result(s)")
 systemLoaded = true
+notifications:send("STARTUP", "SCADA started. Remote control " ..
+    (config.remote and config.remote.enabled == true and "enabled" or "disabled"), true)
 parallel.waitForAll(safetyLoop,infoLoop,powerLoop,autoLoop,displayLoop,
-touchHandler,cardHandler,function() alarm:run() end)
+touchHandler,cardHandler,remoteLoop,function() alarm:run() end)
