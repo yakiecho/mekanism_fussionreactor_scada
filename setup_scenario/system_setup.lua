@@ -415,7 +415,7 @@ local function drawSettings(pageIndex, scroll, selectedField)
     ui.button(26, h - 2, 7, "MON", ui.theme.blue, true, "DISPLAYS")
     ui.button(w - 19, h - 2, 8, "CANCEL", ui.theme.red, true, "CANCEL")
     ui.button(w - 10, h - 2, 9, "SAVE", ui.theme.green, true, "SAVE")
-    ui.status("UP/DOWN select  |  ENTER edit  |  LEFT/RIGHT change page", ui.theme.blue)
+    ui.status("Touch/click selects  |  ENTER edits  |  arrows navigate", ui.theme.blue)
 
     return visible, maxScroll, selectedField
 end
