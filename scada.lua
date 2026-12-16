@@ -467,15 +467,20 @@ local function drawButton(m, side, x, y, width, label, action, bg)
     table.insert(buttons[side],{x=x,y=y,w=width,action=action})
 end
 
-local function drawMetric(m, label, value, y, color, percent)
+local function drawMetric(m, label, value, y, color, percent, compactWidth)
     local w = m.getSize()
-    writeAt(m,2,y,label,colors.lightGray,nil,math.min(12,w-3))
+    local limit = compactWidth or w
+    writeAt(m,2,y,label,colors.lightGray,nil,math.min(12,limit-3))
     if percent then
-        local barWidth = math.max(5,math.min(18,w-24))
-        drawBar(m,15,y,barWidth,value,color)
-        writeAt(m,16+barWidth,y,string.format("%3.0f%%",value*100),colors.white,nil,5)
+        local barWidth = compactWidth and 2 or math.max(5,math.min(18,w-24))
+        local barX = compactWidth and 14 or 15
+        drawBar(m,barX,y,barWidth,value,color)
+        writeAt(m,barX+barWidth,y,string.format("%3.0f%%",value*100),colors.white,nil,
+            compactWidth and 3 or 5)
     else
-        writeAt(m,math.max(15,math.floor(w*0.48)),y,value,colors.cyan,nil,math.max(1,w-math.floor(w*0.48)))
+        local valueX = compactWidth and 15 or math.max(15,math.floor(w*0.48))
+        writeAt(m,valueX,y,value,colors.cyan,nil,
+            compactWidth and math.max(1,limit-valueX+2) or math.max(1,w-valueX+1))
     end
 end
 
@@ -490,17 +495,19 @@ local function renderMain(entry,data)
     fillRow(m,4,statusColor)
     writeAt(m,2,4,"SYSTEM STATUS: "..status,colors.white,statusColor,w-2)
 
+    local compact = h >= 19 and w >= 38
+    local metricWidth = compact and math.max(17,w-20) or w
     if data then
-        drawMetric(m,"TEMPERATURE",string.format("%.1f / %.0f C",data.temperature,reactor.config.maxTemperature),6)
-        drawMetric(m,"BURN RATE",string.format("%.2f / %.2f",data.actualBurnRate,data.maxBurnRate),7)
-        drawMetric(m,"FUEL",data.fuelPercent,9,colors.lime,true)
-        drawMetric(m,"COOLANT",data.coolantPercent,10,colors.cyan,true)
-        drawMetric(m,"WASTE",data.wastePercent,11,colors.orange,true)
-        drawMetric(m,"HEATED",data.heatedCoolantPercent,12,colors.blue,true)
-        drawMetric(m,"DAMAGE",data.damage,13, colors.red, true)
+        drawMetric(m,"TEMPERATURE",string.format("%.1f / %.0f C",data.temperature,reactor.config.maxTemperature),6,nil,false,metricWidth)
+        drawMetric(m,"BURN RATE",string.format("%.2f / %.2f",data.actualBurnRate,data.maxBurnRate),7,nil,false,metricWidth)
+        drawMetric(m,"FUEL",data.fuelPercent,9,colors.lime,true,metricWidth)
+        drawMetric(m,"COOLANT",data.coolantPercent,10,colors.cyan,true,metricWidth)
+        drawMetric(m,"WASTE",data.wastePercent,11,colors.orange,true,metricWidth)
+        drawMetric(m,"HEATED",data.heatedCoolantPercent,12,colors.blue,true,metricWidth)
+        drawMetric(m,"DAMAGE",data.damage,13,colors.red,true,metricWidth)
     else
-        writeAt(m,2,6,"TELEMETRY UNAVAILABLE",colors.red)
-        writeAt(m,2,7,pollReason,colors.orange)
+        writeAt(m,2,6,"TELEMETRY UNAVAILABLE",colors.red,nil,metricWidth)
+        writeAt(m,2,7,pollReason,colors.orange,nil,metricWidth)
     end
 
     local rightX = math.max(1,w-17)
@@ -529,6 +536,48 @@ local function renderMain(entry,data)
     else
         writeAt(m,rightX,6,"ROLE: "..string.upper(tostring(panelRole or "UNKNOWN")),colors.cyan,nil,17)
         writeAt(m,rightX,7,tostring(panelIdentity or ""):sub(1,17),colors.white,nil,17)
+
+        if compact then
+            -- A dedicated right rail separates security and burn-rate controls
+            -- from reactor telemetry and the system power actions.
+            for y=5,h-2 do writeAt(m,rightX-2,y,"|",colors.gray) end
+
+            writeAt(m,rightX,8,"SECURITY",colors.lightBlue,nil,17)
+            if panelRole=="viewer" then
+                drawButton(m,side,rightX,9,17,"LOCK PANEL","LOCK",colors.gray)
+            else
+                drawButton(m,side,rightX,9,8,"LOCK","LOCK",colors.gray)
+                if panelRole=="admin" then
+                    drawButton(m,side,rightX+9,9,8,"CHANGE PIN","CHANGE_PASSWORD",colors.purple)
+                end
+            end
+
+            if panelRole~="viewer" then
+                writeAt(m,rightX,11,"BURN RATE CONTROL",colors.orange,nil,17)
+                local powerButtons={
+                    {{"-5","BURN:-5",colors.orange},{"+5","BURN:5",colors.lime}},
+                    {{"-10","BURN:-10",colors.orange},{"+10","BURN:10",colors.lime}},
+                    {{"-20","BURN:-20",colors.orange},{"+20","BURN:20",colors.lime}}
+                }
+                for row,items in ipairs(powerButtons) do
+                    local y=10+row*2
+                    drawButton(m,side,rightX,y,8,items[1][1],items[1][2],items[1][3])
+                    drawButton(m,side,rightX+9,y,8,items[2][1],items[2][2],items[2][3])
+                end
+                drawButton(m,side,rightX,17,17,auto.enabled and "AUTO: ON" or "AUTO MODE",
+                    "AUTO",auto.enabled and colors.lime or colors.blue)
+            end
+        else
+            if panelRole=="viewer" then
+                drawButton(m,side,rightX,8,17,"LOCK PANEL","LOCK",colors.gray)
+            else
+                drawButton(m,side,rightX,8,17,"LOCK PANEL","LOCK",colors.gray)
+                if panelRole=="admin" then
+                    drawButton(m,side,rightX,10,17,"CHANGE PASSWORD","CHANGE_PASSWORD",colors.purple)
+                end
+            end
+        end
+
         if panelRole=="viewer" then
             writeAt(m,2,math.max(15,h-5),"VIEW ONLY",colors.orange)
         elseif panelRole=="admin" then
@@ -537,69 +586,46 @@ local function renderMain(entry,data)
             writeAt(m,2,math.max(15,h-5),"OPERATOR CONSOLE",colors.cyan)
         end
 
-        if h >= 19 and w >= 38 then
-            local function buttonRow(y, items, startX, endX)
-                local left = startX or 2
-                local right = endX or (w - 1)
-                local gap = 1
-                local available = math.max(1, right - left + 1)
-                local bw = math.max(4, math.floor((available - gap * (#items - 1)) / #items))
-                local x = left
-                for index, item in ipairs(items) do
-                    local width = index == #items and math.min(bw, right - x + 1) or bw
-                    drawButton(m,side,x,y,width,item[1],item[2],item[3])
-                    x = x + width + gap
-                end
-            end
-
-            -- Password action is kept beside the operator identity, away from
-            -- reactor controls and system power actions.
+        if compact and panelRole~="viewer" then
+            -- Keep reactor start/stop, computer reboot and shutdown in one group.
+            local systemControls={
+                {data and data.status and "STOP" or "START",
+                    data and data.status and "STOP" or "START",
+                    data and data.status and colors.red or colors.green}
+            }
             if panelRole=="admin" then
-                drawButton(m,side,rightX,8,17,"PASSWORD","CHANGE_PASSWORD",colors.gray)
-            end
-
-            if panelRole=="viewer" then
-                buttonRow(h-5,{{"LOCK","LOCK",colors.gray}})
-            else
-                -- Main operation group: reactor start/stop beside computer reboot.
-                local runControls = {
-                    {data and data.status and "STOP" or "START",
-                        data and data.status and "STOP" or "START",
-                        data and data.status and colors.red or colors.green}
-                }
-                if panelRole=="admin" then
-                    runControls[#runControls+1]={"REBOOT","REBOOT",colors.orange}
-                end
-                runControls[#runControls+1]={auto.enabled and "AUTO ON" or "AUTO",
-                    "AUTO",auto.enabled and colors.lime or colors.blue}
-                runControls[#runControls+1]={"LOCK","LOCK",colors.gray}
-                buttonRow(h-5,runControls)
-
-                -- Burn-rate / control-rod adjustments are visually isolated.
-                buttonRow(h-3,{
-                    {"-5","BURN:-5",colors.orange},{"+5","BURN:5",colors.green},
-                    {"-10","BURN:-10",colors.orange},{"+10","BURN:10",colors.green},
-                    {"-20","BURN:-20",colors.orange},{"+20","BURN:20",colors.green}
-                })
-
-                -- Administrative maintenance actions stay on the bottom row.
-                if panelRole=="admin" then
-                    local systemControls = {}
-                    if reactor.emergency then
-                        systemControls[#systemControls+1]={"RESET","RESET",colors.red}
-                    end
-                    if pendingSystemAction then
-                        systemControls[#systemControls+1]={"CONFIRM "..string.upper(pendingSystemAction),
-                            "CONFIRM_SYSTEM",colors.red}
-                        systemControls[#systemControls+1]={"CANCEL","CANCEL_SYSTEM",colors.gray}
-                    else
-                        systemControls[#systemControls+1]={"SETTINGS","SYSTEM_SETTINGS",colors.blue}
-                        systemControls[#systemControls+1]={"SHUTDOWN","SHUTDOWN",colors.red}
-                    end
-                    buttonRow(h-1,systemControls)
+                systemControls[#systemControls+1]={"REBOOT","REBOOT",colors.orange}
+                if pendingSystemAction then
+                    systemControls[#systemControls+1]={"CONFIRM "..string.upper(pendingSystemAction),
+                        "CONFIRM_SYSTEM",colors.red}
+                    systemControls[#systemControls+1]={"CANCEL","CANCEL_SYSTEM",colors.gray}
+                else
+                    systemControls[#systemControls+1]={"SHUTDOWN","SHUTDOWN",colors.red}
                 end
             end
-        else
+            if reactor.emergency then
+                systemControls[#systemControls+1]={"RESET","RESET",colors.red}
+            end
+            local gap=1
+            local left=2
+            local available=w-3
+            local bw=math.max(4,math.floor((available-gap*(#systemControls-1))/#systemControls))
+            local x=left
+            for index,item in ipairs(systemControls) do
+                local width=index==#systemControls and math.min(bw,w-x) or bw
+                drawButton(m,side,x,h-1,width,item[1],item[2],item[3])
+                x=x+width+gap
+            end
+        elseif compact and panelRole=="viewer" then
+            writeAt(m,2,h-1,"VIEWER ACCESS",colors.orange,nil,w-3)
+        elseif not compact and h>=19 and w>=38 then
+            drawButton(m,side,2,h-1,math.max(8,math.floor(w/3)),"START / STOP",
+                data and data.status and "STOP" or "START",data and data.status and colors.red or colors.green)
+            if panelRole=="admin" then
+                drawButton(m,side,math.floor(w/3)+3,h-1,math.max(8,math.floor(w/3)),"REBOOT","REBOOT",colors.orange)
+                drawButton(m,side,2*math.floor(w/3)+3,h-1,math.max(8,math.floor(w/3)),"SHUTDOWN","SHUTDOWN",colors.red)
+            end
+        elseif not compact then
             writeAt(m,2,math.max(15,h-3),"MAINSCADA REQUIRES 38x19 FOR FULL CONTROLS",
                 colors.orange,nil,w-2)
         end
@@ -1474,17 +1500,6 @@ local function touchHandler()
                                 os.shutdown()
                             end
                         end
-                    elseif action=="SYSTEM_SETTINGS" and panelRole=="admin" then
-                        logger:info("Opening system_setup from MainSCADA")
-                        local setupOk,setupResult=pcall(shell.run,"/SCADA/setup_scenario/system_setup.lua")
-                        if not setupOk or setupResult==false then
-                            logger:error("System settings failed: "..tostring(setupResult))
-                        end
-                        config=dofile("/SCADA/config.lua")
-                        reactor.config=config
-                        auto.config=config
-                        mekPower.config=config
-                        moreRed.config=config
                     elseif not KeycardAuth.canPerform(panelRole,
                         (action:match("^BURN:") and "+" or action)) then
                         logger:warn("Access denied for role " .. tostring(panelRole) ..

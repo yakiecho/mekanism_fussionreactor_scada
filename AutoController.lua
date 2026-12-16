@@ -50,6 +50,29 @@ local function getStorageState(mek, cfg)
     return average >= highThreshold, average <= lowThreshold, count, average
 end
 
+
+local function getTurbineSteam(energy)
+    if type(energy) ~= "table" or type(energy.devices) ~= "table" then
+        return nil, 0
+    end
+
+    local totalSteam, totalWeight, count = 0, 0, 0
+    for _, device in ipairs(energy.devices) do
+        if type(device) == "table"
+            and device.kind == "mekanism_turbine"
+            and finite(device.steamPercent) then
+            local capacity = number(device.steamCapacity)
+            local weight = capacity and capacity > 0 and capacity or 1
+            totalSteam = totalSteam + clamp(device.steamPercent, 0, 1) * weight
+            totalWeight = totalWeight + weight
+            count = count + 1
+        end
+    end
+
+    if totalWeight == 0 then return nil, 0 end
+    return totalSteam / totalWeight, count
+end
+
 function AutoController:new(config, reactor, logger, moreRed)
     config = type(config) == "table" and config or {}
     return setmetatable({
@@ -97,19 +120,15 @@ function AutoController:step(data, energy)
 
     local cfg = self.config
     local current = number(data.burnRate)
-    local temperature = number(data.temperature)
     local maxRate = number(data.maxBurnRate)
-    if not finite(current) or not finite(temperature) or not finite(maxRate)
-        or maxRate < 0 then
+    if not finite(current) or not finite(maxRate) or maxRate < 0 then
         self.lastReason = "INVALID REACTOR TELEMETRY"
         return false, self.lastReason
     end
 
-    local targetTemperature = number(cfg.autoTargetTemperature, 650)
-    local deadband = math.max(0, number(cfg.autoDeadband, 15))
-    local temperatureGain = math.max(0, number(cfg.autoTemperatureGain, 0.01))
     local now = os.clock and os.clock() or 0
-    local minInterval = math.max(0, number(cfg.autoInterval, number(cfg.autoActionInterval, 1)))
+    local minInterval = math.max(0, number(cfg.autoActionInterval,
+        number(cfg.autoInterval, 1)))
 
     local coolantWarn = clamp(number(cfg.autoCoolantWarn, 0.35), 0.01, 0.99)
     local fuelWarn = clamp(number(cfg.autoFuelWarn, 0.25), 0.01, 0.99)
@@ -125,86 +144,70 @@ function AutoController:step(data, energy)
     local reserve = type(energy) == "table"
         and number(energy.reserveCoolantMinimumPercent) or nil
 
-    local steam = nil
-    if type(energy) == "table" and type(energy.devices) == "table" then
-        for _, device in ipairs(energy.devices) do
-            if type(device) == "table" and device.kind == "mekanism_turbine"
-                and finite(device.steamPercent) then
-                steam = steam and math.max(steam, device.steamPercent) or device.steamPercent
-            end
-        end
-    end
+    local steam, turbineCount = getTurbineSteam(energy)
+    local steamFactor = steam and highBufferFactor(steam, steamWarn) or 1
+    local steamLimited = steam ~= nil and steam > steamWarn
 
     local reserveLow = reserve ~= nil and reserve <= reserveWarn
     local coolantLow = coolant ~= nil and coolant <= coolantWarn
-    local fuelLow = fuel ~= nil and fuel <= fuelWarn
-    local wasteHigh = waste ~= nil and waste >= wasteWarn
-    local heatedHigh = heated ~= nil and heated >= heatedWarn
-    local steamHigh = steam ~= nil and steam >= steamWarn
-
     self:setOutput("emergencyCoolant", reserveLow or coolantLow)
-    self:setOutput("steamBypass", steamHigh)
+    self:setOutput("steamBypass", steamLimited)
 
-    -- Temperature controller: calculate the full setpoint from the measured error.
-    local temperatureError = targetTemperature - temperature
+    -- Hold the current output unless a measured demand or resource limit
+    -- provides a reason to change it. Reactor temperature is handled by SafetyController.
     local targetRate = current
-    local reason = "WITHIN CONTROL BAND"
+    local reason = steamLimited and "TURBINE STEAM BUFFER HIGH" or "OUTPUT DEMAND SATISFIED"
 
-    if temperatureError > deadband then
-        targetRate = current + (temperatureError - deadband) * temperatureGain
-        reason = "TEMPERATURE BELOW TARGET"
-    elseif temperatureError < -deadband then
-        targetRate = current - (math.abs(temperatureError) - deadband) * temperatureGain
-        reason = "TEMPERATURE ABOVE TARGET"
-    end
-    targetRate = clamp(targetRate, 0, maxRate)
-    local temperatureTargetRate = targetRate
-
-    -- Power balancing estimates the required reactor rate from the measured
-    -- generation/load ratio. A full storage system and idle load are treated
-    -- as a surplus condition, so AUTO does not keep producing into a full grid.
+    -- Optional balancing against measured Mekanism generation, consumer load
+    -- and induction-matrix/storage charge. Steam capacity remains the hard cap.
     local mek = type(energy) == "table" and energy.mek or nil
     local powerTelemetryHealthy = type(energy) == "table"
         and (type(energy.telemetryErrors) ~= "table" or #energy.telemetryErrors == 0)
+    local powerConfig = type(cfg.power) == "table" and cfg.power or {}
     local useBalance = powerTelemetryHealthy
-        and cfg.power and cfg.power.autoBalanceMekanism == true
+        and powerConfig.autoBalanceMekanism == true
         and type(mek) == "table"
         and (number(mek.generatorCount, 0) + number(mek.turbineCount, 0)) > 0
         and number(mek.consumerCount, 0) > 0
         and finite(mek.production) and finite(mek.consumption)
 
-    if useBalance and mek.consumerCount > 0 then
+    if useBalance then
         local production = math.max(0, mek.production)
         local consumption = math.max(0, mek.consumption)
         local margin = math.max(1, consumption * math.max(0, number(cfg.autoEnergyMargin, 0.15)))
         local storageHigh, storageLow, storageCount = getStorageState(mek, cfg)
 
-        -- A zero/near-zero load is not enough evidence to stop a running reactor.
-        -- Power balancing is only active when both load and storage telemetry are useful.
         if consumption > EPSILON and storageCount > 0 then
             local desiredRate
             if production > consumption + margin and storageHigh then
-                desiredRate = temperatureTargetRate * clamp(consumption / math.max(production, EPSILON), 0, 1)
+                desiredRate = current * clamp(consumption / math.max(production, EPSILON), 0, 1)
                 reason = "MEKANISM GENERATION EXCEEDS LOAD"
             elseif consumption > production + margin and storageLow then
-                desiredRate = temperatureTargetRate * clamp(consumption / math.max(production, EPSILON), 1, 2)
+                desiredRate = current * clamp(consumption / math.max(production, EPSILON), 1, 2)
                 reason = "MEKANISM LOAD EXCEEDS GENERATION"
             end
 
             if desiredRate ~= nil then
-                -- Power balancing is deliberately slow. Turbine output can change sharply
-                -- as steam accumulates, so one sample must never collapse the burn setpoint.
-                local minimumPowerRate = math.min(temperatureTargetRate, maxRate * 0.15)
+                local minimumPowerRate = math.min(current, maxRate * 0.15)
                 desiredRate = math.max(minimumPowerRate, math.min(maxRate, desiredRate))
                 local maxPowerChange = math.max(0.01, maxRate * 0.10)
-                local delta = desiredRate - temperatureTargetRate
-                targetRate = temperatureTargetRate + clamp(delta, -maxPowerChange, maxPowerChange)
+                targetRate = current + clamp(desiredRate - current,
+                    -maxPowerChange, maxPowerChange)
             end
         end
     end
 
-    -- Resource limits are applied after temperature and power demand. Each
-    -- buffer produces a continuous rate limit instead of a fixed -1 step.
+    -- Average turbine steam is the primary production-demand signal.
+    -- Above the configured threshold, burn rate is reduced continuously.
+    -- At a full steam buffer, the target becomes zero.
+    if steam ~= nil then
+        local steamTargetRate = maxRate * steamFactor
+        local maxSteamChange = math.max(0.01, maxRate * 0.10)
+        targetRate = targetRate + clamp(steamTargetRate - targetRate,
+            -maxSteamChange, maxSteamChange)
+        if steamLimited then reason = "TURBINE STEAM BUFFER HIGH" end
+    end
+
     local limits = {}
     if reserve ~= nil then
         limits[#limits + 1] = {
@@ -246,7 +249,7 @@ function AutoController:step(data, energy)
     end
 
     if limitingFactor < 1 then
-        targetRate = math.min(targetRate, temperatureTargetRate * limitingFactor)
+        targetRate = math.min(targetRate, maxRate * limitingFactor)
         reason = limitingReason or reason
     end
 
@@ -257,7 +260,9 @@ function AutoController:step(data, energy)
     self.lastCalculation = {
         currentRate = current,
         targetRate = targetRate,
-        temperatureError = temperatureError,
+        steamPercent = steam,
+        steamFactor = steamFactor,
+        turbineCount = turbineCount,
         resourceFactor = limitingFactor,
         reason = reason
     }
@@ -275,8 +280,9 @@ function AutoController:step(data, energy)
         self.lastAction = now
         if self.logger then
             self.logger:info(string.format(
-                "AUTO calculated burn rate %.3f -> %.3f (resource factor %.3f): %s",
-                current, targetRate, limitingFactor, reason))
+                "AUTO burn rate %.3f -> %.3f (steam %.1f%%, steam factor %.3f, resource factor %.3f): %s",
+                current, targetRate, (steam or 0) * 100, steamFactor,
+                limitingFactor, reason))
         end
         return true, reason
     end
