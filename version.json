@@ -1,9 +1,10 @@
 {
-  "manifest_version": 10,
+  "manifest_version": 11,
   "version": "1.5.1",
   "version_code": 151,
-  "build": 26,
-  "date": "2026-12-17",
+  "build": 27,
+  "date": "2026-12-16",
+  "description": "",
   "changelog": [
     "test"
   ],
