@@ -73,7 +73,7 @@
     },
     {
       "path": "MekanismPowerManager.lua",
-      "sha256": "7a0fb1c817564d7d08f1518e5ed08525d20271889d65031a94e1689d0128ed8c"
+      "sha256": "74d4062674b66a9cc8735e049e8afde8f77533fb4917dbc01dc1b3a532c8d3e0"
     },
     {
       "path": "MoreRedControl.lua",
@@ -97,7 +97,7 @@
     },
     {
       "path": "config.lua",
-      "sha256": "5d235c247fb095ff387f7d6fcf7dfa4392713e977f8312d58ee0800f95e4f764"
+      "sha256": "ccbf12af07f4f94a5b8b57bcd79bc7035baa7dbc2fcb91cee40bbc42c63b6a2d"
     },
     {
       "path": "lib/ccryptolib/LICENSE",
@@ -161,7 +161,7 @@
     },
     {
       "path": "scada.lua",
-      "sha256": "c65ea50a85aea19451a6e22959553e1bdbd4ee2f1edc36083fffab0bf3b66ff4"
+      "sha256": "2e85349fe3206e3b3441b4c2de3e7113931429ac0324a986385699186dd29e32"
     },
     {
       "path": "setup_scenario/monitor_setup.lua",
@@ -169,7 +169,7 @@
     },
     {
       "path": "setup_scenario/power_setup.lua",
-      "sha256": "8bf37f3fb3d4456709cfe0d60ffb526cb11f55036a122d6f3a8c1007f2a5cf5f"
+      "sha256": "b499d4b6da7f95d036db6b84e2423b9535ef9aa5b5640790f07b90c9d3066aa2"
     },
     {
       "path": "setup_scenario/system_setup.lua",
@@ -193,15 +193,15 @@
     },
     {
       "path": "NotificationManager.lua",
-      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      "sha256": "a1b686ff55c02a2cb90196c165273d2e6016c564f9d67aae7a2532fc8fa0c4aa"
     },
     {
       "path": "RemoteControl.lua",
-      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      "sha256": "eddd1f861d25dd367e719620745e05e9fa6976e3fbdccd971a436a20e1130922"
     },
     {
       "path": "remote_client.lua",
-      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      "sha256": "66f6f2e8f4b704f812c692a826a9b4050e8c24a3c515cf783b31f12d99028dff"
     }
   ]
 }
