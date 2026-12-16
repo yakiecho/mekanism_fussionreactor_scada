@@ -168,11 +168,11 @@
     },
     {
       "path": "scada.lua",
-      "sha256": "5b3300de2ddc0269b4911c27b380e8cb240547b1c839ce7c252bbedf803e9d4f"
+      "sha256": "58805d322617a30c5fd5959554bfb608561a8f139e8de63c1f590f12b2b00dbf"
     },
     {
       "path": "setup_scenario/monitor_setup.lua",
-      "sha256": "29c001ac36ee480e720619716fd66d5501c15868be6c83847630c4dbb563d7fc"
+      "sha256": "79e1b8265c8312c85a6c3779e226e24eb89743e33305c1ddda5c7370eded3ca1"
     },
     {
       "path": "setup_scenario/power_setup.lua",
