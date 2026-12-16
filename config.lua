@@ -135,6 +135,7 @@ return {
     enabled = false,
     webhookUrl = "",
     minInterval = 10,
+    etaWarningSeconds = 300,
   },
 
   -- Mekanism power network and reserve configuration.
