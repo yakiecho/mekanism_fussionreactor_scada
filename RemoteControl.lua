@@ -110,9 +110,13 @@ function RemoteControl:run(handler)
                         and message.clientNonce == challenge.clientNonce
                         and message.serverNonce == challenge.serverNonce
                     local expected
-                    if validChallenge and type(sha256) == "function" then
+                    local command = tostring(message.command or ""):lower()
+                    local args = type(message.args) == "table" and message.args or {}
+                    local argsOk, argsPayload = pcall(textutils.serializeJSON, args)
+                    if validChallenge and type(sha256) == "function" and argsOk then
                         expected = sha256(self.config.token .. "|" ..
-                            challenge.serverNonce .. "|" .. challenge.clientNonce)
+                            challenge.serverNonce .. "|" .. challenge.clientNonce .. "|" ..
+                            command .. "|" .. argsPayload)
                     end
                     if not expected or type(message.proof) ~= "string"
                         or message.proof ~= expected then
@@ -122,8 +126,6 @@ function RemoteControl:run(handler)
                         send(sender, {type="result", ok=false, error="RATE LIMITED"})
                     else
                         self.lastRequest[sender] = now
-                        local command = tostring(message.command or ""):lower()
-                        local args = type(message.args) == "table" and message.args or {}
                         local callOk, result, detail = pcall(handler, command, args, sender)
                         if callOk then
                             send(sender, {type="result", ok=result == true, result=detail or result})
