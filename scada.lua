@@ -12,6 +12,19 @@ if config.systemSetupPrompted ~= true then
     config = dofile("/SCADA/config.lua")
 end
 
+-- Existing installations used false as the old default for optional power
+-- balancing. Upgrade them to the new demand-aware AUTO behaviour once.
+if config.autoDemandControlVersion ~= 2 then
+    config.power = type(config.power) == "table" and config.power or {}
+    config.power.autoBalanceMekanism = true
+    config.autoDemandControlVersion = 2
+    local configFile = fs.open("/SCADA/config.lua", "w")
+    if configFile then
+        configFile.write("return " .. textutils.serialize(config))
+        configFile.close()
+    end
+end
+
 local codec = require("cc.base64")
 local Base64 = require("Base64")
 
