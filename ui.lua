@@ -369,6 +369,7 @@ function ui.textInput(title, prompt, initial, options)
     local maxLength = math.max(1, math.floor(tonumber(options.maxLength) or 48))
     local masked = options.mask == true
     local numeric = options.numeric == true
+    local integer = options.integer == true
     local keyCodes = keys or {}
     if #value > maxLength then value = value:sub(1, maxLength) end
 
@@ -383,7 +384,9 @@ function ui.textInput(title, prompt, initial, options)
 
     local function insertText(text)
         text = tostring(text or ""):gsub("[\r\n]", "")
-        if numeric then text = text:gsub("[^%d%.%-]", "") end
+        if numeric then
+            text = text:gsub(integer and "[^%d]" or "[^%d%.%-]", "")
+        end
         local remaining = maxLength - #value
         if remaining <= 0 then return end
         text = text:sub(1, remaining)
@@ -418,6 +421,25 @@ function ui.textInput(title, prompt, initial, options)
         write(string.rep(" ", fieldWidth))
         term.setCursorPos(fieldX, fieldY)
         write(visible)
+
+        if numeric then
+            ui.label(4, 9, "TOUCH KEYPAD", ui.theme.textDark)
+            local keypad = {
+                {"1", "2", "3"},
+                {"4", "5", "6"},
+                {"7", "8", "9"},
+                {integer and "0" or "-", "0", integer and "BACK" or ".", "BACK"}
+            }
+            for row = 1, #keypad do
+                for column = 1, #keypad[row] do
+                    local key = keypad[row][column]
+                    if not (integer and row == 4 and column == 3) then
+                        ui.button(4 + (column - 1) * 7, 9 + row * 2, 6, key,
+                            ui.theme.panel, true, "NUM:" .. key)
+                    end
+                end
+            end
+        end
 
         ui.button(saveX, buttonY, 8, "SAVE", ui.theme.green, true, "INPUT_SAVE")
         ui.button(cancelX, buttonY, 9, "CANCEL", ui.theme.red, true, "INPUT_CANCEL")
@@ -458,6 +480,16 @@ function ui.textInput(title, prompt, initial, options)
                 return finish(value, true)
             elseif action == "INPUT_CANCEL" then
                 return finish(nil, false)
+            elseif action and action:sub(1, 4) == "NUM:" then
+                local pressed = action:sub(5)
+                if pressed == "BACK" then
+                    if cursor > 1 then
+                        value = value:sub(1, cursor - 2) .. value:sub(cursor)
+                        cursor = cursor - 1
+                    end
+                else
+                    insertText(pressed)
+                end
             end
         end
     end
