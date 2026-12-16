@@ -203,42 +203,11 @@ end
 local function installStartup()
     local startupCode = [[
 shell.setDir("/SCADA")
-
-local function openConfiguration()
-    term.setBackgroundColor(colors.black)
-    term.setTextColor(colors.cyan)
-    term.clear()
-    term.setCursorPos(2, 2)
-    print("MEKANISM FISSION SCADA")
-    term.setTextColor(colors.white)
-    print("")
-    print("Press C within 5 seconds to open configuration.")
-    print("Starting automatically in...")
-    local remaining = 5
-    local timer = os.startTimer(1)
-    while true do
-        term.setCursorPos(2, 6)
-        term.clearLine()
-        term.setTextColor(colors.yellow)
-        write(tostring(remaining) .. " seconds ")
-        term.setTextColor(colors.white)
-        local event, value = os.pullEvent()
-        if event == "char" and string.lower(value) == "c" then
-            shell.run("/SCADA/setup_scenario/welcome.lua")
-            return
-        elseif event == "timer" and value == timer then
-            remaining = remaining - 1
-            if remaining <= 0 then return end
-            timer = os.startTimer(1)
-        end
-    end
-end
+print("Starting SCADA...")
 
 local config = dofile("/SCADA/config.lua")
 if config.setupComplete ~= true then
     shell.run("/SCADA/setup_scenario/welcome.lua")
-else
-    openConfiguration()
 end
 
 shell.run("/SCADA/updater.lua")
