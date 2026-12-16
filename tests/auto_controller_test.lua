@@ -104,6 +104,37 @@ assert(powerOk and powerReason=="ELECTRICAL DEMAND BALANCED")
 assert(math.abs(powerReactor.rate-5.75)<0.000001,
     "AUTO should request the turbine output needed after accounting for other generators")
 
+-- ECONOMY and PEAK must produce distinct, ordered electrical reserve targets.
+local function targetForMode(mode)
+    local controller=makeController({
+        powerMode=mode,
+        autoFilterAlpha=1,
+        autoMaxChangePercent=0.20,
+        power={autoBalanceMekanism=true}
+    }, {}, {
+        mek={
+            powerTelemetryValid=true,
+            generatorCount=0,generatorProduction=0,
+            turbineCount=1,turbineProduction=100,
+            consumerCount=1,consumerValidCount=1,consumption=100,
+            matrixCount=1,matrixOutput=0,
+            matrices={{chargePercent=0.70}}
+        }
+    })
+    return controller.lastCalculation.targetRate
+end
+local economyTarget=targetForMode("ECONOMY")
+local autoTarget=targetForMode("AUTO")
+local peakTarget=targetForMode("PEAK")
+assert(economyTarget < autoTarget and autoTarget < peakTarget,
+    "ECONOMY must reduce the requested reserve and PEAK must increase it")
+local modeController=AutoController:new({powerMode="AUTO"}, {
+    emergency=false, setBurnRate=function() return true end
+})
+assert(modeController:setMode("PEAK") == true and modeController.mode=="PEAK")
+assert(modeController:setMode("INVALID") == false,
+    "Unknown power modes must be rejected")
+
 -- A matrix discharge is used as a load floor when machine sensors are absent.
 local _,matrixReactor,_,matrixOk=makeController({
     power={autoBalanceMekanism=true}
