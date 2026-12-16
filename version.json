@@ -166,7 +166,7 @@
     },
     {
       "path": "setup_scenario/power_setup.lua",
-      "sha256": "74fc07eb15ae140bded41f8d2fc86c0c23715ccb3f3985df711e8c17df4c3d92"
+      "sha256": "8bf37f3fb3d4456709cfe0d60ffb526cb11f55036a122d6f3a8c1007f2a5cf5f"
     },
     {
       "path": "setup_scenario/system_setup.lua",
