@@ -114,7 +114,8 @@ return {
 
   -- AUTO control loop interval in seconds. The controller also respects autoActionInterval.
   autoInterval = 1,
-  -- Manual burn-rate change for the "+" and "-" monitor controls. Must be positive.
+  -- MainSCADA manual burn-rate adjustment step in mB/t. Cycle it from the monitor.
+  -- Supported UI steps: 1, 2, 5, 10, 20 and 50. Must be positive.
   burnStep = 1,
 
   -- SHA-256 digest of the operator PIN. Change it through the system setup UI, not as plain text.
