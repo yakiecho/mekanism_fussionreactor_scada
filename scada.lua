@@ -1274,15 +1274,15 @@ local function renderPower(entry, data)
     local validLoadCount = tonumber(mek.consumerValidCount) or 0
     local loadText
     if validLoadCount > 0 then
-        loadText = compact(mek.consumption, " J/t")
+        loadText = "LOAD " .. tostring(validLoadCount) .. " DEV " .. compact(mek.consumption, " J/t")
     elseif (tonumber(mek.matrixCount) or 0) > 0 then
-        loadText = compact(mek.matrixOutput, " J/t") .. " MATRIX"
+        loadText = "MATRIX OUT " .. compact(mek.matrixOutput, " J/t")
     else
-        loadText = "N/A"
+        loadText = "LOAD N/A"
     end
     line(9, "GEN " .. tostring(mek.generatorCount or 0) ..
         " OUT " .. compact(mek.generatorProduction, " J/t") ..
-        " | LOAD " .. tostring(validLoadCount) .. " DEV " .. loadText, colors.lightGray)
+        " | " .. loadText, colors.lightGray)
 
     local moreRedStatus = {}
     for _, name in ipairs({"emergencyStop", "emergencyCoolant", "steamBypass"}) do
