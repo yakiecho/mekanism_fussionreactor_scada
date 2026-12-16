@@ -876,15 +876,16 @@ local function getGraphValue(field, data, energy)
     if field == "storageEnergy" then return aggregate(mek.storage, "energy") end
     if field == "storageCapacity" then return aggregate(mek.storage, "capacity") end
     if field == "totalStoredEnergy" then
-        local matrix = aggregate(mek.matrices, "energy") or 0
-        local storage = aggregate(mek.storage, "energy") or 0
-        return matrix + storage
+        local matrix = aggregate(mek.matrices, "energy")
+        local storage = aggregate(mek.storage, "energy")
+        if matrix == nil and storage == nil then return nil end
+        return (matrix or 0) + (storage or 0)
     end
     if field == "totalStorageCapacity" then
-        local matrix = aggregate(mek.matrices, "capacity") or 0
-        local storage = aggregate(mek.storage, "capacity") or 0
-        local total = matrix + storage
-        return total > 0 and total or nil
+        local matrix = aggregate(mek.matrices, "capacity")
+        local storage = aggregate(mek.storage, "capacity")
+        if matrix == nil and storage == nil then return nil end
+        return (matrix or 0) + (storage or 0)
     end
 
     local function average(list, key)
