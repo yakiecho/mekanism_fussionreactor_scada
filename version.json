@@ -1,8 +1,8 @@
 {
-  "manifest_version": 12,
+  "manifest_version": 13,
   "version": "1.5.1",
   "version_code": 151,
-  "build": 28,
+  "build": 29,
   "date": "2026-12-16",
   "description": "",
   "changelog": [
@@ -147,7 +147,7 @@
     },
     {
       "path": "setup_scenario/about.lua",
-      "sha256": "79abdf2f688942829eee011845fbbe3927ef62235f5bd5b4c3b04bff9fb86661"
+      "sha256": "36b123c1eeb1752de143da69dcb084ae96a3e262a65b7bbeb584f713b3d7cd04"
     },
     {
       "path": "setup_scenario/monitor_setup.lua",
