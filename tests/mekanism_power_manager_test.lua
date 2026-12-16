@@ -207,7 +207,11 @@ for _, estimate in ipairs(snapshot.bufferEstimates or {}) do
 end
 assert(turbineEta and math.abs(turbineEta - 30) < 0.1,
     "turbine steam fill ETA must use the observed increase over elapsed time")
-assert(turbine.fillEtaSeconds and turbine.fillEtaSeconds > 0,
+local currentTurbine
+for _, device in ipairs(snapshot.devices) do
+    if device.name == "mekanism_turbine" then currentTurbine = device break end
+end
+assert(currentTurbine and currentTurbine.fillEtaSeconds and currentTurbine.fillEtaSeconds > 0,
     "peripheral record must expose its shortest buffer fill ETA")
 
 local reliefOk = manager:setTurbineSteamRelief(true)
