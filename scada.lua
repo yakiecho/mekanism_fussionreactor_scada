@@ -17,6 +17,23 @@ end
 if config.autoDemandControlVersion ~= 2 then
     config.power = type(config.power) == "table" and config.power or {}
     config.power.autoBalanceMekanism = true
+    local autoDefaults = {
+        autoFilterAlpha = 0.35,
+        autoMaxChangePercent = 0.02,
+        autoDeadbandPercent = 0.02,
+        autoMinimumBurnPercent = 0.10,
+        autoSteamBufferHigh = 0.85,
+        autoSteamBufferLow = 0.25,
+        autoSteamBufferTarget = 0.55,
+        autoSteamMargin = 0.08,
+        autoStorageTarget = 0.70,
+        autoStorageGain = 0.35,
+        autoEnergyMargin = 0.12,
+        autoActionInterval = 2
+    }
+    for key, value in pairs(autoDefaults) do
+        if config[key] == nil then config[key] = value end
+    end
     config.autoDemandControlVersion = 2
     local configFile = fs.open("/SCADA/config.lua", "w")
     if configFile then
