@@ -206,7 +206,7 @@ shell.setDir("/SCADA")
 print("Starting SCADA...")
 
 local config = dofile("/SCADA/config.lua")
-if config.setupComplete ~= true or config.systemSetupPrompted ~= true then
+if config.setupComplete ~= true then
     shell.run("/SCADA/setup_scenario/welcome.lua")
 end
 
