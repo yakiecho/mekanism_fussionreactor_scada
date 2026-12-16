@@ -317,6 +317,18 @@ end
 
 loadUpdateIndicator()
 
+-- Check the configured release source on every startup unless updates are disabled.
+-- Report the result in the computer terminal as well as the event log.
+if config.update ~= false then
+    print("[SCADA] Checking for updates via " ..
+        tostring(config.updateSource or "jsdelivr") .. "...")
+    local found, message = checkForUpdate()
+    print("[SCADA] " .. tostring(message))
+    if found then logger:warn(message) else logger:info(message) end
+else
+    print("[SCADA] Startup update check disabled in config.")
+end
+
 local function logResult(ok, value, action)
     if ok then logger:info(action .. ": " .. tostring(value or "OK"))
     else logger:warn(action .. " rejected: " .. tostring(value)) end
@@ -698,10 +710,13 @@ local function renderMain(entry,data)
     drawHeader(m,"FISSION REACTOR  /  CONTROL","MEKANISM SCADA  |  "..(os.date and os.date("%H:%M:%S") or "LIVE"))
     local versionLabel = "v" .. tostring(installedVersion.version or "0.0.0") ..
         " b" .. tostring(installedVersion.build or 0)
-    writeAt(m,2,2,versionLabel,colors.cyan,colors.gray,#versionLabel)
-    drawButton(m,side,math.max(1,w-4),2,3,updateState.label,"UPDATE_CHECK",updateState.color)
+    -- Keep the release label below the two-line header and make it the
+    -- manual update-check target. This avoids overwriting "MEKANISM SCADA".
+    local updateLabel = versionLabel .. " " .. tostring(updateState.label or "?")
+    drawButton(m,side,2,3,math.min(w-2,#updateLabel),updateLabel,
+        "UPDATE_CHECK",updateState.color or colors.gray)
     if updateState.dismissed or updateState.available then
-        writeAt(m,2,3,updateState.message,colors.orange,nil,math.max(1,w-4))
+        writeAt(m,2,5,updateState.message,colors.orange,nil,math.max(1,w-2))
     end
     local status = not data and "NO TELEMETRY" or (reactor.emergency and "SCRAM" or (data.status and "RUNNING" or "STANDBY"))
     local statusColor = (reactor.emergency or not data) and colors.red or (data.status and colors.lime or colors.orange)
@@ -1755,7 +1770,10 @@ local function touchHandler()
             if x>=b.x and x<b.x+b.w and y==b.y then
                 local action=b.action
                 if action=="UPDATE_CHECK" then
+                    print("[SCADA] Checking for updates via " ..
+                        tostring(config.updateSource or "jsdelivr") .. "...")
                     local found, message = checkForUpdate()
+                    print("[SCADA] " .. tostring(message))
                     if found then logger:warn(message) else logger:info(message) end
                 elseif action=="POWER_PREV" then
                     powerPages[side] = math.max(1, (powerPages[side] or 1) - 1)
