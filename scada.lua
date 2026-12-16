@@ -1593,6 +1593,17 @@ local function touchHandler()
                 else
                     if action=="LOCK" then
                         lockPanel()
+                    elseif action=="POWER_MODE" and panelRole=="admin" then
+                        local modes = {AUTO="ECONOMY", ECONOMY="PEAK", PEAK="AUTO"}
+                        local nextMode = modes[auto.mode or "AUTO"] or "AUTO"
+                        local ok, result = auto:setMode(nextMode)
+                        if ok then
+                            config.powerMode = nextMode
+                            saveRuntimeConfig()
+                            logger:info("Power mode set to " .. nextMode .. " from Power monitor")
+                        else
+                            logger:warn("Power mode change failed: " .. tostring(result))
+                        end
                     elseif action=="CHANGE_PASSWORD" and panelRole=="admin" then
                         pinChangeMode,pinChangeFirst,pinBuffer=true,nil,""
                     elseif action=="CANCEL_SYSTEM" then
