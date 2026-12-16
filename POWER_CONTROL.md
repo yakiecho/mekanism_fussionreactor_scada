@@ -56,8 +56,8 @@ Key settings in `config.lua`:
 | `autoEnergyMargin` | 0.12 | Electrical generation reserve above measured load |
 | `autoStorageTarget` | 0.70 | Preferred average matrix/storage charge |
 | `autoStorageGain` | 0.35 | Influence of storage charge on requested generation |
-| `autoFilterAlpha` | 0.25 | Input smoothing factor. Higher values react faster |
-| `autoMaxChangePercent` | 0.03 | Maximum Burn Rate change per control cycle, as a fraction of max rate |
+| `autoFilterAlpha` | 0.35 | Input smoothing factor. Higher values react faster |
+| `autoMaxChangePercent` | 0.02 | Maximum Burn Rate change per control cycle, as a fraction of max rate |
 | `autoDeadbandPercent` | 0.02 | Ignore target differences smaller than this fraction of max rate |
 | `autoMinimumBurnPercent` | 0.10 | Minimum normal demand target as a fraction of max rate |
 | `autoActionInterval` | 2 | Minimum seconds between setpoint changes |
@@ -68,6 +68,38 @@ Key settings in `config.lua`:
 | `autoEmergencyCoolantWarn` | 0.35 | External reserve threshold |
 
 Percent settings use the range 0.0 to 1.0. AUTO checks demand once per `autoInterval`. It changes the setpoint no faster than the configured action interval and slew limit.
+
+## Power profiles and buffer fill ETA
+
+The Power monitor MODE control selects one of three profiles:
+
+- `AUTO`: uses the configured steam margin, electrical margin and storage target.
+- `ECONOMY`: caps the steam reserve margin at 2%, electrical reserve margin at 3%, and storage target at 45%. It lowers the normal minimum burn floor to 5%.
+- `PEAK`: raises the steam reserve margin to at least 15%, electrical reserve margin to at least 25%, and storage target to at least 90%. It raises the normal minimum burn floor to 20%.
+
+The profiles affect demand calculation only. Coolant, fuel, waste, heated-coolant and emergency reserve constraints retain priority. The mode is saved in `config.lua`. The Power monitor's MODE button cycles AUTO -> ECONOMY -> PEAK -> AUTO and requires an unlocked administrator panel.
+
+The Power setup lets you choose a display-name color for every detected peripheral. This changes only the label color. It does not change the device's Mekanism operating state.
+
+SCADA estimates time to full from the fill percentage trend across successive power polls. It tracks turbine steam and energy, Induction Matrix charge, energy-storage buffers, boiler water/steam/heated coolant and fluid tanks. An ETA is shown only when the measured fill rate is positive. The Power row identifies which buffer is predicted to fill first. A buffer already at 100% is shown as full. Estimates are discarded when samples are stale or the buffer is no longer filling.
+
+## Remote control and webhook notifications
+
+Open `PWR CFG` -> `LINKS`.
+
+Remote control uses CC:Tweaked rednet over reachable wired or wireless modems. Set `remote.enabled = true`, choose a protocol and set a random shared token of at least 24 characters. Run `remote_client.lua` on a trusted second CC computer and enter the same protocol and token. Supported commands are:
+
+- `status`: reactor state, measured burn rate, AUTO state, power profile and current controller reason.
+- `mode auto|economy|peak`: change and persist the power profile.
+- `auto on|off`: enable or disable automatic burn control. Enabling requires a running reactor.
+- `start`: start only when local safety checks are healthy.
+- `stop`: normal reactor stop.
+- `scram`: emergency reactor stop.
+- `burn +N|-N`: change the burn-rate setpoint by the supplied amount.
+
+The shared token grants administrative control. Keep it private. Rednet control works only where the two modems can exchange messages. It is not an Internet-facing API.
+
+Webhook notifications use Discord-compatible webhook URLs. Enable notifications and configure the URL, event rate limit and buffer ETA warning horizon in `PWR CFG` -> `LINKS`. SCADA sends startup, safety alarm, recovery and predicted buffer-fill notifications. HTTP requests must be enabled in the CC:Tweaked server configuration, and the webhook host must be allowed. The webhook URL is stored in `config.lua`, so protect that file.
 
 ## Mekanism Industrial Turbine steam relief
 
@@ -105,6 +137,6 @@ A More Red signal is not a substitute for the Fission Reactor Logic Adapter's na
 
 Native Mekanism ComputerCraft energy readings are expressed in Mekanism Joules per tick (J/t). They remain Joule values even when the in-game energy display is configured to Forge Energy. Do not apply the FE/J conversion to these native peripheral readings.
 
-Induction Matrix input and output are recorded separately as `matrixInput` and `matrixOutput`. They describe the matrix port's last-tick transfer rates, not a complete measurement of every machine's consumption. The native Generic Mekanism Machine computer API exposes stored energy and capacity, but does not provide a universal per-machine `getEnergyUsage` method. SCADA counts a machine as a consumer only when the attached peripheral actually exposes that method. Automatic generation/load balancing therefore remains inactive unless usable consumption telemetry is available.
+Induction Matrix input and output are recorded separately as `matrixInput` and `matrixOutput`. They describe the matrix port's last-tick transfer rates, not a complete measurement of every machine's consumption. The native Generic Mekanism Machine computer API exposes stored energy and capacity, but does not provide a universal per-machine `getEnergyUsage` method. SCADA counts a machine as a consumer only when the attached peripheral actually exposes that method. Automatic generation/load balancing uses valid machine load telemetry when exposed, or Induction Matrix output as a load estimate when individual machine sensors are unavailable. If neither source is available, the electrical demand input is skipped rather than treated as zero.
 
 The default burn-rate graph uses `actualBurnRate`, which is the reactor's measured burn rate. `burnRate` remains available for graphing the configured target/setpoint. Power-only graph fields continue sampling while reactor telemetry is unavailable.
