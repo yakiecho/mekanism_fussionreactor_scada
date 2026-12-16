@@ -88,9 +88,28 @@ Supported telemetry includes:
 Recognized generators, turbines, induction ports, boilers and configured reserve tanks report missing required readings in the telemetry diagnostics. SCADA logs a changed failure list once and records when telemetry recovers.
 - **Fluid and chemical tanks**: stored contents, capacity and fill percentage when exposed.
 
-The Power distribution monitor shows a live summary and a paginated device list. Induction Matrix rows include stored energy/capacity and a charge indicator whose color changes from red to green as the matrix fills.
+The Power distribution monitor shows a live summary and a paginated device list. Induction Matrix rows include stored energy/capacity and a charge indicator whose color changes from red to green as the matrix fills. Each configured device can have its own display-name color in the Power setup.
+
+SCADA estimates time to full for turbine steam and energy buffers, Induction Matrices, energy storage, boiler water/steam/heated-coolant buffers and fluid tanks. The estimate uses the observed fill trend across consecutive telemetry samples. It appears only after a rising trend is measured. A flat or falling buffer does not receive a fabricated ETA.
+
+The Power monitor has three operating profiles:
+- **AUTO**: uses the configured steam and electrical reserve margins.
+- **ECONOMY**: reduces reserve margins and targets a lower storage charge.
+- **PEAK**: increases reserve margins and targets a higher storage charge.
+
+The profile changes the requested generation target. Reactor safety interlocks remain active in every profile. Select the profile from the MODE button on the Power monitor after unlocking the operator panel.
 
 SCADA reports the values returned by peripheral APIs. It does not infer physical cable routes, fluid connections or whether separate networks are connected.
+
+## Remote control and notifications
+
+Open `PWR CFG` and select `LINKS`.
+
+Remote control uses authenticated CC:Tweaked rednet messages. Enable it, set a protocol name and enter a random shared token of at least 24 characters. Copy `remote_client.lua` to another trusted CC computer, set the same protocol and enter the same token when prompted. Both computers need modems on the same reachable wired/wireless rednet network. The client supports `status`, `mode auto|economy|peak`, `auto on|off`, `start`, `stop`, `scram` and `burn +N|-N`. START still requires healthy local safety checks. SCRAM is available as an emergency remote command.
+
+Webhook notifications use a Discord-compatible webhook URL. They report startup, safety alarms, recovery and predicted buffer fill. Configure the warning horizon and per-event rate limit in `LINKS`. CC:Tweaked HTTP requests must be enabled and the webhook host must be allowed in the server's HTTP configuration. Keep the webhook URL and remote shared token private.
+
+Rednet remote control is for CC:Tweaked computers on a reachable modem network. It is not an Internet control endpoint. Do not expose the shared token in public chat or paste it into public logs.
 
 ## Turbine steam relief
 
