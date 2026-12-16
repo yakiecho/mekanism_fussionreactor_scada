@@ -179,7 +179,8 @@ local function draw(names)
     local desc=roles[selectedRole].description
     ui.label(3,h-4,desc,ui.theme.textDark,nil)
     ui.button(2,h-2,8,"ASSIGN",ui.theme.green,#names>0,"ASSIGN")
-    local configureRole = roles[selectedRole].id
+    local selectedName = names[selectedMonitor]
+    local configureRole = selectedName and assignedRole(selectedName) or "unused"
     local canConfigure = configureRole == "power" or configureRole == "graph"
     ui.button(10,h-2,10,"CONFIGURE",ui.theme.blue,canConfigure,"CONFIGURE")
     ui.button(w-34,h-2,10,"< MON",ui.theme.gray,monitorScroll>0,"MON_PREV")
@@ -301,8 +302,8 @@ else
             if action=="ASSIGN" then
                 assignSelected()
             elseif action=="CONFIGURE" then
-                local role = roles[selectedRole].id
                 local monitorName = names[selectedMonitor]
+                local role = monitorName and assignedRole(monitorName) or "unused"
                 if role == "graph" and monitorName then
                     configureGraph(monitorName)
                 elseif role == "power" then
