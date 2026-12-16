@@ -252,6 +252,7 @@ local RUNTIME_FILES = {
     ["lib/ccryptolib/internal/util.lua"] = true,
     ["lib/ccryptolib/random.lua"] = true,
     ["scada.lua"] = true,
+    ["setup_scenario/about.lua"] = true,
     ["setup_scenario/monitor_setup.lua"] = true,
     ["setup_scenario/power_setup.lua"] = true,
     ["setup_scenario/system_setup.lua"] = true,
