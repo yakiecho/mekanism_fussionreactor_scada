@@ -142,6 +142,123 @@ local function configureDevice(device)
     feedbackColor = ui.theme.green
 end
 
+local function configureRemote()
+    config.remote = type(config.remote) == "table" and config.remote or {}
+    local enabled, accepted = ui.selectList(
+        "REMOTE CONTROL",
+        "Remote commands use authenticated CC:Tweaked rednet messages over a modem network.",
+        {
+            {label="ENABLE REMOTE CONTROL", value="yes"},
+            {label="DISABLE REMOTE CONTROL", value="no"}
+        },
+        config.remote.enabled and "yes" or "no",
+        false
+    )
+    if not accepted then return end
+    config.remote.enabled = enabled == "yes"
+    if config.remote.enabled then
+        local protocol, protocolAccepted = ui.textInput(
+            "REMOTE PROTOCOL",
+            "Use the same protocol name on the trusted remote computer.",
+            tostring(config.remote.protocol or "mekanism_scada_remote"),
+            {maxLength=48}
+        )
+        if not protocolAccepted or not protocol or protocol == "" then return end
+        local token, tokenAccepted = ui.textInput(
+            "REMOTE SHARED TOKEN",
+            "Set a random secret of at least 24 characters. Use the same token on the remote computer.",
+            tostring(config.remote.token or ""),
+            {maxLength=96}
+        )
+        if not tokenAccepted then return end
+        if #token < 24 then
+            feedback = "Remote token must contain at least 24 characters."
+            feedbackColor = ui.theme.orange
+            config.remote.enabled = false
+            return
+        end
+        config.remote.protocol = protocol
+        config.remote.token = token
+    end
+    feedback = config.remote.enabled and "Authenticated rednet remote control enabled." or
+        "Remote control disabled."
+    feedbackColor = ui.theme.green
+end
+
+local function configureNotifications()
+    config.notifications = type(config.notifications) == "table" and config.notifications or {}
+    local enabled, accepted = ui.selectList(
+        "WEBHOOK NOTIFICATIONS",
+        "Send alarms and buffer-fill warnings to a Discord-compatible webhook.",
+        {
+            {label="ENABLE WEBHOOK NOTIFICATIONS", value="yes"},
+            {label="DISABLE WEBHOOK NOTIFICATIONS", value="no"}
+        },
+        config.notifications.enabled and "yes" or "no",
+        false
+    )
+    if not accepted then return end
+    config.notifications.enabled = enabled == "yes"
+    if config.notifications.enabled then
+        local url, urlAccepted = ui.textInput(
+            "WEBHOOK URL",
+            "Paste a Discord webhook URL. Keep it private.",
+            tostring(config.notifications.webhookUrl or ""),
+            {maxLength=256}
+        )
+        if not urlAccepted or not url or url == "" then return end
+        local interval, intervalAccepted = ui.selectList(
+            "NOTIFICATION RATE LIMIT",
+            "Minimum time between repeated notifications for the same event.",
+            {
+                {label="10 SECONDS", value="10"},
+                {label="30 SECONDS", value="30"},
+                {label="60 SECONDS", value="60"}
+            },
+            tostring(config.notifications.minInterval or 10),
+            false
+        )
+        if not intervalAccepted then return end
+        local eta, etaAccepted = ui.selectList(
+            "BUFFER FILL WARNING",
+            "Notify when a monitored buffer is predicted to become full within:",
+            {
+                {label="1 MINUTE", value="60"},
+                {label="5 MINUTES", value="300"},
+                {label="10 MINUTES", value="600"},
+                {label="30 MINUTES", value="1800"}
+            },
+            tostring(config.notifications.etaWarningSeconds or 300),
+            false
+        )
+        if not etaAccepted then return end
+        config.notifications.webhookUrl = url
+        config.notifications.minInterval = tonumber(interval) or 10
+        config.notifications.etaWarningSeconds = tonumber(eta) or 300
+    end
+    feedback = config.notifications.enabled and "Webhook notifications configured." or
+        "Webhook notifications disabled."
+    feedbackColor = ui.theme.green
+end
+
+local function configureIntegrations()
+    local choice, accepted = ui.selectList(
+        "POWER / EXTERNAL INTEGRATIONS",
+        "Choose which integration to configure.",
+        {
+            {label="REMOTE CONTROL  |  rednet", value="remote"},
+            {label="WEBHOOK ALERTS  |  Discord", value="notifications"},
+            {label="MORE RED  |  bundled outputs", value="more_red"}
+        },
+        "remote",
+        false
+    )
+    if not accepted then return end
+    if choice == "remote" then configureRemote()
+    elseif choice == "notifications" then configureNotifications()
+    elseif choice == "more_red" then configureMoreRed() end
+end
+
 local function configureSignal(name, title, defaultColor)
     local old = config.moreRed.outputs[name] or {}
     local sides = {
@@ -357,7 +474,7 @@ while true do
     ui.button(2, h - 2, 7, "SCAN", ui.theme.gray, true, "RESCAN")
     ui.button(10, h - 2, 6, "BAL", ui.theme.blue, true, "AUTO_BALANCE")
     ui.button(17, h - 2, 7, "STEAM", ui.theme.cyan, true, "AUTO_STEAM")
-    ui.button(25, h - 2, 8, "MORE RED", ui.theme.orange, true, "MORE_RED")
+    ui.button(25, h - 2, 8, "LINKS", ui.theme.orange, true, "INTEGRATIONS")
     ui.button(w - 15, h - 2, 7, "SAVE", ui.theme.green, true, "SAVE")
     ui.button(w - 7, h - 2, 6, "EXIT", ui.theme.red, true, "EXIT")
     ui.status(feedback, feedbackColor)
@@ -388,8 +505,8 @@ while true do
             toggleAutoBalance()
         elseif action == "AUTO_STEAM" then
             toggleAutoSteamRelief()
-        elseif action == "MORE_RED" then
-            configureMoreRed()
+        elseif action == "INTEGRATIONS" then
+            configureIntegrations()
         elseif action == "SAVE" then
             saveConfig()
             ui.message("POWER CONFIGURATION SAVED",
