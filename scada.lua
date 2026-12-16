@@ -874,6 +874,28 @@ local function getGraphRange(field, values, cfg)
     return math.max(0, low - padding), high + padding
 end
 
+local function formatCompactValue(value, unit)
+    if type(value) ~= "number" then return "N/A" end
+    local absolute = math.abs(value)
+    local suffixes = {"", "K", "M", "G", "T", "P", "E"}
+    local index = 1
+    while absolute >= 1000 and index < #suffixes do
+        value = value / 1000
+        absolute = absolute / 1000
+        index = index + 1
+    end
+
+    local number
+    if index == 1 or absolute >= 100 then
+        number = string.format("%.0f", value)
+    elseif absolute >= 10 then
+        number = string.format("%.1f", value)
+    else
+        number = string.format("%.2f", value)
+    end
+    return number .. suffixes[index] .. (unit or "")
+end
+
 local function renderGraph(entry)
     local m, side = entry.object, entry.name
     local w, h = m.getSize()
@@ -900,7 +922,7 @@ local function renderGraph(entry)
         local plotHeight = math.max(1, plotBottom - plotTop)
         local multiplier = info.multiplier or 1
         local current = values[#values]
-        local currentText = current and string.format("%.1f %s", current * multiplier, info.unit or "") or "--"
+        local currentText = current and formatCompactValue(current * multiplier, info.unit ~= "" and (" " .. info.unit) or "") or "--"
 
         writeAt(m, 2, y0, (info.label or field) .. "  " .. currentText, colors.cyan, nil, w - 2)
 
@@ -945,14 +967,14 @@ local function renderGraph(entry)
 
             if showAxis then
                 writeAt(m, plotRight + 2, plotTop,
-                    string.format("%g", maxValue * multiplier), colors.gray, nil, w - plotRight - 1)
+                    formatCompactValue(maxValue * multiplier), colors.gray, nil, w - plotRight - 1)
                 writeAt(m, plotRight + 2, plotBottom,
-                    string.format("%g", minValue * multiplier), colors.gray, nil, w - plotRight - 1)
+                    formatCompactValue(minValue * multiplier), colors.gray, nil, w - plotRight - 1)
             end
         else
             writeAt(m, 2, plotTop, "Collecting samples...", colors.gray, nil, math.max(1, plotRight - 1))
             if current then
-                writeAt(m, 2, plotBottom, string.format("Current: %.1f %s", current * multiplier, info.unit or ""),
+                writeAt(m, 2, plotBottom, "Current: " .. formatCompactValue(current * multiplier, info.unit ~= "" and (" " .. info.unit) or ""),
                     colors.lightGray, nil, w - 2)
             end
         end
