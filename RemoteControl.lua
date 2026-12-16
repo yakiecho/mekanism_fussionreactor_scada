@@ -58,28 +58,36 @@ function RemoteControl:run(handler)
     end
 
     while true do
-        local sender, message = rednet.receive(self.protocol, 1)
-        if sender and type(message) == "table" then
-            local now = os.clock and os.clock() or 0
-            local response
-            if type(message.token) ~= "string" or message.token ~= self.config.token then
-                response = {ok=false, error="AUTHENTICATION FAILED"}
-                if self.logger then self.logger:warn("Rejected remote request from computer " .. tostring(sender)) end
-            elseif now - (self.lastRequest[sender] or -math.huge) < 0.25 then
-                response = {ok=false, error="RATE LIMITED"}
-            else
-                self.lastRequest[sender] = now
-                local command = tostring(message.command or ""):lower()
-                local args = type(message.args) == "table" and message.args or {}
-                local callOk, result, detail = pcall(handler, command, args, sender)
-                if callOk then
-                    response = {ok=result == true, result=detail or result}
+        if not self.opened then
+            sleep(5)
+            if self.config.enabled == true then self:open() end
+        else
+            local receiveOk, sender, message = pcall(rednet.receive, self.protocol, 1)
+            if not receiveOk then
+                self.opened = false
+                if self.logger then self.logger:warn("Remote listener disconnected: " .. tostring(sender)) end
+            elseif sender and type(message) == "table" then
+                local now = os.clock and os.clock() or 0
+                local response
+                if type(message.token) ~= "string" or message.token ~= self.config.token then
+                    response = {ok=false, error="AUTHENTICATION FAILED"}
+                    if self.logger then self.logger:warn("Rejected remote request from computer " .. tostring(sender)) end
+                elseif now - (self.lastRequest[sender] or -math.huge) < 0.25 then
+                    response = {ok=false, error="RATE LIMITED"}
                 else
-                    response = {ok=false, error=tostring(result)}
-                    if self.logger then self.logger:error("Remote command failed: " .. tostring(result)) end
+                    self.lastRequest[sender] = now
+                    local command = tostring(message.command or ""):lower()
+                    local args = type(message.args) == "table" and message.args or {}
+                    local callOk, result, detail = pcall(handler, command, args, sender)
+                    if callOk then
+                        response = {ok=result == true, result=detail or result}
+                    else
+                        response = {ok=false, error=tostring(result)}
+                        if self.logger then self.logger:error("Remote command failed: " .. tostring(result)) end
+                    end
                 end
+                pcall(rednet.send, sender, response, self.protocol)
             end
-            pcall(rednet.send, sender, response, self.protocol)
         end
     end
 end
