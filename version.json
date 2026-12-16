@@ -4,6 +4,9 @@
   "build": 24,
   "date": "2026-12-15",
   "changelog": [
+    "Estimate time to fill Mekanism steam, energy, matrix and fluid buffers",
+    "Add AUTO, ECONOMY and PEAK power profiles with per-device Power label colors",
+    "Add authenticated CC:Tweaked rednet remote control and Discord-compatible webhook alerts",
     "Add MainSCADA-only administrator controls for reboot, shutdown and system_setup",
     "Add direct burn-rate adjustment buttons for plus/minus 5, 10 and 20 mB/t",
     "Add administrator PIN change flow with confirmation and secure SHA-256 storage",
@@ -33,8 +36,8 @@
     "Calculate power demand balancing from generation/load ratio and storage state",
     "Store release metadata and the complete runtime file manifest in version.json"
   ],
-  "manifest_version": 8,
-  "description": "Added administrator system controls and quick burn-rate adjustment buttons to MainSCADA.",
+  "manifest_version": 9,
+  "description": "Added power profiles, buffer fill forecasts, remote control and webhook notifications.",
   "files": [
     {
       "path": "AlarmManager.lua",
@@ -187,6 +190,18 @@
     {
       "path": "updater.lua",
       "sha256": "eee63fd3a10b109b11c0c4f4bf77fadc1c9f43454352b1de024d69e9f72bed8d"
+    },
+    {
+      "path": "NotificationManager.lua",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "path": "RemoteControl.lua",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "path": "remote_client.lua",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
     }
   ]
 }
