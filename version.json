@@ -45,7 +45,7 @@
     },
     {
       "path": "AutoController.lua",
-      "sha256": "2c09199d5c04ee44c9497777b791f353091ccb604669a50ad0d79812bfd1554c"
+      "sha256": "ca25dfb3c1d35478bdd0c7f0ce55e4e6622c342bd54096d2cc58bbbb63b93002"
     },
     {
       "path": "Base64.lua",
@@ -73,7 +73,7 @@
     },
     {
       "path": "MekanismPowerManager.lua",
-      "sha256": "74d4062674b66a9cc8735e049e8afde8f77533fb4917dbc01dc1b3a532c8d3e0"
+      "sha256": "89d12e24c5d80d367de7b9c733ab11f504bed9df9c5edc25913cc247b7272433"
     },
     {
       "path": "MoreRedControl.lua",
@@ -189,7 +189,7 @@
     },
     {
       "path": "updater.lua",
-      "sha256": "eee63fd3a10b109b11c0c4f4bf77fadc1c9f43454352b1de024d69e9f72bed8d"
+      "sha256": "78a816da2b45a11e076e2a745e7329a77068b3ab0bd65c1f841ab70695db38c3"
     },
     {
       "path": "NotificationManager.lua",
