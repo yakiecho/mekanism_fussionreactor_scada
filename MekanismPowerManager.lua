@@ -93,6 +93,7 @@ function MekanismPowerManager:new(config, logger)
         turbineBaseModes = {},
         turbineLastModes = {},
         turbineDevices = {},
+        bufferHistory = {},
         steamReliefActive = false,
         snapshot = {
             updatedAt = 0,
@@ -101,7 +102,11 @@ function MekanismPowerManager:new(config, logger)
             mek = {
                 production = 0, generatorProduction = 0, consumption = 0,
                 generatorCount = 0, turbineCount = 0, consumerCount = 0,
-                turbineProduction = 0,
+                consumerValidCount = 0, consumerErrorCount = 0,
+                turbineProduction = 0, steamProduction = 0, steamProductionCount = 0,
+                turbineSteamDemand = 0, turbineSteamDemandCount = 0,
+                turbineSteamBufferPercent = nil, powerTelemetryValid = false,
+                steamTelemetryValid = false,
                 matrixInput = 0, matrixOutput = 0, matrixTransferCap = 0, matrixCount = 0,
                 matrices = {}, boilers = {}, boilerCount = 0, storage = {}
             },
@@ -120,7 +125,11 @@ function MekanismPowerManager:poll()
         mek = {
             production = 0, generatorProduction = 0, consumption = 0,
             generatorCount = 0, turbineCount = 0, consumerCount = 0,
-            turbineProduction = 0,
+            consumerValidCount = 0, consumerErrorCount = 0,
+                turbineProduction = 0, steamProduction = 0, steamProductionCount = 0,
+                turbineSteamDemand = 0, turbineSteamDemandCount = 0,
+                turbineSteamBufferPercent = nil, powerTelemetryValid = false,
+                steamTelemetryValid = false,
             matrixInput = 0, matrixOutput = 0, matrixTransferCap = 0, matrixCount = 0,
             matrices = {}, boilers = {}, boilerCount = 0, storage = {}
         },
@@ -203,6 +212,11 @@ function MekanismPowerManager:poll()
                 end
                 record.steamInputRate = steamInput
                 record.flowRate = flowRate
+                local turbineSteamRate = finite(steamInput) and steamInput or flowRate
+                if finite(turbineSteamRate) then
+                    snapshot.mek.turbineSteamDemand = snapshot.mek.turbineSteamDemand + math.max(0, turbineSteamRate)
+                    snapshot.mek.turbineSteamDemandCount = snapshot.mek.turbineSteamDemandCount + 1
+                end
                 record.maxFlowRate = readNumber(device, "getMaxFlowRate")
                 local modeOk, mode = call(device, "getDumpingMode")
                 record.dumpingMode = modeOk and tostring(mode) or nil
@@ -247,7 +261,9 @@ function MekanismPowerManager:poll()
                 snapshot.mek.consumerCount = snapshot.mek.consumerCount + 1
                 if usage ~= nil then
                     snapshot.mek.consumption = snapshot.mek.consumption + math.max(0, usage)
+                    snapshot.mek.consumerValidCount = snapshot.mek.consumerValidCount + 1
                 else
+                    snapshot.mek.consumerErrorCount = snapshot.mek.consumerErrorCount + 1
                     addTelemetryError(snapshot, record, "energyUsage", "getEnergyUsage")
                 end
             end
@@ -303,6 +319,10 @@ function MekanismPowerManager:poll()
                 record.superheaters = readNumber(device, "getSuperheaters")
                 snapshot.mek.boilers[#snapshot.mek.boilers + 1] = record
                 snapshot.mek.boilerCount = snapshot.mek.boilerCount + 1
+                if finite(boilRate) then
+                    snapshot.mek.steamProduction = snapshot.mek.steamProduction + math.max(0, boilRate)
+                    snapshot.mek.steamProductionCount = snapshot.mek.steamProductionCount + 1
+                end
                 if boilRate == nil then addTelemetryError(snapshot, record, "boilRate", "getBoilRate") end
                 if boilCapacity == nil then addTelemetryError(snapshot, record, "boilCapacity", "getBoilCapacity") end
                 if record.temperature == nil then addTelemetryError(snapshot, record, "temperature", "getTemperature") end
@@ -405,6 +425,92 @@ function MekanismPowerManager:poll()
             end
         end
     end
+
+    -- Estimate time to full from the observed fill-rate trend. A single sample
+    -- never produces an ETA; two or more increasing samples are required.
+    local now = snapshot.updatedAt
+    snapshot.bufferEstimates = {}
+    local function estimateBuffer(device, key, percentValue, amount, capacity)
+        if not finite(percentValue) then return nil end
+        percentValue = math.max(0, math.min(1, percentValue))
+        local historyKey = tostring(device.name) .. ":" .. key
+        local previous = self.bufferHistory[historyKey]
+        local eta, rate
+        if previous and finite(previous.percent) and finite(previous.time) then
+            local elapsed = now - previous.time
+            if elapsed > 0.05 and elapsed <= 120 then
+                rate = (percentValue - previous.percent) / elapsed
+                local oldRate = previous.rate
+                if oldRate then rate = oldRate * 0.65 + rate * 0.35 end
+                if percentValue >= 0.999 then
+                    eta = 0
+                elseif rate > 0.00001 then
+                    eta = (1 - percentValue) / rate
+                end
+            end
+        end
+        self.bufferHistory[historyKey] = {
+            percent = percentValue, time = now, rate = rate
+        }
+        if eta and eta >= 0 and eta < 864000 then
+            local estimate = {
+                device = device.name, kind = key, percent = percentValue,
+                etaSeconds = eta, fillRatePerSecond = rate,
+                amount = amount, capacity = capacity
+            }
+            snapshot.bufferEstimates[#snapshot.bufferEstimates + 1] = estimate
+            return eta
+        end
+        return nil
+    end
+
+    for _, device in ipairs(snapshot.devices) do
+        local estimates = {}
+        local function addEstimate(kind, percentValue, amount, capacity)
+            local eta = estimateBuffer(device, kind, percentValue, amount, capacity)
+            if finite(eta) then
+                estimates[#estimates + 1] = {kind=kind, eta=eta}
+            end
+        end
+        if device.kind == "mekanism_turbine" then
+            addEstimate("steam", device.steamPercent, device.steamAmount, device.steamCapacity)
+            addEstimate("energy", device.energyPercent, device.energy, device.energyCapacity)
+        elseif device.kind == "induction_matrix" then
+            addEstimate("matrix", device.chargePercent, device.energy, device.capacity)
+        elseif device.kind == "mekanism_energy_storage" then
+            addEstimate("energy", device.chargePercent, device.energy, device.capacity)
+        elseif device.kind == "mekanism_boiler" then
+            addEstimate("steam", device.steamPercent)
+            addEstimate("heated_coolant", device.heatedCoolantPercent)
+            addEstimate("water", device.waterPercent)
+        elseif device.kind == "fluid_tank" then
+            addEstimate("fluid", device.filledPercent, device.stored, device.capacity)
+        end
+        local shortest, shortestKind
+        for _, estimate in ipairs(estimates) do
+            if not shortest or estimate.eta < shortest then
+                shortest, shortestKind = estimate.eta, estimate.kind
+            end
+        end
+        device.fillEtaSeconds, device.fillEtaKind = shortest, shortestKind
+    end
+
+    local turbineBufferTotal, turbineBufferWeight = 0, 0
+    for _, device in ipairs(snapshot.devices) do
+        if device.kind == "mekanism_turbine" and finite(device.steamPercent) then
+            local weight = finite(device.steamCapacity) and device.steamCapacity > 0
+                and device.steamCapacity or 1
+            turbineBufferTotal = turbineBufferTotal + device.steamPercent * weight
+            turbineBufferWeight = turbineBufferWeight + weight
+        end
+    end
+    if turbineBufferWeight > 0 then
+        snapshot.mek.turbineSteamBufferPercent = turbineBufferTotal / turbineBufferWeight
+    end
+    snapshot.mek.steamTelemetryValid = snapshot.mek.steamProductionCount > 0
+        and snapshot.mek.turbineSteamDemandCount > 0
+    snapshot.mek.powerTelemetryValid = (snapshot.mek.generatorCount + snapshot.mek.turbineCount) > 0
+        and (snapshot.mek.consumerValidCount > 0 or snapshot.mek.matrixCount > 0)
 
     if reserveCapacity > 0 then
         snapshot.reserveCoolantPercent = reserveTotal / reserveCapacity

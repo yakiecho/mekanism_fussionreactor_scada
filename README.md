@@ -62,32 +62,15 @@ SCADA also checks for an unexpected running reactor. If the reactor reports runn
 
 ## AUTO burn-rate control
 
-AUTO adjusts burn rate while the reactor is already running under SCADA control. AUTO does not start the reactor.
+AUTO adjusts burn rate while the reactor is already running under SCADA control. It does not start the reactor.
 
-AUTO calculates a complete burn-rate target on every control cycle instead of changing the setpoint by a fixed step. Temperature error and the configured gain determine the initial target. Resource buffers then apply proportional limits: low coolant/fuel reserves and nearly full waste or heated-coolant buffers reduce the target continuously. An empty reserve or a completely full reactor output buffer produces a zero target. Turbine steam is treated as working feedstock and does not derate burn rate.
+AUTO evaluates the complete production chain. It compares boiler steam production with turbine steam intake, then estimates electrical demand from connected machine sensors and Induction Matrix output. Generator output is subtracted before calculating the turbine generation required. Matrix and storage charge bias the target toward a configured reserve.
 
-Optional Mekanism power balancing uses measured generation, non-zero machine load and average storage charge. It adjusts the target gradually, by at most 10% of maximum burn rate per control cycle. A 15% maximum-rate floor prevents power balancing from shutting down the reactor. Zero or missing load telemetry does not trigger a shutdown. Temperature and resource safety limits retain priority and can still reduce burn to zero.
+The controller filters telemetry, applies a deadband and limits the rate of each Burn Rate change. A full turbine steam buffer no longer commands zero burn. It trims the calculated target together with measured steam production and consumption. Missing demand telemetry causes AUTO to hold its current setpoint rather than assume demand is zero.
 
-Power balancing is optional. Enable it only when the scanned generators, turbines, machines and storage devices belong to the same electrical system. Peripheral discovery does not reveal the physical cable topology. If a required Mekanism reading is missing, AUTO disables power balancing for that cycle instead of calculating demand from incomplete data. Temperature and reactor-resource control remain active. AUTO never starts a stopped reactor.
+Fuel, coolant, heated-coolant and waste limits override production demand. These resource limits can reduce burn below the normal minimum, including to zero when a monitored resource is exhausted. Temperature remains a separate safety interlock.
 
-Common AUTO settings in `config.lua`:
-
-| Setting | Purpose |
-| --- | --- |
-| `autoTargetTemperature` | Target reactor temperature in °C |
-| `autoDeadband` | Temperature range where AUTO does not adjust burn |
-| `autoTemperatureGain` | Burn-rate correction per degree of temperature error |
-| `autoCoolantWarn` | Reactor coolant threshold |
-| `autoEmergencyCoolantWarn` | Emergency reserve coolant threshold |
-| `autoFuelWarn` | Fuel reserve threshold |
-| `autoWasteWarn` | Waste level threshold |
-| `autoHeatedCoolantWarn` | Heated-coolant buffer threshold |
-| `autoHighSteamPercent` | Turbine steam-buffer threshold |
-| `autoEnergyMargin` | Generation/consumption balancing margin |
-| `autoStorageHigh` | Storage level considered high |
-| `autoStorageLow` | Storage level considered low |
-
-Percentage settings use values from `0.0` to `1.0`.
+The first launch after this update migrates existing installations to enable electrical demand balancing. Disable it in the Power setup only when the scanned peripherals belong to separate electrical networks. Peripheral discovery cannot determine physical cable topology.
 
 ## Mekanism power telemetry
 
@@ -105,9 +88,28 @@ Supported telemetry includes:
 Recognized generators, turbines, induction ports, boilers and configured reserve tanks report missing required readings in the telemetry diagnostics. SCADA logs a changed failure list once and records when telemetry recovers.
 - **Fluid and chemical tanks**: stored contents, capacity and fill percentage when exposed.
 
-The Power distribution monitor shows a live summary and a paginated device list. Induction Matrix rows include stored energy/capacity and a charge indicator whose color changes from red to green as the matrix fills.
+The Power distribution monitor shows a live summary and a paginated device list. Induction Matrix rows include stored energy/capacity and a charge indicator whose color changes from red to green as the matrix fills. Each configured device can have its own display-name color in the Power setup.
+
+SCADA estimates time to full for turbine steam and energy buffers, Induction Matrices, energy storage, boiler water/steam/heated-coolant buffers and fluid tanks. The estimate uses the observed fill trend across consecutive telemetry samples. It appears only after a rising trend is measured. A flat or falling buffer does not receive a fabricated ETA.
+
+The Power monitor has three operating profiles:
+- **AUTO**: uses the configured steam and electrical reserve margins.
+- **ECONOMY**: reduces reserve margins and targets a lower storage charge.
+- **PEAK**: increases reserve margins and targets a higher storage charge.
+
+The profile changes the requested generation target. Reactor safety interlocks remain active in every profile. Select the profile from the MODE button on the Power monitor after unlocking the operator panel.
 
 SCADA reports the values returned by peripheral APIs. It does not infer physical cable routes, fluid connections or whether separate networks are connected.
+
+## Remote control and notifications
+
+Open `PWR CFG` and select `LINKS`.
+
+Remote control uses nonce-based challenge-response authentication over CC:Tweaked rednet. The shared token is never sent over the modem network. Enable it, set a protocol name and enter a random shared token of at least 24 characters. Copy `remote_client.lua` and `sha256.lua` into `/SCADA` on another trusted CC computer, set the same protocol and enter the same token when prompted. Both computers need modems on the same reachable wired/wireless rednet network. The client supports `status`, `mode auto|economy|peak`, `auto on|off`, `start`, `stop`, `scram` and `burn +N|-N`. START still requires healthy local safety checks. SCRAM is available as an emergency remote command.
+
+Webhook notifications use a Discord-compatible webhook URL. They report startup, safety alarms, recovery and predicted buffer fill. Configure the warning horizon and per-event rate limit in `LINKS`. CC:Tweaked HTTP requests must be enabled and the webhook host must be allowed in the server's HTTP configuration. Keep the webhook URL and remote shared token private.
+
+Rednet remote control is for CC:Tweaked computers on a reachable modem network. It is not an Internet control endpoint. Do not expose the shared token in public chat or paste it into public logs. Restart SCADA after changing remote or notification settings.
 
 ## Turbine steam relief
 

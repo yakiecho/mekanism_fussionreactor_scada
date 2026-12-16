@@ -96,3 +96,6 @@ jobs:
 
       - name: Run bundled redstone interlock tests
         run: lua5.2 tests/more_red_test.lua
+
+      - name: Run remote control and notification tests
+        run: lua5.2 tests/integrations_test.lua

@@ -12,6 +12,56 @@ if config.systemSetupPrompted ~= true then
     config = dofile("/SCADA/config.lua")
 end
 
+-- Existing installations used false as the old default for optional power
+-- balancing. Upgrade them to the new demand-aware AUTO behaviour once.
+if config.autoDemandControlVersion ~= 3 then
+    config.power = type(config.power) == "table" and config.power or {}
+    config.power.autoBalanceMekanism = true
+    local autoDefaults = {
+        autoFilterAlpha = 0.35,
+        autoMaxChangePercent = 0.02,
+        autoDeadbandPercent = 0.02,
+        autoMinimumBurnPercent = 0.10,
+        autoSteamBufferHigh = 0.85,
+        autoSteamBufferLow = 0.25,
+        autoSteamBufferTarget = 0.55,
+        autoSteamMargin = 0.08,
+        autoStorageTarget = 0.70,
+        autoStorageGain = 0.35,
+        autoEnergyMargin = 0.12,
+        autoActionInterval = 2
+    }
+    for key, value in pairs(autoDefaults) do
+        if config[key] == nil then config[key] = value end
+    end
+    if config.powerMode ~= "AUTO" and config.powerMode ~= "ECONOMY"
+        and config.powerMode ~= "PEAK" then
+        config.powerMode = "AUTO"
+    end
+    config.remote = type(config.remote) == "table" and config.remote or {}
+    if config.remote.enabled == nil then config.remote.enabled = false end
+    config.remote.protocol = tostring(config.remote.protocol or "mekanism_scada_remote")
+    config.remote.token = tostring(config.remote.token or "")
+    config.notifications = type(config.notifications) == "table" and config.notifications or {}
+    if config.notifications.enabled == nil then config.notifications.enabled = false end
+    config.notifications.webhookUrl = tostring(config.notifications.webhookUrl or "")
+    config.notifications.minInterval = tonumber(config.notifications.minInterval) or 10
+    config.notifications.etaWarningSeconds = tonumber(config.notifications.etaWarningSeconds) or 300
+    config.power.peripherals = type(config.power.peripherals) == "table"
+        and config.power.peripherals or {}
+    for _, settings in pairs(config.power.peripherals) do
+        if type(settings) == "table" and settings.nameColor == nil then
+            settings.nameColor = "white"
+        end
+    end
+    config.autoDemandControlVersion = 3
+    local configFile = fs.open("/SCADA/config.lua", "w")
+    if configFile then
+        configFile.write("return " .. textutils.serialize(config))
+        configFile.close()
+    end
+end
+
 local codec = require("cc.base64")
 local Base64 = require("Base64")
 
@@ -24,6 +74,8 @@ local SafetyController = require("SafetyController")
 local AutoController = require("AutoController")
 local MekanismPowerManager = require("MekanismPowerManager")
 local MoreRedControl = require("MoreRedControl")
+local RemoteControl = require("RemoteControl")
+local NotificationManager = require("NotificationManager")
 local KeycardAuth = require("KeycardAuth")
 local KeycardDB = require("KeycardDB")
 local KeycardCrypto = require("KeycardCrypto")
@@ -43,6 +95,8 @@ local safety = SafetyController:new(reactor, logger)
 local mekPower = MekanismPowerManager:new(config, logger)
 local moreRed = MoreRedControl:new(config, logger)
 local auto = AutoController:new(config, reactor, logger, moreRed)
+local remote = RemoteControl:new(config, logger)
+local notifications = NotificationManager:new(config, logger)
 local systemLoaded = false
 
 local shaFile = fs.exists("/SCADA/sha256.lua") and "/SCADA/sha256.lua" or "sha256.lua"
@@ -117,6 +171,21 @@ if #monitors == 0 then
     if m then addMonitor(peripheral.getName(m) or "monitor", "mainscada", m) end
 end
 if #monitors == 0 then error("No SCADA monitors found. Run setup.lua and assign a monitor.") end
+
+local function saveRuntimeConfig()
+    local file, err = fs.open("/SCADA/config.lua", "w")
+    if not file then
+        logger:error("Cannot save configuration: " .. tostring(err))
+        return false
+    end
+    local ok, writeError = pcall(file.write, "return " .. textutils.serialize(config))
+    pcall(file.close)
+    if not ok then
+        logger:error("Cannot save configuration: " .. tostring(writeError))
+        return false
+    end
+    return true
+end
 
 local function logResult(ok, value, action)
     if ok then logger:info(action .. ": " .. tostring(value or "OK"))
@@ -1180,7 +1249,7 @@ local function renderPower(entry, data)
     m.clear()
 
     drawHeader(m, "MEKANISM POWER / LIVE TELEMETRY",
-        "GENERATION  |  TURBINES  |  MATRIX  |  STORAGE")
+        "GENERATION  |  CONSUMPTION  |  STEAM  |  STORAGE")
 
     local energy = latestEnergy or {}
     local mek = energy.mek or {}
@@ -1214,6 +1283,20 @@ local function renderPower(entry, data)
         end
     end
 
+    local function formatEta(seconds)
+        if type(seconds) ~= "number" or seconds < 0 then return nil end
+        if seconds < 60 then return string.format("%ds", math.ceil(seconds)) end
+        if seconds < 3600 then return string.format("%dm", math.ceil(seconds / 60)) end
+        if seconds < 86400 then return string.format("%dh", math.ceil(seconds / 3600)) end
+        return string.format("%dd", math.ceil(seconds / 86400))
+    end
+
+    local nameColors = {
+        white=colors.white, cyan=colors.cyan, lime=colors.lime, green=colors.green,
+        yellow=colors.yellow, orange=colors.orange, red=colors.red, pink=colors.pink,
+        purple=colors.purple, blue=colors.blue, lightBlue=colors.lightBlue, gray=colors.gray
+    }
+
     local function chargeColor(value)
         if type(value) ~= "number" then return colors.gray end
         if value < 0.20 then return colors.red end
@@ -1232,10 +1315,10 @@ local function renderPower(entry, data)
 
     line(4, "POWER BALANCE  |  MEKANISM PERIPHERAL TELEMETRY", colors.cyan)
     line(5, "TURBINES  " .. tostring(mek.turbineCount or 0) ..
-        "  OUT " .. compact(mek.turbineProduction, " FE/t"), colors.cyan)
+        "  OUT " .. compact(mek.turbineProduction, " J/t"), colors.cyan)
     line(6, "MATRIX  " .. tostring(mek.matrixCount or 0) ..
-        "  IN " .. compact(mek.matrixInput, " FE/t") ..
-        "  OUT " .. compact(mek.matrixOutput, " FE/t"), colors.cyan)
+        "  IN " .. compact(mek.matrixInput, " J/t") ..
+        "  OUT " .. compact(mek.matrixOutput, " J/t"), colors.cyan)
     line(7, "ENERGY STORAGE  " .. tostring(#(mek.storage or {})) ..
         "  |  RESERVE TANKS  " .. tostring(energy.reserveCoolantCount or 0), colors.lightGray)
 
@@ -1252,13 +1335,24 @@ local function renderPower(entry, data)
     end
     local averageBoilerWater = boilerWaterCount > 0
         and string.format("%.0f%%", boilerWater / boilerWaterCount * 100) or "N/A"
-    line(8, "BOILERS  " .. tostring(boilerCount) ..
-        "  RATE " .. compact(boilerRate, " mB/t") ..
-        " / " .. compact(boilerCapacity, " mB/t") ..
-        "  WATER " .. averageBoilerWater, colors.cyan)
-    line(9, "GENERATION  " .. tostring(mek.generatorCount or 0) ..
-        " GEN  " .. compact(mek.generatorProduction, " FE/t") ..
-        "  |  LOAD " .. compact(mek.consumption, " FE/t"), colors.lightGray)
+    line(8, "BOILERS " .. tostring(boilerCount) ..
+        " RATE " .. compact(boilerRate, " mB/t") ..
+        "/" .. compact(boilerCapacity, " mB/t") ..
+        " WATER " .. averageBoilerWater ..
+        " | STEAM " .. compact(mek.steamProduction, " mB/t") ..
+        " -> " .. compact(mek.turbineSteamDemand, " mB/t"), colors.cyan)
+    local validLoadCount = tonumber(mek.consumerValidCount) or 0
+    local loadText
+    if validLoadCount > 0 then
+        loadText = "LOAD " .. tostring(validLoadCount) .. " DEV " .. compact(mek.consumption, " J/t")
+    elseif (tonumber(mek.matrixCount) or 0) > 0 then
+        loadText = "MATRIX OUT " .. compact(mek.matrixOutput, " J/t")
+    else
+        loadText = "LOAD N/A"
+    end
+    line(9, "GEN " .. tostring(mek.generatorCount or 0) ..
+        " OUT " .. compact(mek.generatorProduction, " J/t") ..
+        " | " .. loadText, colors.lightGray)
 
     local moreRedStatus = {}
     for _, name in ipairs({"emergencyStop", "emergencyCoolant", "steamBypass"}) do
@@ -1286,7 +1380,7 @@ local function renderPower(entry, data)
             local shortKind, metric, buffer = "OTHER", "", ""
             if kind == "mekanism_turbine" then
                 shortKind = "TURB"
-                metric = "OUT " .. compact(device.production, " FE/t")
+                metric = "OUT " .. compact(device.production, " J/t")
                 buffer = "STM " .. (type(device.steamPercent) == "number" and
                     string.format("%.0f%%", device.steamPercent * 100) or "N/A")
                 if type(device.steamAmount) == "number" and type(device.steamCapacity) == "number" then
@@ -1300,9 +1394,14 @@ local function renderPower(entry, data)
                 shortKind = "MATRIX"
                 metric = "IN " .. compact(device.lastInput) .. " OUT " .. compact(device.lastOutput)
                 buffer = ""
-            elseif kind == "mekanism_generator" or kind == "mekanism_consumer" then
-                -- Generator and machine-load rows are intentionally omitted from this monitor.
-                shortKind = nil
+            elseif kind == "mekanism_generator" then
+                shortKind = "GEN"
+                metric = "OUT " .. compact(device.production, " J/t")
+                buffer = ""
+            elseif kind == "mekanism_consumer" then
+                shortKind = "LOAD"
+                metric = "USE " .. compact(device.energyUsage, " J/t")
+                buffer = ""
             elseif kind == "mekanism_energy_storage" then
                 shortKind = "STORE"
                 metric = compact(device.energy) .. "/" .. compact(device.capacity)
@@ -1343,7 +1442,11 @@ local function renderPower(entry, data)
                     buffer = buffer,
                     chargePercent = kind == "induction_matrix" and device.chargePercent or nil,
                     matrixEnergy = kind == "induction_matrix" and device.energy or nil,
-                    matrixCapacity = kind == "induction_matrix" and device.capacity or nil
+                    matrixCapacity = kind == "induction_matrix" and device.capacity or nil,
+                    nameColor = nameColors[type(settings) == "table" and settings.nameColor or "white"]
+                        or colors.white,
+                    fillEtaSeconds = device.fillEtaSeconds,
+                    fillEtaKind = device.fillEtaKind
                 }
             end
         end
@@ -1369,7 +1472,7 @@ local function renderPower(entry, data)
         for index = firstIndex, lastIndex do
             local item = entries[index]
             local y = firstY + index - firstIndex
-            writeAt(m, 2, y, item.name, colors.white, nil, nameWidth)
+            writeAt(m, 2, y, item.name, item.nameColor, nil, nameWidth)
             writeAt(m, typeX, y, item.kind, colors.cyan, nil, 7)
             local rest = item.metric
             if item.kind == "MATRIX" and type(item.matrixEnergy) == "number"
@@ -1378,6 +1481,12 @@ local function renderPower(entry, data)
                     "/" .. compact(item.matrixCapacity) .. " J"
             end
             if item.buffer ~= "" then rest = rest .. "  " .. item.buffer end
+            local etaText = formatEta(item.fillEtaSeconds)
+            if etaText then
+                local etaKind = tostring(item.fillEtaKind or "buffer"):upper():gsub("_", " ")
+                rest = rest .. (item.fillEtaSeconds <= 0 and "  FULL " or
+                    "  FULL IN ") .. etaKind .. " " .. etaText
+            end
             writeAt(m, metricX, y, rest, colors.lightGray, nil, math.max(1, w - metricX))
             if item.kind == "MATRIX" and type(item.chargePercent) == "number" then
                 local pct = math.max(0, math.min(1, item.chargePercent))
@@ -1394,11 +1503,19 @@ local function renderPower(entry, data)
         drawButton(m, side, 2, h - 1, 8, "PREV", "POWER_PREV", colors.gray)
         drawButton(m, side, 11, h - 1, 8, "NEXT", "POWER_NEXT", colors.gray)
     end
-    writeAt(m, math.max(22, w - 20), h - 1,
-        "PAGE " .. tostring(page) .. "/" .. tostring(pageCount),
-        colors.lightGray, nil, math.max(1, w - math.max(22, w - 20) + 1))
+    if w >= 40 then
+        drawButton(m, side, 21, h - 1, 12, "MODE " .. tostring(auto.mode or "AUTO"),
+            "POWER_MODE", colors.blue)
+        writeAt(m, math.max(35, w - 12), h - 1,
+            "P" .. tostring(page) .. "/" .. tostring(pageCount),
+            colors.lightGray, nil, math.max(1, w - math.max(35, w - 12) + 1))
+    else
+        writeAt(m, math.max(1, w - 12), h - 1,
+            "P" .. tostring(page) .. "/" .. tostring(pageCount),
+            colors.lightGray, nil, 12)
+    end
     writeAt(m, 2, h, "DEVICES " .. tostring(#entries) ..
-        "  |  AUTO " .. (auto.enabled and "ON" or "OFF") ..
+        "  |  MODE " .. tostring(auto.mode or "AUTO") .. " / AUTO " .. (auto.enabled and "ON" or "OFF") ..
         "  |  " .. tostring(auto.lastReason or "IDLE"), colors.lightGray, nil, w - 2)
 end
 
@@ -1481,6 +1598,18 @@ local function touchHandler()
                 else
                     if action=="LOCK" then
                         lockPanel()
+                    elseif action=="POWER_MODE" and panelRole=="admin" then
+                        local modes = {AUTO="ECONOMY", ECONOMY="PEAK", PEAK="AUTO"}
+                        local nextMode = modes[auto.mode or "AUTO"] or "AUTO"
+                        local ok, result = auto:setMode(nextMode)
+                        if ok then
+                            config.powerMode = nextMode
+                            saveRuntimeConfig()
+                            logger:info("Power mode set to " .. nextMode .. " from Power monitor")
+                            notifications:send("POWER MODE", "Operator selected " .. nextMode, true)
+                        else
+                            logger:warn("Power mode change failed: " .. tostring(result))
+                        end
                     elseif action=="CHANGE_PASSWORD" and panelRole=="admin" then
                         pinChangeMode,pinChangeFirst,pinBuffer=true,nil,""
                     elseif action=="CANCEL_SYSTEM" then
@@ -1519,11 +1648,13 @@ local function touchHandler()
                             moreRed:setSignal("emergencyCoolant", false)
                         end
                         logResult(ok,msg,"START")
+                        if ok then notifications:send("REACTOR", "Started from MainSCADA", true) end
                     elseif action=="STOP" then
                         auto:setEnabled(false)
                         local ok,msg=reactor:stop()
                         if not reactor.emergency then moreRed:setSignal("emergencyStop", false) end
                         logResult(ok,msg,"STOP")
+                        if ok then notifications:send("REACTOR", "Stopped from MainSCADA", true) end
                     elseif action:match("^BURN:") then
                         local delta=tonumber(action:match("^BURN:(%-?%d+)$"))
                         if delta then
@@ -1588,6 +1719,8 @@ local function updateRedstoneInterlocks(data)
 end
 
 local function safetyLoop()
+    local lastNotifiedAlarm
+    local lastNotifiedHealthy = true
     while true do
         local data, err = reactor:getData()
         pollCount = pollCount + 1
@@ -1631,6 +1764,18 @@ local function safetyLoop()
             end
 
             updateRedstoneInterlocks(data)
+        end
+
+        local alarmMessage = (not pollHealthy or reactor.emergency) and
+            tostring(reactor.alarm or pollReason or "SAFETY INTERLOCK") or nil
+        if alarmMessage and alarmMessage ~= lastNotifiedAlarm then
+            notifications:send("ALARM", alarmMessage, true)
+            lastNotifiedAlarm = alarmMessage
+            lastNotifiedHealthy = false
+        elseif not alarmMessage and not lastNotifiedHealthy then
+            notifications:send("RECOVERY", "Reactor telemetry and safety checks recovered", true)
+            lastNotifiedAlarm = nil
+            lastNotifiedHealthy = true
         end
 
         sleep(config.safetyInterval or 0.2)
@@ -1716,8 +1861,83 @@ local function powerLoop()
             end
             lastError = nil
         end
+        local notificationConfig = config.notifications or {}
+        local etaThreshold = math.max(30, tonumber(notificationConfig.etaWarningSeconds) or 300)
+        for _, estimate in ipairs(latestEnergy.bufferEstimates or {}) do
+            if type(estimate.etaSeconds) == "number" and estimate.etaSeconds <= etaThreshold then
+                notifications:send("BUFFER ETA " .. tostring(estimate.device) .. " " .. tostring(estimate.kind),
+                    tostring(estimate.device) .. " " .. tostring(estimate.kind) ..
+                    " may fill in " .. tostring(math.ceil(estimate.etaSeconds)) .. " seconds", false)
+            end
+        end
         sleep(math.max(0.5, tonumber(powerConfig.sampleInterval) or 1))
     end
+end
+
+local function handleRemoteCommand(command, args, sender)
+    if command == "status" then
+        return true, {
+            reactor = latestData and (latestData.status and "RUNNING" or "STANDBY") or "NO TELEMETRY",
+            emergency = reactor.emergency == true,
+            burnRate = latestData and latestData.actualBurnRate or nil,
+            auto = auto.enabled,
+            powerMode = auto.mode,
+            reason = auto.lastReason,
+            matrixCharge = latestEnergy and latestEnergy.mek and
+                latestEnergy.mek.matrices and latestEnergy.mek.matrices[1]
+                    and latestEnergy.mek.matrices[1].chargePercent or nil
+        }
+    elseif command == "mode" then
+        local mode = string.upper(tostring(args.mode or ""))
+        local ok, result = auto:setMode(mode)
+        if not ok then return false, result end
+        config.powerMode = mode
+        saveRuntimeConfig()
+        notifications:send("POWER MODE", "Remote computer " .. tostring(sender) .. " selected " .. mode, true)
+        return true, "POWER MODE " .. mode
+    elseif command == "auto" then
+        local enabled = args.enabled == true
+        if enabled and (not latestData or latestData.status ~= true or reactor.emergency) then
+            return false, "AUTO REQUIRES A RUNNING REACTOR"
+        end
+        auto:setEnabled(enabled)
+        return true, enabled and "AUTO ENABLED" or "AUTO DISABLED"
+    elseif command == "start" then
+        if not safetyHealthy or not latestData or reactor.emergency then
+            return false, "SAFETY CHECKS ARE NOT CLEAR"
+        end
+        auto:setEnabled(false)
+        local ok, result = reactor:start()
+        if ok then
+            moreRed:setSignal("emergencyStop", false)
+            moreRed:setSignal("emergencyCoolant", false)
+            notifications:send("REACTOR", "Remote START command accepted", true)
+        end
+        return ok, result
+    elseif command == "stop" then
+        auto:setEnabled(false)
+        local ok, result = reactor:stop()
+        if ok then notifications:send("REACTOR", "Remote STOP command accepted", true) end
+        return ok, result
+    elseif command == "scram" then
+        auto:setEnabled(false)
+        local ok, result = reactor:scram("REMOTE SCRAM FROM COMPUTER " .. tostring(sender), true)
+        notifications:send("SCRAM", "Remote emergency stop from computer " .. tostring(sender), true)
+        return ok ~= false, result or "SCRAM REQUESTED"
+    elseif command == "burn" then
+        local delta = tonumber(args.delta)
+        if not delta or delta == 0 or math.abs(delta) > 100000 then
+            return false, "BURN COMMAND REQUIRES A NONZERO DELTA"
+        end
+        auto:setEnabled(false)
+        local ok, result = reactor:changeBurnRate(delta)
+        return ok, result
+    end
+    return false, "UNKNOWN COMMAND"
+end
+
+local function remoteLoop()
+    remote:run(handleRemoteCommand)
 end
 
 local function autoLoop()
@@ -1765,5 +1985,7 @@ end
 runStartupChecks()
 logger:info("SCADA startup checks finished with "..#startupResults.." result(s)")
 systemLoaded = true
+notifications:send("STARTUP", "SCADA started. Remote control " ..
+    (config.remote and config.remote.enabled == true and "enabled" or "disabled"), true)
 parallel.waitForAll(safetyLoop,infoLoop,powerLoop,autoLoop,displayLoop,
-touchHandler,cardHandler,function() alarm:run() end)
+touchHandler,cardHandler,remoteLoop,function() alarm:run() end)

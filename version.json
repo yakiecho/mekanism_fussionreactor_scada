@@ -4,6 +4,9 @@
   "build": 24,
   "date": "2026-12-15",
   "changelog": [
+    "Estimate time to fill Mekanism steam, energy, matrix and fluid buffers",
+    "Add AUTO, ECONOMY and PEAK power profiles with per-device Power label colors",
+    "Add authenticated CC:Tweaked rednet remote control and Discord-compatible webhook alerts",
     "Add MainSCADA-only administrator controls for reboot, shutdown and system_setup",
     "Add direct burn-rate adjustment buttons for plus/minus 5, 10 and 20 mB/t",
     "Add administrator PIN change flow with confirmation and secure SHA-256 storage",
@@ -33,8 +36,8 @@
     "Calculate power demand balancing from generation/load ratio and storage state",
     "Store release metadata and the complete runtime file manifest in version.json"
   ],
-  "manifest_version": 8,
-  "description": "Added administrator system controls and quick burn-rate adjustment buttons to MainSCADA.",
+  "manifest_version": 9,
+  "description": "Added power profiles, buffer fill forecasts, remote control and webhook notifications.",
   "files": [
     {
       "path": "AlarmManager.lua",
@@ -42,7 +45,7 @@
     },
     {
       "path": "AutoController.lua",
-      "sha256": "c9ac350ceb0e883ac6525e37ec0d0b3fd47b3e6736e83bb4aca2c82890a9744f"
+      "sha256": "2c09199d5c04ee44c9497777b791f353091ccb604669a50ad0d79812bfd1554c"
     },
     {
       "path": "Base64.lua",
@@ -70,7 +73,7 @@
     },
     {
       "path": "MekanismPowerManager.lua",
-      "sha256": "b096e3b89c472c5a3518d90f0c7d7c2d431fcc6eeedf603ce6b582bdc0d0e8aa"
+      "sha256": "74d4062674b66a9cc8735e049e8afde8f77533fb4917dbc01dc1b3a532c8d3e0"
     },
     {
       "path": "MoreRedControl.lua",
@@ -94,7 +97,7 @@
     },
     {
       "path": "config.lua",
-      "sha256": "60a745d5729d6b75aeadb62e4db16907fef06e497d64d1f276a7b073bf1458bf"
+      "sha256": "ccbf12af07f4f94a5b8b57bcd79bc7035baa7dbc2fcb91cee40bbc42c63b6a2d"
     },
     {
       "path": "lib/ccryptolib/LICENSE",
@@ -158,7 +161,7 @@
     },
     {
       "path": "scada.lua",
-      "sha256": "c352208753d11b1acf850a296f52037f450e56a4d2f0d19442bfd382c8921512"
+      "sha256": "aab6c8d2ee9f9cae6f958cccfab53ddc8181a4c6dcb41c4d742d70bca17738f6"
     },
     {
       "path": "setup_scenario/monitor_setup.lua",
@@ -166,7 +169,7 @@
     },
     {
       "path": "setup_scenario/power_setup.lua",
-      "sha256": "d3b056f4ae310853dbf9d22dcd155d573d01559c2be7f584ea0ec094f6c5fe2b"
+      "sha256": "b499d4b6da7f95d036db6b84e2423b9535ef9aa5b5640790f07b90c9d3066aa2"
     },
     {
       "path": "setup_scenario/system_setup.lua",
@@ -187,6 +190,18 @@
     {
       "path": "updater.lua",
       "sha256": "eee63fd3a10b109b11c0c4f4bf77fadc1c9f43454352b1de024d69e9f72bed8d"
+    },
+    {
+      "path": "NotificationManager.lua",
+      "sha256": "814a4e512a4b5e140ee5c41ff921b8347705ab2e82c6326b828f69e94a85d7fc"
+    },
+    {
+      "path": "RemoteControl.lua",
+      "sha256": "6ef57c3499b023b54380c8707bf48d7a911ebd22fdaf12c51d17bad6c44e1f47"
+    },
+    {
+      "path": "remote_client.lua",
+      "sha256": "be169d48534f3df3233a49e80454b0ec7cf59d20ea451e92608b6a4ed79602ed"
     }
   ]
 }
