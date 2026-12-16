@@ -1451,13 +1451,17 @@ local function renderPower(entry, data)
     writeAt(m, 2 + #turbinePrefix, 5, "-", colors.red)
 
     local matrixPrefix = "MATRIX  " .. tostring(mek.matrixCount or 0) .. "  "
-    local matrixEnergyNow = 0
+    local matrixEnergyNow, matrixEnergyCount = 0, 0
     for _, matrix in ipairs(mek.matrices or {}) do
-        matrixEnergyNow = matrixEnergyNow + (tonumber(matrix.energy) or 0)
+        if type(matrix.energy) == "number" then
+            matrixEnergyNow = matrixEnergyNow + matrix.energy
+            matrixEnergyCount = matrixEnergyCount + 1
+        end
     end
     local matrixInText = "+ " .. compact(mek.matrixInput, " J/t")
     local matrixOutText = "  - " .. compact(mek.matrixOutput, " J/t")
-    local matrixNowText = "  NOW " .. compact(matrixEnergyNow, " J")
+    local matrixNowText = "  NOW " ..
+        (matrixEnergyCount > 0 and compact(matrixEnergyNow, " J") or "N/A")
     line(6, matrixPrefix .. matrixInText .. matrixOutText .. matrixNowText, colors.lightGray)
     writeAt(m, 2 + #matrixPrefix, 6, "+", colors.lime)
     local matrixOutX = 2 + #matrixPrefix + #matrixInText + 2
