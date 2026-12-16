@@ -219,13 +219,16 @@ end
 local function loadUpdateIndicator()
     installedVersion = readJsonFile("/SCADA/version.json") or installedVersion
     local cache = readJsonFile("/SCADA/.update") or {}
-    local dismissed = type(cache.dismissedVersion) == "string"
+    local dismissedRelease = type(cache.dismissedVersion) == "string"
         and cache.dismissedVersion ~= ""
         and isVersionNewer({
             version = cache.dismissedVersion,
             version_code = cache.dismissedVersionCode,
             build = cache.dismissedBuild
         }, installedVersion)
+    local dismissedManifest = tonumber(cache.dismissedManifestVersion or 0) >
+        tonumber(installedVersion.manifest_version or 0)
+    local dismissed = dismissedRelease or dismissedManifest
     if dismissed then
         updateState = {
             label = "!",
