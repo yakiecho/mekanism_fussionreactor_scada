@@ -20,8 +20,8 @@ return {
   autoSteamBufferTarget = 0.55,
   autoSteamMargin = 0.08,
   -- Input smoothing, per-cycle slew limit and control deadband as fractions of max burn.
-  autoFilterAlpha = 0.25,
-  autoMaxChangePercent = 0.03,
+  autoFilterAlpha = 0.35,
+  autoMaxChangePercent = 0.02,
   autoDeadbandPercent = 0.02,
   autoMinimumBurnPercent = 0.10,
   -- Preferred induction-matrix charge and strength of its influence on requested generation.
