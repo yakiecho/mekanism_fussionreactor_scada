@@ -1259,7 +1259,14 @@ local function renderPower(entry, data)
         " | STEAM " .. compact(mek.steamProduction, " mB/t") ..
         " -> " .. compact(mek.turbineSteamDemand, " mB/t"), colors.cyan)
     local validLoadCount = tonumber(mek.consumerValidCount) or 0
-    local loadText = validLoadCount > 0 and compact(mek.consumption, " J/t") or "N/A"
+    local loadText
+    if validLoadCount > 0 then
+        loadText = compact(mek.consumption, " J/t")
+    elseif (tonumber(mek.matrixCount) or 0) > 0 then
+        loadText = compact(mek.matrixOutput, " J/t") .. " MATRIX"
+    else
+        loadText = "N/A"
+    end
     line(9, "GEN " .. tostring(mek.generatorCount or 0) ..
         " OUT " .. compact(mek.generatorProduction, " J/t") ..
         " | LOAD " .. tostring(validLoadCount) .. " DEV " .. loadText, colors.lightGray)
