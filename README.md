@@ -62,32 +62,15 @@ SCADA also checks for an unexpected running reactor. If the reactor reports runn
 
 ## AUTO burn-rate control
 
-AUTO adjusts burn rate while the reactor is already running under SCADA control. AUTO does not start the reactor.
+AUTO adjusts burn rate while the reactor is already running under SCADA control. It does not start the reactor.
 
-AUTO calculates a complete burn-rate target on every control cycle instead of changing the setpoint by a fixed step. Temperature error and the configured gain determine the initial target. Resource buffers then apply proportional limits: low coolant/fuel reserves and nearly full waste or heated-coolant buffers reduce the target continuously. An empty reserve or a completely full reactor output buffer produces a zero target. Turbine steam is treated as working feedstock and does not derate burn rate.
+AUTO evaluates the complete production chain. It compares boiler steam production with turbine steam intake, then estimates electrical demand from connected machine sensors and Induction Matrix output. Generator output is subtracted before calculating the turbine generation required. Matrix and storage charge bias the target toward a configured reserve.
 
-Optional Mekanism power balancing uses measured generation, non-zero machine load and average storage charge. It adjusts the target gradually, by at most 10% of maximum burn rate per control cycle. A 15% maximum-rate floor prevents power balancing from shutting down the reactor. Zero or missing load telemetry does not trigger a shutdown. Temperature and resource safety limits retain priority and can still reduce burn to zero.
+The controller filters telemetry, applies a deadband and limits the rate of each Burn Rate change. A full turbine steam buffer no longer commands zero burn. It trims the calculated target together with measured steam production and consumption. Missing demand telemetry causes AUTO to hold its current setpoint rather than assume demand is zero.
 
-Power balancing is optional. Enable it only when the scanned generators, turbines, machines and storage devices belong to the same electrical system. Peripheral discovery does not reveal the physical cable topology. If a required Mekanism reading is missing, AUTO disables power balancing for that cycle instead of calculating demand from incomplete data. Temperature and reactor-resource control remain active. AUTO never starts a stopped reactor.
+Fuel, coolant, heated-coolant and waste limits override production demand. These resource limits can reduce burn below the normal minimum, including to zero when a monitored resource is exhausted. Temperature remains a separate safety interlock.
 
-Common AUTO settings in `config.lua`:
-
-| Setting | Purpose |
-| --- | --- |
-| `autoTargetTemperature` | Target reactor temperature in °C |
-| `autoDeadband` | Temperature range where AUTO does not adjust burn |
-| `autoTemperatureGain` | Burn-rate correction per degree of temperature error |
-| `autoCoolantWarn` | Reactor coolant threshold |
-| `autoEmergencyCoolantWarn` | Emergency reserve coolant threshold |
-| `autoFuelWarn` | Fuel reserve threshold |
-| `autoWasteWarn` | Waste level threshold |
-| `autoHeatedCoolantWarn` | Heated-coolant buffer threshold |
-| `autoHighSteamPercent` | Turbine steam-buffer threshold |
-| `autoEnergyMargin` | Generation/consumption balancing margin |
-| `autoStorageHigh` | Storage level considered high |
-| `autoStorageLow` | Storage level considered low |
-
-Percentage settings use values from `0.0` to `1.0`.
+The first launch after this update migrates existing installations to enable electrical demand balancing. Disable it in the Power setup only when the scanned peripherals belong to separate electrical networks. Peripheral discovery cannot determine physical cable topology.
 
 ## Mekanism power telemetry
 
