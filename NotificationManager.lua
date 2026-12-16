@@ -38,7 +38,8 @@ function NotificationManager:send(event, message, force)
 
     local content = "[SCADA] " .. event .. ": " .. message
     if #content > 1900 then content = content:sub(1, 1897) .. "..." end
-    local body = textutils.serializeJSON({content = content})
+    local encodeOk, body = pcall(textutils.serializeJSON, {content = content})
+    if not encodeOk then return false, "JSON ENCODING FAILED: " .. tostring(body) end
     local ok, response = pcall(http.post, cfg.webhookUrl, body, {
         ["Content-Type"] = "application/json",
         ["User-Agent"] = "CC-Tweaked-Mekanism-SCADA"
@@ -49,7 +50,15 @@ function NotificationManager:send(event, message, force)
         return false, reason
     end
 
-    local responseCode = response.getResponseCode and response.getResponseCode() or 200
+    local responseCode = 200
+    if response.getResponseCode then
+        local codeOk, code = pcall(response.getResponseCode)
+        if not codeOk then
+            if response.close then pcall(response.close) end
+            return false, "HTTP RESPONSE CODE FAILED: " .. tostring(code)
+        end
+        responseCode = tonumber(code) or 0
+    end
     if response.close then pcall(response.close) end
     if responseCode < 200 or responseCode >= 300 then
         local reason = "WEBHOOK HTTP " .. tostring(responseCode)
