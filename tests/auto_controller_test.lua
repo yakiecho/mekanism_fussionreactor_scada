@@ -153,5 +153,46 @@ local _,limitedReactor,_,limitedOk=makeController({
 assert(limitedOk and math.abs(limitedReactor.rate-5.3)<0.000001,
     "One AUTO cycle must not change burn by more than the configured slew limit")
 
+-- Alternating small load changes must not reverse the controller on every sample.
+local jitterController,jitterReactor,_,jitterOk,_,jitterData=makeController({
+    autoFilterAlpha=0.35,
+    autoMaxChangePercent=0.02,
+    autoDeadbandPercent=0.01,
+    power={autoBalanceMekanism=true}
+}, {}, {
+    mek={
+        powerTelemetryValid=true,
+        generatorCount=0,generatorProduction=0,
+        turbineCount=1,turbineProduction=100,
+        consumerCount=1,consumerValidCount=1,consumption=100,
+        matrixCount=0,matrixOutput=0
+    }
+})
+assert(jitterOk)
+local previousDelta=jitterReactor.rate-5
+for i=1,8 do
+    clock=clock+1
+    jitterData.burnRate=jitterReactor.rate
+    local energy={
+        mek={
+            powerTelemetryValid=true,
+            generatorCount=0,generatorProduction=0,
+            turbineCount=1,turbineProduction=100*(jitterReactor.rate/5),
+            consumerCount=1,consumerValidCount=1,
+            consumption=(i%2==0) and 101 or 99,
+            matrixCount=0,matrixOutput=0
+        }
+    }
+    local before=jitterReactor.rate
+    local ok= jitterController:step(jitterData,energy)
+    assert(ok)
+    local delta=jitterReactor.rate-before
+    assert(math.abs(delta)<=0.200001,
+        "Filtered demand must respect the per-cycle slew limit")
+    assert(not (previousDelta>0 and delta<0),
+        "Small alternating load noise must not reverse the Burn Rate direction")
+    if math.abs(delta)>0.000001 then previousDelta=delta end
+end
+
 os.clock=originalClock
 print("Demand-based AUTO tests passed")
