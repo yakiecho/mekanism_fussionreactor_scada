@@ -589,7 +589,7 @@ local function renderMain(entry,data)
     drawHeader(m,"FISSION REACTOR  /  CONTROL","MEKANISM SCADA  |  "..(os.date and os.date("%H:%M:%S") or "LIVE"))
     local versionLabel = "v" .. tostring(installedVersion.version or "0.0.0") ..
         " b" .. tostring(installedVersion.build or 0)
-    writeAt(m,2,3,versionLabel,colors.gray,nil,math.max(1,w-2))
+    drawButton(m,side,2,3,math.min(w-2,#versionLabel+2),versionLabel,"CHECK_UPDATE",colors.gray)
     local status = not data and "NO TELEMETRY" or (reactor.emergency and "SCRAM" or (data.status and "RUNNING" or "STANDBY"))
     local statusColor = (reactor.emergency or not data) and colors.red or (data.status and colors.lime or colors.orange)
     fillRow(m,4,statusColor)
@@ -1641,7 +1641,10 @@ local function touchHandler()
         for _,b in ipairs(buttons[side] or {}) do
             if x>=b.x and x<b.x+b.w and y==b.y then
                 local action=b.action
-                if action=="POWER_PREV" then
+                if action=="CHECK_UPDATE" then
+                    logger:info("Manual update check requested from MainSCADA")
+                    shell.run("/SCADA/updater.lua", "--force")
+                elseif action=="POWER_PREV" then
                     powerPages[side] = math.max(1, (powerPages[side] or 1) - 1)
                 elseif action=="POWER_NEXT" then
                     powerPages[side] = math.min(powerPageCounts[side] or 1, (powerPages[side] or 1) + 1)
