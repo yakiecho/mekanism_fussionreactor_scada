@@ -130,7 +130,7 @@ return {
     -- Only selected turbines are controlled by automatic steam relief.
     controlledTurbines = {},
     -- Enable AUTO balancing from measured Mekanism generation, load and storage.
-    autoBalanceMekanism = false,
+    autoBalanceMekanism = true,
     -- Enable automatic turbine steam relief when a selected turbine exceeds autoHighSteamPercent.
     autoSteamRelief = false,
   },
