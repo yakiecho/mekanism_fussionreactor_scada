@@ -197,7 +197,7 @@
     },
     {
       "path": "RemoteControl.lua",
-      "sha256": "eddd1f861d25dd367e719620745e05e9fa6976e3fbdccd971a436a20e1130922"
+      "sha256": "32a4b014dde81e0d16a0fff76d8dd6e8d3ceb4ad83ceb468eab2c6129917f8b1"
     },
     {
       "path": "remote_client.lua",
