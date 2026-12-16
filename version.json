@@ -192,7 +192,7 @@
     },
     {
       "path": "ui.lua",
-      "sha256": "e9877c44fd00997f07bb83983ce0a080d326c1b62f22a7aa8962bed35af26701"
+      "sha256": "a16e1e3a42197a90bcb9448cfd7a6b4233b303a6fbae43a0cb00624e51d12361"
     },
     {
       "path": "updater.lua",
