@@ -180,7 +180,7 @@
     },
     {
       "path": "setup_scenario/system_setup.lua",
-      "sha256": "0f8550ed8b41f27d9a70a872bf76068c8cb37b47ae6138c0cb768e5df08a237e"
+      "sha256": "10e8ea7fa41c4df641a444f7bf7a9795d883afcf78a361accd52e018a7b608ed"
     },
     {
       "path": "setup_scenario/welcome.lua",
