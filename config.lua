@@ -33,11 +33,6 @@ return {
   autoActionInterval = 2,
   -- Generation reserve above measured electrical load. Range: 0..1.
   autoEnergyMargin = 0.12,
-  -- Average energy-storage charge fraction treated as high. Range: 0..1.
-  autoStorageHigh = 0.90,
-  -- Average energy-storage charge fraction treated as low. Range: 0..1.
-  autoStorageLow = 0.20,
-
   -- Set true after the first-run installation wizard has completed.
   setupComplete = false,
   -- Enable the startup updater. true = check for updates, false = skip update checks.
@@ -177,6 +172,4 @@ return {
   -- Temporary PIN lockout duration in seconds after maxPinAttempts failures.
   pinLockoutSeconds = 30,
 
-  -- Duration of the startup LOADING screen on every configured monitor, in seconds.
-  loadingScreenSeconds = 1.5,
 }
