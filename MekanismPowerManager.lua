@@ -442,7 +442,9 @@ function MekanismPowerManager:poll()
                 rate = (percentValue - previous.percent) / elapsed
                 local oldRate = previous.rate
                 if oldRate then rate = oldRate * 0.65 + rate * 0.35 end
-                if rate > 0.00001 and percentValue < 0.999 then
+                if percentValue >= 0.999 then
+                    eta = 0
+                elseif rate > 0.00001 then
                     eta = (1 - percentValue) / rate
                 end
             end
@@ -464,30 +466,33 @@ function MekanismPowerManager:poll()
 
     for _, device in ipairs(snapshot.devices) do
         local estimates = {}
+        local function addEstimate(kind, percentValue, amount, capacity)
+            local eta = estimateBuffer(device, kind, percentValue, amount, capacity)
+            if finite(eta) then
+                estimates[#estimates + 1] = {kind=kind, eta=eta}
+            end
+        end
         if device.kind == "mekanism_turbine" then
-            estimates[#estimates + 1] = estimateBuffer(device, "steam",
-                device.steamPercent, device.steamAmount, device.steamCapacity)
-            estimates[#estimates + 1] = estimateBuffer(device, "energy",
-                device.energyPercent, device.energy, device.energyCapacity)
+            addEstimate("steam", device.steamPercent, device.steamAmount, device.steamCapacity)
+            addEstimate("energy", device.energyPercent, device.energy, device.energyCapacity)
         elseif device.kind == "induction_matrix" then
-            estimates[#estimates + 1] = estimateBuffer(device, "matrix",
-                device.chargePercent, device.energy, device.capacity)
+            addEstimate("matrix", device.chargePercent, device.energy, device.capacity)
         elseif device.kind == "mekanism_energy_storage" then
-            estimates[#estimates + 1] = estimateBuffer(device, "energy",
-                device.chargePercent, device.energy, device.capacity)
+            addEstimate("energy", device.chargePercent, device.energy, device.capacity)
         elseif device.kind == "mekanism_boiler" then
-            estimates[#estimates + 1] = estimateBuffer(device, "steam", device.steamPercent)
-            estimates[#estimates + 1] = estimateBuffer(device, "heated_coolant", device.heatedCoolantPercent)
-            estimates[#estimates + 1] = estimateBuffer(device, "water", device.waterPercent)
+            addEstimate("steam", device.steamPercent)
+            addEstimate("heated_coolant", device.heatedCoolantPercent)
+            addEstimate("water", device.waterPercent)
         elseif device.kind == "fluid_tank" then
-            estimates[#estimates + 1] = estimateBuffer(device, "fluid",
-                device.filledPercent, device.stored, device.capacity)
+            addEstimate("fluid", device.filledPercent, device.stored, device.capacity)
         end
-        local shortest
-        for _, eta in ipairs(estimates) do
-            if finite(eta) and (not shortest or eta < shortest) then shortest = eta end
+        local shortest, shortestKind
+        for _, estimate in ipairs(estimates) do
+            if not shortest or estimate.eta < shortest then
+                shortest, shortestKind = estimate.eta, estimate.kind
+            end
         end
-        device.fillEtaSeconds = shortest
+        device.fillEtaSeconds, device.fillEtaKind = shortest, shortestKind
     end
 
     local turbineBufferTotal, turbineBufferWeight = 0, 0
