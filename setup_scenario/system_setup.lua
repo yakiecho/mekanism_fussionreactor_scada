@@ -46,7 +46,6 @@ end
 
 local pages = {
     {
-        id = "ACCESS",
         title = "ACCESS CONTROL",
         description = "Ed25519-signed keycards, role-based control and operator PIN.",
         fields = {
@@ -61,7 +60,6 @@ local pages = {
         }
     },
     {
-        id = "REACTOR",
         title = "REACTOR SAFETY",
         description = "Logic adapter and automatic SCRAM thresholds.",
         fields = {
@@ -74,7 +72,6 @@ local pages = {
         }
     },
     {
-        id = "AUTO",
         title = "AUTOMATIC CONTROL",
         description = "Demand balancing, steam buffers and independent resource derating.",
         fields = {
@@ -104,7 +101,6 @@ local pages = {
         }
     },
     {
-        id = "AUDIO",
         title = "ALARM AND AUDIO",
         description = "DFPWM alarm sound and speaker peripheral.",
         fields = {
@@ -114,11 +110,14 @@ local pages = {
         }
     },
     {
-        id = "SYSTEM",
         title = "SYSTEM AND UPDATES",
         description = "Polling intervals, display refresh and logging.",
         fields = {
             {label="Enable automatic updates", path={"update"}, kind="toggle"},
+            {label="Update source", path={"updateSource"}, kind="choice",
+                options={{label="GitHub",value="github"},{label="jsDelivr",value="jsdelivr"}}},
+            {label="Startup power profile", path={"powerMode"}, kind="choice",
+                options={{label="AUTO",value="AUTO"},{label="ECONOMY",value="ECONOMY"},{label="PEAK",value="PEAK"}}},
             {label="Safety polling interval (s)", path={"safetyInterval"}, kind="number", min=0.05, max=10, step=0.05},
             {label="Monitor refresh interval (s)", path={"uiRefreshRate"}, kind="number", min=0.05, max=10, step=0.05},
             {label="Telemetry timeout (s)", path={"telemetryTimeout"}, kind="number", min=0.2, max=60, step=0.1},
@@ -149,7 +148,16 @@ local function normalizeConfig()
     config.minCoolant = tonumber(config.minCoolant) or 0.2
     config.maxWaste = tonumber(config.maxWaste) or 0.9
     config.maxDamage = tonumber(config.maxDamage) or 0
-    config.burnStep = tonumber(config.burnStep) or 1
+    local burnSteps = {1, 2, 5, 10, 20, 50}
+    local configuredBurnStep = tonumber(config.burnStep) or 1
+    local nearestBurnStep, nearestDistance = burnSteps[1], math.huge
+    for _, step in ipairs(burnSteps) do
+        local distance = math.abs(configuredBurnStep - step)
+        if distance < nearestDistance then
+            nearestBurnStep, nearestDistance = step, distance
+        end
+    end
+    config.burnStep = nearestBurnStep
     config.autoInterval = tonumber(config.autoInterval) or 1
     config.autoActionInterval = tonumber(config.autoActionInterval) or 2
     config.autoFilterAlpha = tonumber(config.autoFilterAlpha) or 0.35
@@ -189,6 +197,7 @@ local function displayValue(field)
         for _, option in ipairs(field.options or {}) do
             if tostring(option.value) == tostring(value) then return option.label end
         end
+        return tostring(value or "NOT SET")
     end
     if field.kind == "peripheral" or field.kind == "peripheral_any" then
         if value == nil or value == "" then return field.autoLabel or "AUTO DETECT" end
