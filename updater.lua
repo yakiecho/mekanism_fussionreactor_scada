@@ -262,6 +262,7 @@ local function updateFromManifest(remote, localVersion, source)
     cache.dismissedVersion = nil
     cache.dismissedVersionCode = nil
     cache.dismissedBuild = nil
+    cache.dismissedManifestVersion = nil
     cache.dismissedSource = nil
     saveCache(cache)
 
@@ -322,6 +323,7 @@ local function run()
         cache.dismissedVersion = remote.version
         cache.dismissedVersionCode = remote.version_code
         cache.dismissedBuild = remote.build
+        cache.dismissedManifestVersion = remote.manifest_version
         cache.dismissedSource = source
         saveCache(cache)
         print("Update skipped. The MainSCADA update indicator will stay visible.")
