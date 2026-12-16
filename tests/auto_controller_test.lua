@@ -100,7 +100,7 @@ local _,powerReactor,_,powerOk,powerReason=makeController({
         matrices={{chargePercent=0.70}}
     }
 })
-assert(powerOk and powerReason=="ELECTRICAL LOAD HIGH")
+assert(powerOk and powerReason=="ELECTRICAL DEMAND BALANCED")
 assert(math.abs(powerReactor.rate-5.75)<0.000001,
     "AUTO should request the turbine output needed after accounting for other generators")
 
