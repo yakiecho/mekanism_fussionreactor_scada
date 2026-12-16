@@ -234,7 +234,8 @@ local function loadUpdateIndicator()
             label = "!",
             color = colors.orange,
             dismissed = true,
-            message = "UPDATE " .. tostring(cache.dismissedVersion) .. " WAS DISMISSED"
+            message = cache.dismissedVersion and ("UPDATE " .. tostring(cache.dismissedVersion) .. " WAS DISMISSED")
+                or ("MANIFEST UPDATE " .. tostring(cache.dismissedManifestVersion) .. " WAS DISMISSED")
         }
     end
 end
@@ -774,8 +775,8 @@ local function renderMain(entry,data)
             else
                 drawButton(m,side,rightX,8,17,"LOCK PANEL","LOCK",colors.gray)
                 if panelRole=="admin" then
-                    drawButton(m,side,rightX,10,17,"CHANGE PASSWORD","CHANGE_PASSWORD",colors.purple)
-                    drawButton(m,side,rightX,12,17,"MODE "..tostring(auto.mode or "AUTO"),
+                    drawButton(m,side,rightX,9,17,"CHANGE PASSWORD","CHANGE_PASSWORD",colors.purple)
+                    drawButton(m,side,rightX,10,17,"MODE "..tostring(auto.mode or "AUTO"),
                         "POWER_MODE",auto.mode=="PEAK" and colors.orange or
                             (auto.mode=="ECONOMY" and colors.lime or colors.blue))
                 end
@@ -1447,8 +1448,8 @@ local function renderPower(entry, data)
 
     line(4, "POWER BALANCE  |  MEKANISM PERIPHERAL TELEMETRY", colors.cyan)
     local turbinePrefix = "TURBINES  " .. tostring(mek.turbineCount or 0) .. "  "
-    line(5, turbinePrefix .. "- " .. compact(mek.turbineProduction, " J/t"), colors.lightGray)
-    writeAt(m, 2 + #turbinePrefix, 5, "-", colors.red)
+    line(5, turbinePrefix .. "+ " .. compact(mek.turbineProduction, " J/t"), colors.lightGray)
+    writeAt(m, 2 + #turbinePrefix, 5, "+", colors.lime)
 
     local matrixPrefix = "MATRIX  " .. tostring(mek.matrixCount or 0) .. "  "
     local matrixEnergyNow, matrixEnergyCount = 0, 0
@@ -1500,9 +1501,9 @@ local function renderPower(entry, data)
         loadText = "LOAD N/A"
     end
     local generatorPrefix = "GEN " .. tostring(mek.generatorCount or 0) .. "  "
-    line(9, generatorPrefix .. "- " .. compact(mek.generatorProduction, " J/t") ..
+    line(9, generatorPrefix .. "+ " .. compact(mek.generatorProduction, " J/t") ..
         " | " .. loadText, colors.lightGray)
-    writeAt(m, 2 + #generatorPrefix, 9, "-", colors.red)
+    writeAt(m, 2 + #generatorPrefix, 9, "+", colors.lime)
 
     local moreRedStatus = {}
     for _, name in ipairs({"emergencyStop", "emergencyCoolant", "steamBypass"}) do
@@ -1532,7 +1533,7 @@ local function renderPower(entry, data)
             if kind == "mekanism_turbine" then
                 shortKind = "TURB"
                 metric = compact(device.production, " J/t")
-                metricSign = "-"
+                metricSign, metricSignColor = "+", colors.lime
                 buffer = "STM " .. (type(device.steamPercent) == "number" and
                     string.format("%.0f%%", device.steamPercent * 100) or "N/A")
                 if type(device.steamAmount) == "number" and type(device.steamCapacity) == "number" then
@@ -1551,12 +1552,12 @@ local function renderPower(entry, data)
             elseif kind == "mekanism_generator" then
                 shortKind = "GEN"
                 metric = compact(device.production, " J/t")
-                metricSign = "-"
+                metricSign, metricSignColor = "+", colors.lime
                 buffer = ""
             elseif kind == "mekanism_consumer" then
                 shortKind = "LOAD"
                 metric = compact(device.energyUsage, " J/t")
-                metricSign = "-"
+                metricSign, metricSignColor = "-", colors.red
                 buffer = ""
             elseif kind == "mekanism_energy_storage" then
                 shortKind = "STORE"
@@ -1603,6 +1604,7 @@ local function renderPower(entry, data)
                     matrixInput = kind == "induction_matrix" and device.lastInput or nil,
                     matrixOutput = kind == "induction_matrix" and device.lastOutput or nil,
                     metricSign = metricSign,
+                    metricSignColor = metricSignColor,
                     metricNow = metricNow,
                     nameColor = nameColors[type(settings) == "table" and settings.nameColor or "white"]
                         or colors.white,
@@ -1657,7 +1659,7 @@ local function renderPower(entry, data)
             else
                 local rest = item.metric
                 if item.metricSign then
-                    writeAt(m, metricX, y, item.metricSign, colors.red)
+                    writeAt(m, metricX, y, item.metricSign, item.metricSignColor or colors.red)
                     writeAt(m, metricX + 2, y, rest, colors.lightGray,
                         nil, math.max(1, w - metricX - 1))
                 elseif item.metricNow then
@@ -1791,7 +1793,7 @@ local function touchHandler()
                         if ok then
                             config.powerMode = nextMode
                             saveRuntimeConfig()
-                            logger:info("Power mode set to " .. nextMode .. " from Power monitor")
+                            logger:info("Power mode set to " .. nextMode .. " from MainSCADA")
                             notifications:send("POWER MODE", "Operator selected " .. nextMode, true)
                         else
                             logger:warn("Power mode change failed: " .. tostring(result))
