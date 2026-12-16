@@ -128,6 +128,30 @@ local autoTarget=targetForMode("AUTO")
 local peakTarget=targetForMode("PEAK")
 assert(economyTarget < autoTarget and autoTarget < peakTarget,
     "ECONOMY must reduce the requested reserve and PEAK must increase it")
+
+-- When steam and electrical demand disagree, AUTO must satisfy the higher
+-- required setpoint. Selecting the lower candidate caps available PEAK output.
+local combinedController=makeController({
+    powerMode="PEAK",
+    autoFilterAlpha=1,
+    autoMaxChangePercent=0.20,
+    autoMinimumBurnPercent=0.10,
+    power={autoBalanceMekanism=true}
+}, {}, {
+    mek={
+        steamProduction=100,steamProductionCount=1,
+        turbineSteamDemand=20,turbineSteamDemandCount=1,
+        steamTelemetryValid=true,turbineCount=1,
+        turbineSteamBufferPercent=0.55,
+        powerTelemetryValid=true,
+        generatorCount=0,generatorProduction=0,
+        turbineProduction=100,
+        consumerCount=1,consumerValidCount=1,consumption=200,
+        matrixCount=0,matrixOutput=0
+    }
+})
+assert(combinedController.lastCalculation.targetRate > 5,
+    "PEAK must follow the higher electrical demand instead of being capped by lower steam demand")
 local modeController=AutoController:new({powerMode="AUTO"}, {
     emergency=false, setBurnRate=function() return true end
 })
