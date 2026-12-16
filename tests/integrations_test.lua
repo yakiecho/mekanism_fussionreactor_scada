@@ -7,6 +7,12 @@ os.clock = function() return clock end
 local NotificationManager = require("NotificationManager")
 local RemoteControl = require("RemoteControl")
 
+textutils = {
+    serializeJSON = function(value)
+        return "{\"content\":" .. string.format("%q", tostring(value.content or "")) .. "}"
+    end
+}
+
 local posted = {}
 http = {
     post = function(url, body, headers)
@@ -27,8 +33,7 @@ local notification = NotificationManager:new({
 })
 local sent, result = notification:send("ALARM", "Test alarm", true)
 assert(sent and result=="SENT" and #posted==1)
-local payload = textutils.unserializeJSON(posted[1].body)
-assert(payload.content:find("ALARM: Test alarm", 1, true))
+assert(posted[1].body:find("ALARM: Test alarm", 1, true))
 local repeated = notification:send("ALARM", "Test alarm", false)
 assert(repeated and #posted==1, "unchanged notification must be deduplicated")
 clock = clock + 11
