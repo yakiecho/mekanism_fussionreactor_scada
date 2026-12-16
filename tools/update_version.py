@@ -38,6 +38,7 @@ def main() -> int:
     )
     parser.add_argument("--version", help="Semantic version, for example 1.4.9")
     parser.add_argument("--build", type=int, help="Build number. Defaults to current build + 1.")
+    parser.add_argument("--manifest-version", type=int, help="Explicitly set the manifest schema version. Defaults to the current value.")
     parser.add_argument("--description", help="Short release description.")
     parser.add_argument(
         "--changelog",
@@ -62,7 +63,9 @@ def main() -> int:
     if build < 0:
         raise RuntimeError("Build number cannot be negative")
 
-    manifest_version = int(current.get("manifest_version", 0)) + 1
+    manifest_version = args.manifest_version if args.manifest_version is not None else int(current.get("manifest_version", 0))
+    if manifest_version < 1:
+        raise RuntimeError("Manifest version must be a positive integer")
     date = args.date or dt.datetime.now(dt.timezone.utc).date().isoformat()
     runtime_paths = load_runtime_paths()
 
