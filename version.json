@@ -45,7 +45,7 @@
     },
     {
       "path": "AutoController.lua",
-      "sha256": "d1aab09ebf1151022eff60d5406fe86fe018ff6c919bf2233be2813b3e4876f1"
+      "sha256": "2c09199d5c04ee44c9497777b791f353091ccb604669a50ad0d79812bfd1554c"
     },
     {
       "path": "Base64.lua",
@@ -193,7 +193,7 @@
     },
     {
       "path": "NotificationManager.lua",
-      "sha256": "a1b686ff55c02a2cb90196c165273d2e6016c564f9d67aae7a2532fc8fa0c4aa"
+      "sha256": "814a4e512a4b5e140ee5c41ff921b8347705ab2e82c6326b828f69e94a85d7fc"
     },
     {
       "path": "RemoteControl.lua",
