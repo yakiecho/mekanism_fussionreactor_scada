@@ -24,48 +24,50 @@ The exact devices and readings depend on the block's ComputerCraft peripheral me
 
 ## AUTO behaviour
 
-AUTO changes burn rate only after the reactor has been started through SCADA. It never starts a reactor on its own. If telemetry says the reactor is running while SCADA has no recorded start command, SCADA disables AUTO and issues SCRAM until the reactor reports stopped.
+AUTO controls the running reactor from measured production and demand across the Reactor -> Boiler -> Turbine -> Induction Matrix -> Consumers chain. It does not use reactor temperature as its normal setpoint controller. Temperature remains a separate safety interlock in SafetyController.
 
-AUTO calculates a complete target burn rate on every control cycle. It no longer adds or subtracts a fixed step.
+Each control cycle builds a demand estimate from:
 
-Temperature control uses the error between target and measured temperature. Outside the deadband, the controller calculates:
+- Boiler steam production, summed from `getBoilRate()`.
+- Turbine steam intake, using `getLastSteamInputRate()` or `getFlowRate()` when exposed.
+- Turbine steam-buffer fill, weighted by buffer capacity. Fill is a trim signal, not a command to stop the reactor.
+- Electrical generation from Mekanism Generators and turbines.
+- Machine load from peripherals that expose `getEnergyUsage()`.
+- Induction Matrix output as a measured load floor when machine-level sensors are unavailable.
+- Matrix and storage charge, used to bias the desired generation toward the configured charge target.
+- Reactor fuel, coolant, heated-coolant and waste reserves.
 
-`targetRate = currentRate + (temperatureError - deadband) * autoTemperatureGain`
+The controller filters measured values with an exponential moving average. It uses a deadband, a minimum interval between setpoint changes and a configurable slew limit. A single telemetry fluctuation therefore cannot cause a large Burn Rate jump. Steam and electrical demand produce separate candidate setpoints. The more restrictive valid production-chain demand wins. Resource constraints are applied last and always override demand.
 
-The sign of the correction follows the temperature error. The result is clamped to the reactor's range from zero to `getMaxBurnRate()`. The gain controls how much burn rate changes per degree of temperature error. Start with the default `0.01` and tune it carefully in the world. A higher gain reacts more aggressively.
+AUTO does not interpret a full turbine steam buffer as a zero-burn command. It compares steam production with turbine intake and uses buffer level to trim the calculated target. If flow APIs are unavailable, it only reacts to a sustained buffer trend. Missing demand telemetry causes AUTO to hold its current setpoint rather than assume that demand is zero.
 
-Resource limits are then applied to that calculated rate:
+Electrical balancing estimates the required turbine output after subtracting other generator output. It uses the greater of valid machine load and Induction Matrix output to avoid double counting. Matrix charge adjusts the target toward `autoStorageTarget`. When electrical or steam telemetry is unavailable, that subsystem is excluded from the calculation.
 
-- Low reactor coolant, emergency reserve coolant and fuel each scale the target down in proportion to the remaining reserve. At zero reserve, the target becomes zero.
-- High waste and heated-coolant buffers scale the target down as they fill. At 100% full, the target becomes zero.
-- Turbine steam is a working feed buffer for the turbine. Its fill percentage activates the configured steam-bypass signal/relief only. It does not reduce reactor burn by itself.
-- When several limits apply, the most restrictive factor wins.
-- Resource limits override a power deficit. AUTO will not increase burn to satisfy electrical demand while coolant, fuel or output buffers are constrained.
-
-Optional Mekanism power balancing uses measured generation, machine load and average storage charge. It is active only when valid consumer and storage telemetry are available and measured load is non-zero. A surplus with high storage gradually reduces the temperature-derived target. A deficit with low storage gradually raises it. Each control cycle changes the setpoint by at most 10% of maximum reactor burn rate. Power balancing has a 15% maximum-rate floor, unless temperature control or a resource safety limit requires a lower rate. A zero or missing load reading never stops the reactor. Only explicit reactor safety/resource constraints can reduce burn to zero.
-
-AUTO never starts a stopped reactor. It only changes the burn-rate setpoint of a reactor already running under SCADA control.
-
-Mekanism energy balancing is disabled by default. Enable `AUTO BAL` in the power setup only when the attached generators, turbines, machines and storage meters represent the same electrical system. CC:Tweaked can enumerate attached peripherals, but it cannot infer whether separate Mekanism networks are electrically connected.
+The normal demand target respects `autoMinimumBurnPercent`. A resource limit can reduce the target below this floor, including to zero when a monitored resource is exhausted. AUTO never starts a stopped reactor. It only changes the burn-rate setpoint of a reactor already running under SCADA control.
 
 Key settings in `config.lua`:
 
 | Setting | Default | Meaning |
 |---|---:|---|
-| `autoTargetTemperature` | 650 | Reactor temperature target in °C |
-| `autoDeadband` | 15 | Temperature band where AUTO does not change burn |
-| `autoTemperatureGain` | 0.01 | Burn-rate correction per degree of temperature error |
-| `autoCoolantWarn` | 0.35 | Reactor coolant level where AUTO starts reducing burn |
-| `autoEmergencyCoolantWarn` | 0.35 | External reserve level that activates coolant signal |
-| `autoFuelWarn` | 0.25 | Fuel threshold for reducing burn |
-| `autoWasteWarn` | 0.75 | Waste threshold for reducing burn |
-| `autoHeatedCoolantWarn` | 0.85 | Heated-coolant buffer threshold |
-| `autoHighSteamPercent` | 0.85 | Turbine steam threshold for bypass/steam relief. It does not derate AUTO burn rate |
-| `autoEnergyMargin` | 0.15 | Required generation/load margin for balancing |
-| `autoStorageHigh` | 0.90 | Storage level considered high |
-| `autoStorageLow` | 0.20 | Storage level considered low |
+| `autoSteamBufferHigh` | 0.85 | High turbine steam-buffer threshold |
+| `autoSteamBufferLow` | 0.25 | Low turbine steam-buffer threshold |
+| `autoSteamBufferTarget` | 0.55 | Preferred turbine steam-buffer fill |
+| `autoSteamMargin` | 0.08 | Steam production reserve above measured intake |
+| `autoEnergyMargin` | 0.12 | Electrical generation reserve above measured load |
+| `autoStorageTarget` | 0.70 | Preferred average matrix/storage charge |
+| `autoStorageGain` | 0.35 | Influence of storage charge on requested generation |
+| `autoFilterAlpha` | 0.25 | Input smoothing factor. Higher values react faster |
+| `autoMaxChangePercent` | 0.03 | Maximum Burn Rate change per control cycle, as a fraction of max rate |
+| `autoDeadbandPercent` | 0.02 | Ignore target differences smaller than this fraction of max rate |
+| `autoMinimumBurnPercent` | 0.10 | Minimum normal demand target as a fraction of max rate |
+| `autoActionInterval` | 2 | Minimum seconds between setpoint changes |
+| `autoCoolantWarn` | 0.35 | Coolant threshold for proportional derating |
+| `autoFuelWarn` | 0.25 | Fuel threshold for proportional derating |
+| `autoWasteWarn` | 0.75 | Waste threshold for proportional derating |
+| `autoHeatedCoolantWarn` | 0.85 | Heated-coolant threshold for proportional derating |
+| `autoEmergencyCoolantWarn` | 0.35 | External reserve threshold |
 
-Percent thresholds use the range 0.0 to 1.0. AUTO checks them once per configured control interval. The control interval is `autoInterval`. The old `autoBurnStep` setting is no longer used.
+Percent settings use the range 0.0 to 1.0. AUTO checks demand once per `autoInterval`. It changes the setpoint no faster than the configured action interval and slew limit.
 
 ## Mekanism Industrial Turbine steam relief
 
