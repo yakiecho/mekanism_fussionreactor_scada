@@ -14,7 +14,7 @@ end
 
 -- Existing installations used false as the old default for optional power
 -- balancing. Upgrade them to the new demand-aware AUTO behaviour once.
-if config.autoDemandControlVersion ~= 2 then
+if config.autoDemandControlVersion ~= 3 then
     config.power = type(config.power) == "table" and config.power or {}
     config.power.autoBalanceMekanism = true
     local autoDefaults = {
@@ -34,7 +34,24 @@ if config.autoDemandControlVersion ~= 2 then
     for key, value in pairs(autoDefaults) do
         if config[key] == nil then config[key] = value end
     end
-    config.autoDemandControlVersion = 2
+    config.powerMode = config.powerMode == "ECONOMY" or config.powerMode == "PEAK"
+        and config.powerMode or "AUTO"
+    if config.powerMode ~= "ECONOMY" and config.powerMode ~= "PEAK" then config.powerMode = "AUTO" end
+    config.remote = type(config.remote) == "table" and config.remote or {
+        enabled=false, protocol="mekanism_scada_remote", token=""
+    }
+    config.notifications = type(config.notifications) == "table" and config.notifications or {
+        enabled=false, webhookUrl="", minInterval=10, etaWarningSeconds=300
+    }
+    config.notifications.etaWarningSeconds = tonumber(config.notifications.etaWarningSeconds) or 300
+    config.power.peripherals = type(config.power.peripherals) == "table"
+        and config.power.peripherals or {}
+    for _, settings in pairs(config.power.peripherals) do
+        if type(settings) == "table" and settings.nameColor == nil then
+            settings.nameColor = "white"
+        end
+    end
+    config.autoDemandControlVersion = 3
     local configFile = fs.open("/SCADA/config.lua", "w")
     if configFile then
         configFile.write("return " .. textutils.serialize(config))
@@ -1462,7 +1479,6 @@ local function renderPower(entry, data)
             if item.buffer ~= "" then rest = rest .. "  " .. item.buffer end
             local etaText = formatEta(item.fillEtaSeconds)
             if etaText then rest = rest .. "  FULL IN " .. etaText end
-            writeAt(m, 2, y, item.name, item.nameColor, nil, nameWidth)
             writeAt(m, metricX, y, rest, colors.lightGray, nil, math.max(1, w - metricX))
             if item.kind == "MATRIX" and type(item.chargePercent) == "number" then
                 local pct = math.max(0, math.min(1, item.chargePercent))
