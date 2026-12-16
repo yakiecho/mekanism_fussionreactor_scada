@@ -118,7 +118,6 @@ local powerPages, powerPageCounts = {}, {}
 local latestInfo, infoErrors = {}, {}
 local alarmActive = false
 local installedVersion = {version = "0.0.0", build = 0}
-local updateState = {label = "?", color = colors.gray, message = "UPDATE NOT CHECKED"}
 
 local FIELD_INFO = {
     temperature = {label="Temperature", unit="C", min=0, max="reactor"},
@@ -207,127 +206,7 @@ local function readJsonFile(path)
     return ok and type(value) == "table" and value or nil
 end
 
-local function versionParts(value)
-    local a, b, c = tostring(value or "0.0.0"):match("^(%d+)%.(%d+)%.(%d+)")
-    return tonumber(a) or 0, tonumber(b) or 0, tonumber(c) or 0
-end
-
-local function isVersionNewer(remote, localValue)
-    local ra, rb, rc = versionParts(remote.version)
-    local la, lb, lc = versionParts(localValue.version)
-    if ra ~= la then return ra > la end
-    if rb ~= lb then return rb > lb end
-    if rc ~= lc then return rc > lc end
-    local remoteCode = tonumber(remote.version_code) or 0
-    local localCode = tonumber(localValue.version_code) or 0
-    if remoteCode ~= localCode then return remoteCode > localCode end
-    return (tonumber(remote.build) or 0) > (tonumber(localValue.build) or 0)
-end
-
-local function loadUpdateIndicator()
-    installedVersion = readJsonFile("/SCADA/version.json") or installedVersion
-    local cache = readJsonFile("/SCADA/.update") or {}
-    local dismissedRelease = type(cache.dismissedVersion) == "string"
-        and cache.dismissedVersion ~= ""
-        and isVersionNewer({
-            version = cache.dismissedVersion,
-            version_code = cache.dismissedVersionCode,
-            build = cache.dismissedBuild
-        }, installedVersion)
-    local dismissedManifest = tonumber(cache.dismissedManifestVersion or 0) >
-        tonumber(installedVersion.manifest_version or 0)
-    local dismissed = dismissedRelease or dismissedManifest
-    if dismissed then
-        updateState = {
-            label = "!",
-            color = colors.orange,
-            dismissed = true,
-            message = cache.dismissedVersion and ("UPDATE " .. tostring(cache.dismissedVersion) .. " WAS DISMISSED")
-                or ("MANIFEST UPDATE " .. tostring(cache.dismissedManifestVersion) .. " WAS DISMISSED")
-        }
-    end
-end
-
-local function checkForUpdate()
-    if not http or type(http.get) ~= "function" then
-        updateState = {label = "?", color = colors.orange, message = "HTTP API UNAVAILABLE"}
-        return false, updateState.message
-    end
-    local source = string.lower(tostring(config.updateSource or "jsdelivr"))
-    if source ~= "github" and source ~= "jsdelivr" then source = "jsdelivr" end
-    local url = source == "github"
-        and "https://raw.githubusercontent.com/yakiecho/mekanism_fussionreactor_scada/main/version.json"
-        or "https://cdn.jsdelivr.net/gh/yakiecho/mekanism_fussionreactor_scada@main/version.json"
-    local ok, remote, newer = pcall(function()
-        local response, reason = http.get(url)
-        if not response then error(tostring(reason or "HTTP REQUEST FAILED"), 0) end
-        local readOk, body = pcall(response.readAll)
-        pcall(response.close)
-        if not readOk then error(tostring(body), 0) end
-        local decodeOk, value = pcall(textutils.unserializeJSON, body)
-        if not decodeOk or type(value) ~= "table" or type(value.version) ~= "string" then
-            error("INVALID REMOTE VERSION MANIFEST", 0)
-        end
-        value.version_code = tonumber(value.version_code) or 0
-        value.build = tonumber(value.build) or 0
-        local available = isVersionNewer(value, installedVersion)
-        if not available and tonumber(value.manifest_version or 0) >
-            tonumber(installedVersion.manifest_version or 0) then
-            available = true
-        end
-        if not available and type(value.files) == "table" then
-            local hashes = {}
-            for _, item in ipairs(installedVersion.files or {}) do
-                if type(item) == "table" and type(item.path) == "string" then
-                    hashes[item.path] = tostring(item.sha256 or ""):lower()
-                end
-            end
-            for _, item in ipairs(value.files) do
-                if type(item) == "table" and type(item.path) == "string"
-                    and tostring(hashes[item.path] or ""):lower() ~=
-                        tostring(item.sha256 or ""):lower() then
-                    available = true
-                    break
-                end
-            end
-        end
-        return value, available
-    end)
-    if not ok then
-        updateState = {label = "?", color = colors.orange, message = "UPDATE CHECK FAILED: " .. tostring(remote)}
-        logger:warn(updateState.message)
-        return false, updateState.message
-    end
-    if newer then
-        updateState = {
-            label = updateState.dismissed and "!" or "?",
-            color = updateState.dismissed and colors.orange or colors.gray,
-            dismissed = updateState.dismissed == true,
-            available = true,
-            message = "UPDATE AVAILABLE: " .. tostring(remote.version) ..
-                " BUILD " .. tostring(remote.build)
-        }
-        logger:info(updateState.message .. " via " .. source)
-        return true, updateState.message
-    end
-    updateState = {label = "?", color = colors.gray, message = "SCADA IS UP TO DATE", available = false}
-    logger:info(updateState.message .. " via " .. source)
-    return false, updateState.message
-end
-
-loadUpdateIndicator()
-
--- Check the configured release source on every startup unless updates are disabled.
--- Report the result in the computer terminal as well as the event log.
-if config.update ~= false then
-    print("[SCADA] Checking for updates via " ..
-        tostring(config.updateSource or "jsdelivr") .. "...")
-    local found, message = checkForUpdate()
-    print("[SCADA] " .. tostring(message))
-    if found then logger:warn(message) else logger:info(message) end
-else
-    print("[SCADA] Startup update check disabled in config.")
-end
+installedVersion = readJsonFile("/SCADA/version.json") or installedVersion
 
 local function logResult(ok, value, action)
     if ok then logger:info(action .. ": " .. tostring(value or "OK"))
@@ -710,14 +589,7 @@ local function renderMain(entry,data)
     drawHeader(m,"FISSION REACTOR  /  CONTROL","MEKANISM SCADA  |  "..(os.date and os.date("%H:%M:%S") or "LIVE"))
     local versionLabel = "v" .. tostring(installedVersion.version or "0.0.0") ..
         " b" .. tostring(installedVersion.build or 0)
-    -- Keep the release label below the two-line header and make it the
-    -- manual update-check target. This avoids overwriting "MEKANISM SCADA".
-    local updateLabel = versionLabel .. " " .. tostring(updateState.label or "?")
-    drawButton(m,side,2,3,math.min(w-2,#updateLabel),updateLabel,
-        "UPDATE_CHECK",updateState.color or colors.gray)
-    if updateState.dismissed or updateState.available then
-        writeAt(m,2,5,updateState.message,colors.orange,nil,math.max(1,w-2))
-    end
+    drawButton(m,side,2,3,math.min(w-2,#versionLabel+2),versionLabel,"CHECK_UPDATE",colors.gray)
     local status = not data and "NO TELEMETRY" or (reactor.emergency and "SCRAM" or (data.status and "RUNNING" or "STANDBY"))
     local statusColor = (reactor.emergency or not data) and colors.red or (data.status and colors.lime or colors.orange)
     fillRow(m,4,statusColor)
@@ -1769,12 +1641,9 @@ local function touchHandler()
         for _,b in ipairs(buttons[side] or {}) do
             if x>=b.x and x<b.x+b.w and y==b.y then
                 local action=b.action
-                if action=="UPDATE_CHECK" then
-                    print("[SCADA] Checking for updates via " ..
-                        tostring(config.updateSource or "jsdelivr") .. "...")
-                    local found, message = checkForUpdate()
-                    print("[SCADA] " .. tostring(message))
-                    if found then logger:warn(message) else logger:info(message) end
+                if action=="CHECK_UPDATE" then
+                    logger:info("Manual update check requested from MainSCADA")
+                    shell.run("/SCADA/updater.lua", "--force")
                 elseif action=="POWER_PREV" then
                     powerPages[side] = math.max(1, (powerPages[side] or 1) - 1)
                 elseif action=="POWER_NEXT" then
