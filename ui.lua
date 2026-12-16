@@ -422,21 +422,29 @@ function ui.textInput(title, prompt, initial, options)
         term.setCursorPos(fieldX, fieldY)
         write(visible)
 
-        if numeric then
+        if numeric and h >= 19 then
             ui.label(4, 9, "TOUCH KEYPAD", ui.theme.textDark)
-            local keypad = {
-                {"1", "2", "3"},
-                {"4", "5", "6"},
-                {"7", "8", "9"},
-                {integer and "0" or "-", "0", integer and "BACK" or ".", "BACK"}
-            }
+            local keypad
+            if integer then
+                keypad = {
+                    {"1", "2", "3"},
+                    {"4", "5", "6"},
+                    {"7", "8", "9"},
+                    {"0", "BACK"}
+                }
+            else
+                keypad = {
+                    {"1", "2", "3"},
+                    {"4", "5", "6"},
+                    {"7", "8", "9"},
+                    {"-", "0", ".", "BACK"}
+                }
+            end
             for row = 1, #keypad do
                 for column = 1, #keypad[row] do
                     local key = keypad[row][column]
-                    if not (integer and row == 4 and column == 3) then
-                        ui.button(4 + (column - 1) * 7, 9 + row * 2, 6, key,
-                            ui.theme.panel, true, "NUM:" .. key)
-                    end
+                    ui.button(4 + (column - 1) * 7, 8 + row * 2, 6, key,
+                        ui.theme.panel, true, "NUM:" .. key)
                 end
             end
         end
