@@ -71,7 +71,7 @@ Percent settings use the range 0.0 to 1.0. AUTO checks demand once per `autoInte
 
 ## Power profiles and buffer fill ETA
 
-The Power monitor MODE control selects one of three profiles:
+The MainSCADA MODE control selects one of three profiles:
 
 - `AUTO`: uses the configured steam margin, electrical margin and storage target.
 - `ECONOMY`: caps the steam reserve margin at 2%, electrical reserve margin at 3%, and storage target at 45%. It lowers the normal minimum burn floor to 5%.
