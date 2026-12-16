@@ -27,14 +27,14 @@ jobs:
         with:
           python-version: "3.x"
 
-      - name: Refresh runtime SHA-256 manifest on push
+      - name: Refresh runtime hashes and increment build
         if: github.event_name == 'push' && github.actor != 'github-actions[bot]'
-        run: python tools/verify_manifest_hashes.py --write
+        run: python tools/update_version.py
 
       - name: Verify runtime SHA-256 manifest
         run: python tools/verify_manifest_hashes.py
 
-      - name: Commit refreshed runtime hashes
+      - name: Commit refreshed version metadata
         if: github.event_name == 'push' && github.actor != 'github-actions[bot]'
         run: |
           git config user.name "github-actions[bot]"
@@ -43,28 +43,29 @@ jobs:
           for attempt in 1 2 3; do
             git fetch origin "$GITHUB_REF_NAME"
             git reset --hard "origin/$GITHUB_REF_NAME"
-            python tools/verify_manifest_hashes.py --write
+            python tools/update_version.py
             git add version.json
 
             if git diff --cached --quiet; then
-              echo "Runtime hashes are already current."
+              echo "Version metadata is already current."
               python tools/verify_manifest_hashes.py
               exit 0
             fi
 
-            git commit -m "chore: refresh runtime SHA-256 manifest"
+            git commit -m "chore: increment build and refresh runtime hashes"
             if git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"; then
               python tools/verify_manifest_hashes.py
               exit 0
             fi
 
-            echo "Branch changed during hash update. Retrying ($attempt/3)..."
+            echo "Branch changed during version update. Retrying ($attempt/3)..."
           done
 
-          echo "Could not push refreshed runtime hashes after three attempts."
+          echo "Could not push refreshed version metadata after three attempts."
           exit 1
 
       - name: Install Lua 5.2
+        uses: apt-get update
         run: |
           sudo apt-get update
           sudo apt-get install -y lua5.2
