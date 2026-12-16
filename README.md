@@ -109,7 +109,7 @@ Remote control uses nonce-based challenge-response authentication over CC:Tweake
 
 Webhook notifications use a Discord-compatible webhook URL. They report startup, safety alarms, recovery and predicted buffer fill. Configure the warning horizon and per-event rate limit in `LINKS`. CC:Tweaked HTTP requests must be enabled and the webhook host must be allowed in the server's HTTP configuration. Keep the webhook URL and remote shared token private.
 
-Rednet remote control is for CC:Tweaked computers on a reachable modem network. It is not an Internet control endpoint. Do not expose the shared token in public chat or paste it into public logs.
+Rednet remote control is for CC:Tweaked computers on a reachable modem network. It is not an Internet control endpoint. Do not expose the shared token in public chat or paste it into public logs. Restart SCADA after changing remote or notification settings.
 
 ## Turbine steam relief
 
