@@ -13,14 +13,26 @@ return {
   autoWasteWarn = 0.75,
   -- Heated-coolant fill fraction at which AUTO starts reducing burn rate. Range: 0..1.
   autoHeatedCoolantWarn = 0.85,
-  -- Average turbine steam fill fraction at which AUTO starts reducing reactor burn rate. At 100% steam, AUTO targets zero burn. Range: 0..1.
+  -- Turbine steam-buffer high threshold. It is evaluated with measured flow and buffer trend.
   autoHighSteamPercent = 0.85,
+  autoSteamBufferHigh = 0.85,
+  autoSteamBufferLow = 0.25,
+  autoSteamBufferTarget = 0.55,
+  autoSteamMargin = 0.08,
+  -- Input smoothing, per-cycle slew limit and control deadband as fractions of max burn.
+  autoFilterAlpha = 0.25,
+  autoMaxChangePercent = 0.03,
+  autoDeadbandPercent = 0.02,
+  autoMinimumBurnPercent = 0.10,
+  -- Preferred induction-matrix charge and strength of its influence on requested generation.
+  autoStorageTarget = 0.70,
+  autoStorageGain = 0.35,
   -- Emergency coolant tank fill fraction that activates the low-reserve interlock. Range: 0..1.
   autoEmergencyCoolantWarn = 0.35,
   -- Minimum time in seconds between AUTO setpoint changes. Range: 0.1..60.
-  autoActionInterval = 1,
-  -- Allowed relative difference between Mekanism generation and load before balancing. Range: 0..1.
-  autoEnergyMargin = 0.15,
+  autoActionInterval = 2,
+  -- Generation reserve above measured electrical load. Range: 0..1.
+  autoEnergyMargin = 0.12,
   -- Average energy-storage charge fraction treated as high. Range: 0..1.
   autoStorageHigh = 0.90,
   -- Average energy-storage charge fraction treated as low. Range: 0..1.
