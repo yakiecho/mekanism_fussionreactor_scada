@@ -472,8 +472,15 @@ local function drawMetric(m, label, value, y, color, percent, compactWidth)
     local limit = compactWidth or w
     writeAt(m,2,y,label,colors.lightGray,nil,math.min(12,limit-3))
     if percent then
-        local barWidth = compactWidth and 2 or math.max(5,math.min(18,w-24))
-        local barX = compactWidth and 14 or 15
+        local barX = 15
+        -- Keep the percentage value visible before the right-side control panel,
+        -- while using all remaining space for the progress bar.
+        local barWidth
+        if compactWidth then
+            barWidth = math.max(2, math.min(18, limit - 19))
+        else
+            barWidth = math.max(5, math.min(18, w - 24))
+        end
         drawBar(m,barX,y,barWidth,value,color)
         writeAt(m,barX+barWidth,y,string.format("%3.0f%%",value*100),colors.white,nil,
             compactWidth and 3 or 5)
