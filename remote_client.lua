@@ -2,6 +2,11 @@
 -- Copy this file to a trusted computer with a modem and run it.
 local protocol = "mekanism_scada_remote"
 
+if not fs.exists("/SCADA/sha256.lua") then
+    error("Run this client from an installed SCADA computer. /SCADA/sha256.lua is required.")
+end
+dofile("/SCADA/sha256.lua")
+
 local modemCount = 0
 for _, name in ipairs(peripheral.getNames()) do
     local kind = peripheral.getType(name)
@@ -21,20 +26,41 @@ local token = read("*")
 if #token < 24 then error("Token must contain at least 24 characters") end
 
 local function request(command, args)
-    rednet.broadcast({
-        token = token,
-        command = command,
-        args = args or {}
+    local nonceSeed = table.concat({
+        tostring(os.epoch and os.epoch("utc") or os.clock()),
+        tostring(os.getComputerID()),
+        tostring(math.random(1, 2147483646)),
+        tostring(command)
+    }, ":")
+    local clientNonce = sha256(nonceSeed)
+    rednet.broadcast({type="hello", clientNonce=clientNonce}, protocol)
+
+    local sender, challenge = rednet.receive(protocol, 5)
+    if not sender or type(challenge) ~= "table"
+        or challenge.type ~= "challenge"
+        or challenge.clientNonce ~= clientNonce
+        or type(challenge.serverNonce) ~= "string" then
+        print("No valid SCADA challenge. Check modem range and protocol.")
+        return
+    end
+
+    local proof = sha256(token .. "|" .. challenge.serverNonce .. "|" .. clientNonce)
+    rednet.send(sender, {
+        type="auth",
+        clientNonce=clientNonce,
+        serverNonce=challenge.serverNonce,
+        proof=proof,
+        command=command,
+        args=args or {}
     }, protocol)
-    local sender, response = rednet.receive(protocol, 5)
-    if not sender then
-        print("No response. Check modem range, protocol and token.")
+
+    local responseSender, response = rednet.receive(protocol, 5)
+    if responseSender ~= sender or type(response) ~= "table" or response.type ~= "result" then
+        print("No authenticated response from SCADA.")
         return
     end
     print("SCADA computer #" .. tostring(sender))
-    if type(response) ~= "table" then
-        print(tostring(response))
-    elseif response.ok then
+    if response.ok then
         print(textutils.serialize(response.result))
     else
         print("ERROR: " .. tostring(response.error))
