@@ -273,7 +273,7 @@ local function updateFromManifest(remote, localVersion, source)
 end
 
 local function run()
-    if config.update == false then return end
+    if config.update == false and not forceupdate then return end
     local now = os.epoch("utc")
     local cache = loadCache()
     if type(cache.lastCheck) == "number" and now - cache.lastCheck < DAY_MS then
