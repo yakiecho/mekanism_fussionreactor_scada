@@ -140,6 +140,12 @@ local function normalizeConfig()
 
     config.autoEnabled = config.autoEnabled == true
     config.speaker = config.speaker or ""
+    config.update = config.update ~= false
+    config.safetyInterval = tonumber(config.safetyInterval) or 0.2
+    config.telemetryTimeout = tonumber(config.telemetryTimeout) or 2
+    config.uiRefreshRate = tonumber(config.uiRefreshRate) or 0.25
+    config.textScale = tonumber(config.textScale) or 0.5
+    config.maxLogBytes = tonumber(config.maxLogBytes) or 32768
     config.infoInterval = tonumber(config.infoInterval) or 5
     config.pinLockoutSeconds = tonumber(config.pinLockoutSeconds) or 30
     config.maxPinAttempts = tonumber(config.maxPinAttempts) or 5
