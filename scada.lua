@@ -233,6 +233,7 @@ local function loadUpdateIndicator()
         updateState = {
             label = "!",
             color = colors.orange,
+            dismissed = true,
             message = "UPDATE " .. tostring(cache.dismissedVersion) .. " WAS DISMISSED"
         }
     end
@@ -290,14 +291,17 @@ local function checkForUpdate()
     end
     if newer then
         updateState = {
-            label = "!", color = colors.orange,
+            label = updateState.dismissed and "!" or "?",
+            color = updateState.dismissed and colors.orange or colors.gray,
+            dismissed = updateState.dismissed == true,
+            available = true,
             message = "UPDATE AVAILABLE: " .. tostring(remote.version) ..
                 " BUILD " .. tostring(remote.build)
         }
         logger:info(updateState.message .. " via " .. source)
         return true, updateState.message
     end
-    updateState = {label = "?", color = colors.gray, message = "SCADA IS UP TO DATE"}
+    updateState = {label = "?", color = colors.gray, message = "SCADA IS UP TO DATE", available = false}
     logger:info(updateState.message .. " via " .. source)
     return false, updateState.message
 end
@@ -687,6 +691,9 @@ local function renderMain(entry,data)
         " b" .. tostring(installedVersion.build or 0)
     writeAt(m,2,2,versionLabel,colors.cyan,colors.gray,#versionLabel)
     drawButton(m,side,math.max(1,w-4),2,3,updateState.label,"UPDATE_CHECK",updateState.color)
+    if updateState.dismissed or updateState.available then
+        writeAt(m,2,3,updateState.message,colors.orange,nil,math.max(1,w-4))
+    end
     local status = not data and "NO TELEMETRY" or (reactor.emergency and "SCRAM" or (data.status and "RUNNING" or "STANDBY"))
     local statusColor = (reactor.emergency or not data) and colors.red or (data.status and colors.lime or colors.orange)
     fillRow(m,4,statusColor)
@@ -1453,9 +1460,9 @@ local function renderPower(entry, data)
     local matrixNowText = "  NOW " .. compact(matrixEnergyNow, " J")
     line(6, matrixPrefix .. matrixInText .. matrixOutText .. matrixNowText, colors.lightGray)
     writeAt(m, 2 + #matrixPrefix, 6, "+", colors.lime)
-    local matrixOutX = 2 + #matrixPrefix + #matrixInText + 1
+    local matrixOutX = 2 + #matrixPrefix + #matrixInText + 2
     writeAt(m, matrixOutX, 6, "-", colors.red)
-    local matrixNowX = 2 + #matrixPrefix + #matrixInText + #matrixOutText + 1
+    local matrixNowX = 2 + #matrixPrefix + #matrixInText + #matrixOutText + 2
     writeAt(m, matrixNowX, 6, "NOW", colors.cyan)
     line(7, "ENERGY STORAGE  " .. tostring(#(mek.storage or {})) ..
         "  |  RESERVE TANKS  " .. tostring(energy.reserveCoolantCount or 0), colors.lightGray)
