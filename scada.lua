@@ -1510,7 +1510,7 @@ local function renderPower(entry, data)
             colors.lightGray, nil, 12)
     end
     writeAt(m, 2, h, "DEVICES " .. tostring(#entries) ..
-        "  |  AUTO " .. (auto.enabled and "ON" or "OFF") ..
+        "  |  MODE " .. tostring(auto.mode or "AUTO") .. " / AUTO " .. (auto.enabled and "ON" or "OFF") ..
         "  |  " .. tostring(auto.lastReason or "IDLE"), colors.lightGray, nil, w - 2)
 end
 
@@ -1759,7 +1759,7 @@ local function safetyLoop()
         end
 
         local alarmMessage = (not pollHealthy or reactor.emergency) and
-            tostring(pollReason or reactor.alarm or "SAFETY INTERLOCK") or nil
+            tostring(reactor.alarm or pollReason or "SAFETY INTERLOCK") or nil
         if alarmMessage and alarmMessage ~= lastNotifiedAlarm then
             notifications:send("ALARM", alarmMessage, true)
             lastNotifiedAlarm = alarmMessage
@@ -1857,7 +1857,7 @@ local function powerLoop()
         local etaThreshold = math.max(30, tonumber(notificationConfig.etaWarningSeconds) or 300)
         for _, estimate in ipairs(latestEnergy.bufferEstimates or {}) do
             if type(estimate.etaSeconds) == "number" and estimate.etaSeconds <= etaThreshold then
-                notifications:send("BUFFER ETA",
+                notifications:send("BUFFER ETA " .. tostring(estimate.device) .. " " .. tostring(estimate.kind),
                     tostring(estimate.device) .. " " .. tostring(estimate.kind) ..
                     " may fill in " .. tostring(math.ceil(estimate.etaSeconds)) .. " seconds", false)
             end
