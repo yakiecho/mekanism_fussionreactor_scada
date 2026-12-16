@@ -25,13 +25,16 @@ local function draw()
     ui.button(4, 14, 18, "KEYCARD MANAGER", ui.theme.orange, true, "CARDS")
     ui.button(w - 22, 14, 18, "START SCADA", ui.theme.green, config.setupComplete == true, "START")
 
-    ui.status("All setup screens use mouse controls. Config is saved by each screen.", ui.theme.blue)
+    ui.status("Touch or mouse controls  |  each setup screen saves its own changes.", ui.theme.blue)
 end
 
 while true do
     draw()
-    local _, _, x, y = os.pullEvent("mouse_click")
-    local action = ui.getButton(x, y)
+    local event, _, x, y = os.pullEvent()
+    local action
+    if event == "mouse_click" or event == "monitor_touch" then
+        action = ui.getButton(x, y)
+    end
 
     if action == "DISPLAYS" then
         shell.run("/SCADA/setup_scenario/monitor_setup.lua")

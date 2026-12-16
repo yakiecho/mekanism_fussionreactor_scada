@@ -241,8 +241,13 @@ else
     local function openPowerConfig()
         dofile("/SCADA/setup_scenario/power_setup.lua")
         local saved=dofile("/SCADA/config.lua")
-        config.power=saved.power or config.power
-        config.moreRed=saved.moreRed or config.moreRed
+        -- The power setup child writes these sections to disk. Refresh every
+        -- section it owns so the parent monitor setup cannot overwrite them
+        -- with stale in-memory values when it saves later.
+        config.power = saved.power or config.power
+        config.moreRed = saved.moreRed or config.moreRed
+        config.remote = saved.remote or config.remote
+        config.notifications = saved.notifications or config.notifications
     end
 
     while true do

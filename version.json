@@ -67,7 +67,7 @@
     },
     {
       "path": "config.lua",
-      "sha256": "43b44c8339751dd0a51a05f85ee3374633d143db49f0bda5e98f1625e4f55005"
+      "sha256": "6509695f0941f4ed1912acaf54a67d0f7af4297934f1743f10e75908af2ea0b2"
     },
     {
       "path": "lib/ccryptolib/LICENSE",
@@ -135,7 +135,7 @@
     },
     {
       "path": "setup_scenario/monitor_setup.lua",
-      "sha256": "79e1b8265c8312c85a6c3779e226e24eb89743e33305c1ddda5c7370eded3ca1"
+      "sha256": "b71541667121882754865fc45e5c9a70d59ca3d827a548da1712b86ff9178966"
     },
     {
       "path": "setup_scenario/power_setup.lua",
@@ -143,11 +143,11 @@
     },
     {
       "path": "setup_scenario/system_setup.lua",
-      "sha256": "5d8ba7e5268798913f49cee5776b7efdcdb7adcc5e78d2f461d210ee7adfa244"
+      "sha256": "52f616d5701ddbc887f346fe628f6e7f990d42081c6530982dc39bbdff1d93e9"
     },
     {
       "path": "setup_scenario/welcome.lua",
-      "sha256": "dd1d09d725a8714f22e7cb2dbdffe9e30ee26bcd4bd6c45402d3e944e67fa761"
+      "sha256": "c9c1702fa32a846aa805427bac9944ed3e0444b9352ad3c8aca441ee9bc03840"
     },
     {
       "path": "sha256.lua",
@@ -155,7 +155,7 @@
     },
     {
       "path": "ui.lua",
-      "sha256": "68012950b940c4ed9cc6958f7e804a4ab22c3e62d2f2f2036f632c9b744d8813"
+      "sha256": "b0760d1b8030106aebd197d0927eb4882aeef42a641121820fd9a63bbf3bf6cc"
     },
     {
       "path": "updater.lua",

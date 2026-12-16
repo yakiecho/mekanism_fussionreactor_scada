@@ -369,6 +369,7 @@ function ui.textInput(title, prompt, initial, options)
     local maxLength = math.max(1, math.floor(tonumber(options.maxLength) or 48))
     local masked = options.mask == true
     local numeric = options.numeric == true
+    local integer = options.integer == true
     local keyCodes = keys or {}
     if #value > maxLength then value = value:sub(1, maxLength) end
 
@@ -383,7 +384,9 @@ function ui.textInput(title, prompt, initial, options)
 
     local function insertText(text)
         text = tostring(text or ""):gsub("[\r\n]", "")
-        if numeric then text = text:gsub("[^%d%.%-]", "") end
+        if numeric then
+            text = text:gsub(integer and "[^%d]" or "[^%d%.%-]", "")
+        end
         local remaining = maxLength - #value
         if remaining <= 0 then return end
         text = text:sub(1, remaining)
@@ -419,6 +422,33 @@ function ui.textInput(title, prompt, initial, options)
         term.setCursorPos(fieldX, fieldY)
         write(visible)
 
+        if numeric and h >= 19 then
+            ui.label(4, 9, "TOUCH KEYPAD", ui.theme.textDark)
+            local keypad
+            if integer then
+                keypad = {
+                    {"1", "2", "3"},
+                    {"4", "5", "6"},
+                    {"7", "8", "9"},
+                    {"0", "BACK"}
+                }
+            else
+                keypad = {
+                    {"1", "2", "3"},
+                    {"4", "5", "6"},
+                    {"7", "8", "9"},
+                    {"-", "0", ".", "BACK"}
+                }
+            end
+            for row = 1, #keypad do
+                for column = 1, #keypad[row] do
+                    local key = keypad[row][column]
+                    ui.button(4 + (column - 1) * 7, 8 + row * 2, 6, key,
+                        ui.theme.panel, true, "NUM:" .. key)
+                end
+            end
+        end
+
         ui.button(saveX, buttonY, 8, "SAVE", ui.theme.green, true, "INPUT_SAVE")
         ui.button(cancelX, buttonY, 9, "CANCEL", ui.theme.red, true, "INPUT_CANCEL")
         ui.status("Keyboard input  |  arrows move cursor  |  Backspace/Delete edit", ui.theme.blue)
@@ -452,12 +482,22 @@ function ui.textInput(title, prompt, initial, options)
             elseif a == keyCodes["end"] then
                 cursor = #value + 1
             end
-        elseif event == "mouse_click" then
+        elseif event == "mouse_click" or event == "monitor_touch" then
             local action = ui.getButton(b, c)
             if action == "INPUT_SAVE" then
                 return finish(value, true)
             elseif action == "INPUT_CANCEL" then
                 return finish(nil, false)
+            elseif action and action:sub(1, 4) == "NUM:" then
+                local pressed = action:sub(5)
+                if pressed == "BACK" then
+                    if cursor > 1 then
+                        value = value:sub(1, cursor - 2) .. value:sub(cursor)
+                        cursor = cursor - 1
+                    end
+                else
+                    insertText(pressed)
+                end
             end
         end
     end
@@ -573,7 +613,7 @@ function ui.selectList(title, prompt, options, selectedValue, allowCustom)
             elseif a > 0 then
                 moveSelection(1, visible)
             end
-        elseif event == "mouse_click" then
+        elseif event == "mouse_click" or event == "monitor_touch" then
             local x, y = b, c
             local action = ui.getButton(x, y)
             if action == "LIST_UP" then
@@ -684,7 +724,7 @@ function ui.multiSelect(title, prompt, options, selectedValues)
         elseif event == "mouse_scroll" then
             if a < 0 then moveSelection(-1, visible)
             elseif a > 0 then moveSelection(1, visible) end
-        elseif event == "mouse_click" then
+        elseif event == "mouse_click" or event == "monitor_touch" then
             local action = ui.getButton(b, c)
             if action == "MULTI_UP" then
                 moveSelection(-1, visible)
@@ -741,7 +781,7 @@ function ui.message(title, message, color)
         ui.button(math.floor((w - 10) / 2) + 1, y + boxH - 2, 10, "OK", ui.theme.green, true, "MESSAGE_OK")
         ui.status("ENTER or click OK to continue", ui.theme.blue)
         local event, key, cx, cy = os.pullEvent()
-        if event == "mouse_click" and ui.getButton(cx, cy) == "MESSAGE_OK" then return end
+        if (event == "mouse_click" or event == "monitor_touch") and ui.getButton(cx, cy) == "MESSAGE_OK" then return end
         if event == "key" and keys and (key == keys.enter or key == keys.numPadEnter or key == keys.space) then
             return
         end
