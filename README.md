@@ -105,7 +105,7 @@ SCADA reports the values returned by peripheral APIs. It does not infer physical
 
 Open `PWR CFG` and select `LINKS`.
 
-Remote control uses authenticated CC:Tweaked rednet messages. Enable it, set a protocol name and enter a random shared token of at least 24 characters. Copy `remote_client.lua` to another trusted CC computer, set the same protocol and enter the same token when prompted. Both computers need modems on the same reachable wired/wireless rednet network. The client supports `status`, `mode auto|economy|peak`, `auto on|off`, `start`, `stop`, `scram` and `burn +N|-N`. START still requires healthy local safety checks. SCRAM is available as an emergency remote command.
+Remote control uses nonce-based challenge-response authentication over CC:Tweaked rednet. The shared token is never sent over the modem network. Enable it, set a protocol name and enter a random shared token of at least 24 characters. Copy `remote_client.lua` and `sha256.lua` into `/SCADA` on another trusted CC computer, set the same protocol and enter the same token when prompted. Both computers need modems on the same reachable wired/wireless rednet network. The client supports `status`, `mode auto|economy|peak`, `auto on|off`, `start`, `stop`, `scram` and `burn +N|-N`. START still requires healthy local safety checks. SCRAM is available as an emergency remote command.
 
 Webhook notifications use a Discord-compatible webhook URL. They report startup, safety alarms, recovery and predicted buffer fill. Configure the warning horizon and per-event rate limit in `LINKS`. CC:Tweaked HTTP requests must be enabled and the webhook host must be allowed in the server's HTTP configuration. Keep the webhook URL and remote shared token private.
 
