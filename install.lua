@@ -214,8 +214,8 @@ local function openConfiguration()
     print("")
     print("Press C within 5 seconds to open configuration.")
     print("Starting automatically in...")
-    local timer = os.startTimer(5)
     local remaining = 5
+    local timer = os.startTimer(1)
     while true do
         term.setCursorPos(2, 6)
         term.clearLine()
@@ -227,9 +227,9 @@ local function openConfiguration()
             shell.run("/SCADA/setup_scenario/welcome.lua")
             return
         elseif event == "timer" and value == timer then
-            return
-        elseif event == "timer" then
-            remaining = math.max(0, remaining - 1)
+            remaining = remaining - 1
+            if remaining <= 0 then return end
+            timer = os.startTimer(1)
         end
     end
 end
