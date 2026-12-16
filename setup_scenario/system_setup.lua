@@ -164,9 +164,11 @@ local function normalizeConfig()
     config.autoMaxChangePercent = tonumber(config.autoMaxChangePercent) or 0.02
     config.autoDeadbandPercent = tonumber(config.autoDeadbandPercent) or 0.02
     config.autoMinimumBurnPercent = tonumber(config.autoMinimumBurnPercent) or 0.10
-    config.autoSteamBufferHigh = tonumber(config.autoSteamBufferHigh) or 0.85
-    config.autoSteamBufferLow = tonumber(config.autoSteamBufferLow) or 0.25
-    config.autoSteamBufferTarget = tonumber(config.autoSteamBufferTarget) or 0.55
+    config.autoSteamBufferHigh = math.max(0.01, math.min(0.99, tonumber(config.autoSteamBufferHigh) or 0.85))
+    config.autoSteamBufferLow = math.max(0, math.min(config.autoSteamBufferHigh - 0.01,
+        tonumber(config.autoSteamBufferLow) or 0.25))
+    config.autoSteamBufferTarget = math.max(config.autoSteamBufferLow, math.min(config.autoSteamBufferHigh,
+        tonumber(config.autoSteamBufferTarget) or 0.55))
     config.autoSteamMargin = tonumber(config.autoSteamMargin) or 0.08
     config.autoEnergyMargin = tonumber(config.autoEnergyMargin) or 0.12
     config.autoStorageTarget = tonumber(config.autoStorageTarget) or 0.70
@@ -177,6 +179,11 @@ local function normalizeConfig()
     config.autoHeatedCoolantWarn = tonumber(config.autoHeatedCoolantWarn) or 0.85
     config.autoEmergencyCoolantWarn = tonumber(config.autoEmergencyCoolantWarn) or 0.35
     config.autoHighSteamPercent = tonumber(config.autoHighSteamPercent) or 0.85
+    config.updateSource = config.updateSource == "github" and "github" or "jsdelivr"
+    config.powerMode = string.upper(tostring(config.powerMode or "AUTO"))
+    if config.powerMode ~= "AUTO" and config.powerMode ~= "ECONOMY" and config.powerMode ~= "PEAK" then
+        config.powerMode = "AUTO"
+    end
     config.autoTargetTemperature = nil
     config.autoDeadband = nil
     config.autoTemperatureGain = nil
@@ -305,7 +312,13 @@ local function editField(field)
             number = math.max(field.min, math.min(maximum, tonumber(string.format("%.6f", number))))
         end
         local key = field.path and field.path[#field.path]
-        if key == "autoSteamBufferHigh" and number <= config.autoSteamBufferLow then
+        if key == "safetyInterval" and number >= config.telemetryTimeout then
+            ui.message("INVALID INTERVAL", "Safety polling interval must be shorter than telemetry timeout.", ui.theme.red)
+            return
+        elseif key == "telemetryTimeout" and number <= config.safetyInterval then
+            ui.message("INVALID INTERVAL", "Telemetry timeout must be longer than the safety polling interval.", ui.theme.red)
+            return
+        elseif key == "autoSteamBufferHigh" and number <= config.autoSteamBufferLow then
             ui.message("INVALID THRESHOLD", "Steam high threshold must be above the low threshold.", ui.theme.red)
             return
         elseif key == "autoSteamBufferLow" and number >= config.autoSteamBufferHigh then
