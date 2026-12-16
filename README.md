@@ -185,6 +185,8 @@ Important runtime files:
 
 The updater runs at startup before `scada.lua`. It checks the remote `version.json` and compares semantic version, numeric version code, build and manifest revision.
 
+MainSCADA displays the installed version and build beside a `?` update-check control. Press `?` at any time to check the source selected by `updateSource` in `config.lua`. If the startup updater finds an update and the operator skips it, the control changes to an orange `!`. A later manual check clears the warning when the configured source no longer reports a pending update.
+
 When an update is available, it displays the installed and available versions and the release description/changelog. Input options:
 
 - `y`: install the update.
