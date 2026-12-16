@@ -1,8 +1,10 @@
 {
+  "manifest_version": 10,
   "version": "1.5.1",
   "version_code": 151,
-  "build": 25,
-  "date": "2026-12-17",
+  "build": 26,
+  "date": "2026-12-16",
+  "description": "Added power profiles, buffer fill forecasts, remote control and webhook notifications.",
   "changelog": [
     "Move AUTO, ECONOMY and PEAK selection to the MainSCADA operator panel",
     "Fix PEAK demand arbitration so higher electrical demand is not capped by a lower steam target",
@@ -43,8 +45,6 @@
     "Calculate power demand balancing from generation/load ratio and storage state",
     "Store release metadata and the complete runtime file manifest in version.json"
   ],
-  "manifest_version": 9,
-  "description": "Added power profiles, buffer fill forecasts, remote control and webhook notifications.",
   "files": [
     {
       "path": "AlarmManager.lua",
@@ -85,6 +85,14 @@
     {
       "path": "MoreRedControl.lua",
       "sha256": "1b423472ed0bd6c11619747dd4e0162de81ad0176c26770dede37ef8c573bcf9"
+    },
+    {
+      "path": "NotificationManager.lua",
+      "sha256": "814a4e512a4b5e140ee5c41ff921b8347705ab2e82c6326b828f69e94a85d7fc"
+    },
+    {
+      "path": "RemoteControl.lua",
+      "sha256": "6ef57c3499b023b54380c8707bf48d7a911ebd22fdaf12c51d17bad6c44e1f47"
     },
     {
       "path": "SafetyController.lua",
@@ -167,6 +175,10 @@
       "sha256": "bd55dc49f579bf808ea3cca624218e8651fa1da658ba8242a2bd948212f59f48"
     },
     {
+      "path": "remote_client.lua",
+      "sha256": "be169d48534f3df3233a49e80454b0ec7cf59d20ea451e92608b6a4ed79602ed"
+    },
+    {
       "path": "scada.lua",
       "sha256": "44f121efa8a18dc24903c4ba0d9e5c0a88e7761a1deee432c4ce7c135193ba24"
     },
@@ -197,18 +209,6 @@
     {
       "path": "updater.lua",
       "sha256": "f5eb2955e570cc9c0f4e8c83a19aa0d15c54df9e616075087ec0b956aefc74e2"
-    },
-    {
-      "path": "NotificationManager.lua",
-      "sha256": "814a4e512a4b5e140ee5c41ff921b8347705ab2e82c6326b828f69e94a85d7fc"
-    },
-    {
-      "path": "RemoteControl.lua",
-      "sha256": "6ef57c3499b023b54380c8707bf48d7a911ebd22fdaf12c51d17bad6c44e1f47"
-    },
-    {
-      "path": "remote_client.lua",
-      "sha256": "be169d48534f3df3233a49e80454b0ec7cf59d20ea451e92608b6a4ed79602ed"
     }
   ]
 }
