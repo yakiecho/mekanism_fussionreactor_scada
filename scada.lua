@@ -1500,17 +1500,6 @@ local function touchHandler()
                                 os.shutdown()
                             end
                         end
-                    elseif action=="SYSTEM_SETTINGS" and panelRole=="admin" then
-                        logger:info("Opening system_setup from MainSCADA")
-                        local setupOk,setupResult=pcall(shell.run,"/SCADA/setup_scenario/system_setup.lua")
-                        if not setupOk or setupResult==false then
-                            logger:error("System settings failed: "..tostring(setupResult))
-                        end
-                        config=dofile("/SCADA/config.lua")
-                        reactor.config=config
-                        auto.config=config
-                        mekPower.config=config
-                        moreRed.config=config
                     elseif not KeycardAuth.canPerform(panelRole,
                         (action:match("^BURN:") and "+" or action)) then
                         logger:warn("Access denied for role " .. tostring(panelRole) ..
