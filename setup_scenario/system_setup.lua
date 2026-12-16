@@ -44,21 +44,6 @@ local function listPeripherals(peripheralType)
     return result
 end
 
-local function findPeripheral(peripheralType, preferred)
-    if preferred and preferred ~= "" and peripheral.isPresent(preferred)
-        and peripheral.getType(preferred) == peripheralType then
-        return peripheral.wrap(preferred), preferred
-    end
-    if not preferred or preferred == "" then
-        for _, name in ipairs(peripheral.getNames()) do
-            if peripheral.getType(name) == peripheralType then
-                return peripheral.wrap(name), name
-            end
-        end
-    end
-    return nil, nil
-end
-
 local pages = {
     {
         id = "ACCESS",
