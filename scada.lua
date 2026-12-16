@@ -236,10 +236,6 @@ local function loadUpdateIndicator()
 end
 
 local function checkForUpdate()
-    if config.update == false then
-        updateState = {label = "?", color = colors.gray, message = "AUTO UPDATE CHECKS DISABLED"}
-        return false, updateState.message
-    end
     if not http or type(http.get) ~= "function" then
         updateState = {label = "?", color = colors.orange, message = "HTTP API UNAVAILABLE"}
         return false, updateState.message
@@ -298,7 +294,7 @@ local function checkForUpdate()
         logger:info(updateState.message .. " via " .. source)
         return true, updateState.message
     end
-    updateState = {label = "?", color = colors.lime, message = "SCADA IS UP TO DATE"}
+    updateState = {label = "?", color = colors.gray, message = "SCADA IS UP TO DATE"}
     logger:info(updateState.message .. " via " .. source)
     return false, updateState.message
 end
@@ -1637,8 +1633,11 @@ local function renderPower(entry, data)
                     {" " .. compact(item.matrixEnergy) .. "/" ..
                         compact(item.matrixCapacity) .. " J", colors.lightGray}
                 }
+                local etaText = formatEta(item.fillEtaSeconds)
+                if etaText then parts[#parts + 1] = {"  ETA " .. etaText, colors.cyan} end
                 for _, part in ipairs(parts) do
-                    writeAt(m, x, y, part[1], part[2], nil, math.max(0, w - x + 1))
+                    local available = math.max(0, w - 13 - x + 1)
+                    writeAt(m, x, y, part[1], part[2], nil, available)
                     x = x + #part[1]
                 end
             else
@@ -1659,11 +1658,6 @@ local function renderPower(entry, data)
                 local bufferX = math.min(w, metricX + #tostring(item.metric or "") + 3)
                 writeAt(m, bufferX, y, item.buffer, colors.lightGray, nil,
                     math.max(1, w - bufferX + 1))
-            end
-            local etaText = formatEta(item.fillEtaSeconds)
-            if item.kind == "MATRIX" and etaText then
-                writeAt(m, math.max(metricX, w - #etaText - 7), y,
-                    "ETA " .. etaText, colors.cyan, nil, #etaText + 4)
             end
             if item.kind == "MATRIX" and type(item.chargePercent) == "number" then
                 local pct = math.max(0, math.min(1, item.chargePercent))
