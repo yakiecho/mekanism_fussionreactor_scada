@@ -560,11 +560,11 @@ local function renderMain(entry,data)
                     {{"-20","BURN:-20",colors.orange},{"+20","BURN:20",colors.lime}}
                 }
                 for row,items in ipairs(powerButtons) do
-                    local y=11+row*2
+                    local y=10+row*2
                     drawButton(m,side,rightX,y,8,items[1][1],items[1][2],items[1][3])
                     drawButton(m,side,rightX+9,y,8,items[2][1],items[2][2],items[2][3])
                 end
-                drawButton(m,side,rightX,18,17,auto.enabled and "AUTO: ON" or "AUTO MODE",
+                drawButton(m,side,rightX,17,17,auto.enabled and "AUTO: ON" or "AUTO MODE",
                     "AUTO",auto.enabled and colors.lime or colors.blue)
             end
         else
