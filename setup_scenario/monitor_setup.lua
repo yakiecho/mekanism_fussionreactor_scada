@@ -18,10 +18,12 @@ local graphFields = {
     "fuelCapacity", "coolantPercent", "coolantAmount", "coolantCapacity",
     "coolantNeeded", "wastePercent", "wasteAmount", "wasteCapacity",
     "heatedCoolantPercent", "heatedCoolantAmount", "heatedCoolantCapacity",
-    "heatedCoolantNeeded", "damage", "mekProduction", "mekConsumption",
-    "matrixInput", "matrixOutput", "matrixChargePercent", "turbineSteamPercent",
-    "boilerWaterPercent", "boilerTemperature", "boilerSteamPercent",
-    "storageChargePercent", "reserveCoolantPercent"
+    "heatedCoolantNeeded", "damage", "mekProduction", "generatorProduction",
+    "turbineProduction", "mekConsumption", "matrixInput", "matrixOutput",
+    "matrixStoredEnergy", "matrixCapacity", "storageEnergy", "storageCapacity",
+    "totalStoredEnergy", "totalStorageCapacity", "matrixChargePercent",
+    "turbineSteamPercent", "boilerWaterPercent", "boilerTemperature",
+    "boilerSteamPercent", "storageChargePercent", "reserveCoolantPercent"
 }
 
 local function detectMonitors()
@@ -177,7 +179,9 @@ local function draw(names)
     local desc=roles[selectedRole].description
     ui.label(3,h-4,desc,ui.theme.textDark,nil)
     ui.button(2,h-2,8,"ASSIGN",ui.theme.green,#names>0,"ASSIGN")
-    ui.button(10,h-2,7,"PWR CFG",ui.theme.blue,roles[selectedRole].id=="power","POWER_CONFIG")
+    local configureRole = roles[selectedRole].id
+    local canConfigure = configureRole == "power" or configureRole == "graph"
+    ui.button(10,h-2,10,"CONFIGURE",ui.theme.blue,canConfigure,"CONFIGURE")
     ui.button(w-34,h-2,10,"< MON",ui.theme.gray,monitorScroll>0,"MON_PREV")
     ui.button(w-23,h-2,10,"MON >",ui.theme.gray,monitorScroll+visible<#names,"MON_NEXT")
     ui.button(w-12,h-2,10,"FINISH",ui.theme.green,true,"FINISH")
@@ -296,8 +300,14 @@ else
             local action=ui.getButton(b,c)
             if action=="ASSIGN" then
                 assignSelected()
-            elseif action=="POWER_CONFIG" then
-                openPowerConfig()
+            elseif action=="CONFIGURE" then
+                local role = roles[selectedRole].id
+                local monitorName = names[selectedMonitor]
+                if role == "graph" and monitorName then
+                    configureGraph(monitorName)
+                elseif role == "power" then
+                    openPowerConfig()
+                end
             elseif action=="MON_PREV" then
                 monitorScroll=math.max(0,monitorScroll-1)
                 selectedMonitor=math.max(1,selectedMonitor-1)
@@ -324,7 +334,7 @@ saveConfig()
 ui.clear()
 ui.title("MEKANISM FISSION SCADA  /  CONFIGURATION SAVED")
 ui.infoBox(2,4,math.max(20,select(1,term.getSize())-2),"DISPLAY ASSIGNMENTS",{
-    "Monitor roles and graph fields have been saved.",
+    "Monitor roles, graph fields and display settings have been saved.",
     "Power telemetry and More Red channels are configured separately.",
     "Restart SCADA to apply the new monitor layout."
 })
