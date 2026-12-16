@@ -130,9 +130,17 @@ local FIELD_INFO = {
     heatedCoolantPercent = {label="Heated coolant", unit="%", min=0, max=1, multiplier=100},
     damage = {label="Damage", unit="%", min=0, max=1, multiplier=100},
     mekProduction = {label="Mek generation", unit="J/t", min=0},
+    generatorProduction = {label="Generator output", unit="J/t", min=0},
+    turbineProduction = {label="Turbine output", unit="J/t", min=0},
     mekConsumption = {label="Mek load", unit="J/t", min=0},
     matrixInput = {label="Matrix input", unit="J/t", min=0},
     matrixOutput = {label="Matrix output", unit="J/t", min=0},
+    matrixStoredEnergy = {label="Matrix stored", unit="J", min=0},
+    matrixCapacity = {label="Matrix capacity", unit="J", min=0},
+    storageEnergy = {label="Energy stored", unit="J", min=0},
+    storageCapacity = {label="Energy capacity", unit="J", min=0},
+    totalStoredEnergy = {label="Total stored", unit="J", min=0},
+    totalStorageCapacity = {label="Total capacity", unit="J", min=0},
     reserveCoolantPercent = {label="Reserve coolant", unit="%", min=0, max=1, multiplier=100},
     fuelAmount = {label="Fuel amount", unit="mB", min=0},
     fuelCapacity = {label="Fuel capacity", unit="mB", min=0},
@@ -846,12 +854,38 @@ local function getGraphValue(field, data, energy)
     if type(energy) ~= "table" then return nil end
     local mek = energy.mek or {}
     if field == "mekProduction" then return mek.production end
+    if field == "generatorProduction" then return mek.generatorProduction end
+    if field == "turbineProduction" then return mek.turbineProduction end
     if field == "mekConsumption" and (tonumber(mek.consumerCount) or 0) > 0 then
         return mek.consumption
     end
     if field == "matrixInput" then return mek.matrixInput end
     if field == "matrixOutput" then return mek.matrixOutput end
     if field == "reserveCoolantPercent" then return energy.reserveCoolantPercent end
+
+    local function aggregate(list, key)
+        local total, count = 0, 0
+        for _, item in ipairs(list or {}) do
+            local value = tonumber(item[key])
+            if value then total, count = total + value, count + 1 end
+        end
+        return count > 0 and total or nil
+    end
+    if field == "matrixStoredEnergy" then return aggregate(mek.matrices, "energy") end
+    if field == "matrixCapacity" then return aggregate(mek.matrices, "capacity") end
+    if field == "storageEnergy" then return aggregate(mek.storage, "energy") end
+    if field == "storageCapacity" then return aggregate(mek.storage, "capacity") end
+    if field == "totalStoredEnergy" then
+        local matrix = aggregate(mek.matrices, "energy") or 0
+        local storage = aggregate(mek.storage, "energy") or 0
+        return matrix + storage
+    end
+    if field == "totalStorageCapacity" then
+        local matrix = aggregate(mek.matrices, "capacity") or 0
+        local storage = aggregate(mek.storage, "capacity") or 0
+        local total = matrix + storage
+        return total > 0 and total or nil
+    end
 
     local function average(list, key)
         local total, count = 0, 0
