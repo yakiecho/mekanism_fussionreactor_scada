@@ -87,7 +87,7 @@ SCADA estimates time to full from the fill percentage trend across successive po
 
 Open `PWR CFG` -> `LINKS`.
 
-Remote control uses CC:Tweaked rednet over reachable wired or wireless modems. Set `remote.enabled = true`, choose a protocol and set a random shared token of at least 24 characters. Run `remote_client.lua` on a trusted second CC computer and enter the same protocol and token. Supported commands are:
+Remote control uses nonce-based challenge-response authentication over CC:Tweaked rednet. The shared token is never sent over the modem network. It works over reachable wired or wireless modems. Set `remote.enabled = true`, choose a protocol and set a random shared token of at least 24 characters. Run `remote_client.lua` on a trusted second CC computer and enter the same protocol and token. Supported commands are:
 
 - `status`: reactor state, measured burn rate, AUTO state, power profile and current controller reason.
 - `mode auto|economy|peak`: change and persist the power profile.
