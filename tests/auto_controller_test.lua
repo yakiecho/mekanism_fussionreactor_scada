@@ -137,7 +137,7 @@ local combinedController=makeController({
     autoMaxChangePercent=0.20,
     autoMinimumBurnPercent=0.10,
     power={autoBalanceMekanism=true}
-}, {}, {
+}, {burnRate=2,maxBurnRate=4}, {
     mek={
         steamProduction=100,steamProductionCount=1,
         turbineSteamDemand=20,turbineSteamDemandCount=1,
@@ -145,13 +145,13 @@ local combinedController=makeController({
         turbineSteamBufferPercent=0.55,
         powerTelemetryValid=true,
         generatorCount=0,generatorProduction=0,
-        turbineProduction=100,
-        consumerCount=1,consumerValidCount=1,consumption=200,
+        turbineProduction=2,
+        consumerCount=1,consumerValidCount=1,consumption=3.2,
         matrixCount=0,matrixOutput=0
     }
 })
-assert(combinedController.lastCalculation.targetRate > 5,
-    "PEAK must follow the higher electrical demand instead of being capped by lower steam demand")
+assert(math.abs(combinedController.lastCalculation.targetRate-4)<0.000001,
+    "PEAK must raise the 2 MJ/t operating point to the 4 MJ/t electrical demand instead of accepting the lower steam target")
 local modeController=AutoController:new({powerMode="AUTO"}, {
     emergency=false, setBurnRate=function() return true end
 })
