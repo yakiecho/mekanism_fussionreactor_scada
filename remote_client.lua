@@ -44,14 +44,18 @@ local function request(command, args)
         return
     end
 
-    local proof = sha256(token .. "|" .. challenge.serverNonce .. "|" .. clientNonce)
+    args = args or {}
+    local commandPayload = string.lower(tostring(command))
+    local argsPayload = textutils.serializeJSON(args)
+    local proof = sha256(token .. "|" .. challenge.serverNonce .. "|" ..
+        clientNonce .. "|" .. commandPayload .. "|" .. argsPayload)
     rednet.send(sender, {
         type="auth",
         clientNonce=clientNonce,
         serverNonce=challenge.serverNonce,
         proof=proof,
-        command=command,
-        args=args or {}
+        command=commandPayload,
+        args=args
     }, protocol)
 
     local responseSender, response = rednet.receive(protocol, 5)
