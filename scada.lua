@@ -1481,7 +1481,11 @@ local function renderPower(entry, data)
             end
             if item.buffer ~= "" then rest = rest .. "  " .. item.buffer end
             local etaText = formatEta(item.fillEtaSeconds)
-            if etaText then rest = rest .. "  FULL IN " .. etaText end
+            if etaText then
+                local etaKind = tostring(item.fillEtaKind or "buffer"):upper():gsub("_", " ")
+                rest = rest .. (item.fillEtaSeconds <= 0 and "  FULL " or
+                    "  FULL IN ") .. etaKind .. " " .. etaText
+            end
             writeAt(m, metricX, y, rest, colors.lightGray, nil, math.max(1, w - metricX))
             if item.kind == "MATRIX" and type(item.chargePercent) == "number" then
                 local pct = math.max(0, math.min(1, item.chargePercent))
