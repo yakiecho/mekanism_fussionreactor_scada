@@ -86,7 +86,8 @@ function AutoController:new(config, reactor, logger, moreRed)
     config = type(config) == "table" and config or {}
     return setmetatable({
         config = config, reactor = reactor, logger = logger, moreRed = moreRed,
-        enabled = config.autoEnabled == true, lastAction = 0,
+        enabled = config.autoEnabled == true, mode = string.upper(tostring(config.powerMode or "AUTO")),
+        lastAction = 0,
         lastReason = "IDLE", lastDecision = "IDLE",
         lastTargetRate = nil, lastCalculation = nil,
         filteredLoad = nil, filteredGeneration = nil,
@@ -94,6 +95,18 @@ function AutoController:new(config, reactor, logger, moreRed)
         filteredSteamBuffer = nil,
         previousSteamBuffer = nil
     }, self)
+end
+
+function AutoController:setMode(mode)
+    mode = string.upper(tostring(mode or "AUTO"))
+    if mode ~= "AUTO" and mode ~= "ECONOMY" and mode ~= "PEAK" then
+        return false, "UNKNOWN POWER MODE"
+    end
+    self.mode = mode
+    self.config.powerMode = mode
+    self.lastReason = "POWER MODE " .. mode
+    if self.logger then self.logger:info("Power mode changed to " .. mode) end
+    return true, mode
 end
 
 function AutoController:setEnabled(value)
@@ -151,6 +164,24 @@ function AutoController:step(data, energy)
     local steamTarget = clamp(number(cfg.autoSteamBufferTarget, 0.55), steamLow, steamHigh)
     local reserveWarn = clamp(number(cfg.autoEmergencyCoolantWarn, 0.35), 0.01, 0.99)
 
+    -- Mode tuning changes the requested reserve, never the independent safety limits.
+    local steamMargin = math.max(0, number(cfg.autoSteamMargin, 0.08))
+    local energyMargin = math.max(0, number(cfg.autoEnergyMargin, 0.12))
+    local storageTarget = clamp(number(cfg.autoStorageTarget, 0.70), 0.05, 0.95)
+    local minimumBurnPercent = clamp(number(cfg.autoMinimumBurnPercent, 0.10), 0, 0.50)
+    if self.mode == "ECONOMY" then
+        steamMargin = math.min(steamMargin, 0.02)
+        energyMargin = math.min(energyMargin, 0.03)
+        storageTarget = math.min(storageTarget, 0.45)
+        minimumBurnPercent = math.min(minimumBurnPercent, 0.05)
+    elseif self.mode == "PEAK" then
+        steamMargin = math.max(steamMargin, 0.15)
+        energyMargin = math.max(energyMargin, 0.25)
+        storageTarget = math.max(storageTarget, 0.90)
+        minimumBurnPercent = math.max(minimumBurnPercent, 0.20)
+    end
+    minimumRate = maxRate * minimumBurnPercent
+
     local coolant, fuel = number(data.coolantPercent), number(data.fuelPercent)
     local waste, heated = number(data.wastePercent), number(data.heatedCoolantPercent)
     local reserve = type(energy) == "table" and number(energy.reserveCoolantMinimumPercent) or nil
@@ -184,7 +215,7 @@ function AutoController:step(data, energy)
                 local span = math.max(0.05, steamHigh - steamLow)
                 correction = clamp((steamTarget - b) / span * 0.12, -0.12, 0.12)
             end
-            local ratio = d * (1 + math.max(0, number(cfg.autoSteamMargin, 0.08))) / p
+            local ratio = d * (1 + steamMargin) / p
             candidates[#candidates + 1] = clamp(current * ratio * (1 + correction), minimumRate, maxRate)
             reasons[#reasons + 1] = "STEAM SUPPLY/DEMAND"
         end
@@ -225,10 +256,10 @@ function AutoController:step(data, energy)
             and (number(mek.generatorCount, 0) + number(mek.turbineCount, 0)) > 0 then
             local filteredLoad = smooth(self, "filteredLoad", load, alpha)
             local filteredGenerators = smooth(self, "filteredGeneration", generatorOutput, alpha)
-            local required = filteredLoad * (1 + math.max(0, number(cfg.autoEnergyMargin, 0.12)))
+            local required = filteredLoad * (1 + energyMargin)
             local storage, storageCount = averageStorage(mek)
             if storage ~= nil and storageCount > 0 then
-                local targetStorage = clamp(number(cfg.autoStorageTarget, 0.70), 0.05, 0.95)
+                local targetStorage = storageTarget
                 local gain = clamp(number(cfg.autoStorageGain, 0.35), 0, 1)
                 required = required * (1 + clamp((targetStorage - storage) * gain, -0.20, 0.20))
             end
@@ -283,7 +314,7 @@ function AutoController:step(data, energy)
         matrixOutput=type(mek) == "table" and mek.matrixOutput or nil,
         generatorProduction=type(mek) == "table" and mek.generatorProduction or nil,
         turbineProduction=type(mek) == "table" and mek.turbineProduction or nil,
-        resourceFactor=limitingFactor, reason=reason
+        resourceFactor=limitingFactor, reason=reason, mode=self.mode
     }
 
     local difference = filteredTarget - current
