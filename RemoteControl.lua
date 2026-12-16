@@ -23,7 +23,9 @@ function RemoteControl:new(config, logger)
         logger = logger,
         protocol = tostring(cfg.protocol or "mekanism_scada_remote"),
         opened = false,
-        lastRequest = {}
+        lastRequest = {},
+        pending = {},
+        nonceCounter = 0
     }, self)
 end
 
@@ -57,6 +59,21 @@ function RemoteControl:run(handler)
         self.logger:warn("Remote control unavailable: " .. tostring(reason))
     end
 
+    local function newNonce(sender)
+        self.nonceCounter = self.nonceCounter + 1
+        local epoch = os.epoch and os.epoch("utc") or math.floor((os.clock and os.clock() or 0) * 1000)
+        local random = math.random(1, 2147483646)
+        return table.concat({
+            tostring(epoch), tostring(os.clock and os.clock() or 0),
+            tostring(random), tostring(os.getComputerID and os.getComputerID() or 0),
+            tostring(sender), tostring(self.nonceCounter)
+        }, ":")
+    end
+
+    local function send(sender, payload)
+        pcall(rednet.send, sender, payload, self.protocol)
+    end
+
     while true do
         if not self.opened then
             sleep(5)
@@ -68,25 +85,54 @@ function RemoteControl:run(handler)
                 if self.logger then self.logger:warn("Remote listener disconnected: " .. tostring(sender)) end
             elseif sender and type(message) == "table" then
                 local now = os.clock and os.clock() or 0
-                local response
-                if type(message.token) ~= "string" or message.token ~= self.config.token then
-                    response = {ok=false, error="AUTHENTICATION FAILED"}
-                    if self.logger then self.logger:warn("Rejected remote request from computer " .. tostring(sender)) end
-                elseif now - (self.lastRequest[sender] or -math.huge) < 0.25 then
-                    response = {ok=false, error="RATE LIMITED"}
-                else
-                    self.lastRequest[sender] = now
-                    local command = tostring(message.command or ""):lower()
-                    local args = type(message.args) == "table" and message.args or {}
-                    local callOk, result, detail = pcall(handler, command, args, sender)
-                    if callOk then
-                        response = {ok=result == true, result=detail or result}
+                if message.type == "hello" then
+                    local clientNonce = tostring(message.clientNonce or "")
+                    if #clientNonce < 16 or #clientNonce > 128 then
+                        send(sender, {type="error", error="INVALID CLIENT NONCE"})
                     else
-                        response = {ok=false, error=tostring(result)}
-                        if self.logger then self.logger:error("Remote command failed: " .. tostring(result)) end
+                        local serverNonce = newNonce(sender)
+                        self.pending[sender] = {
+                            clientNonce=clientNonce,
+                            serverNonce=serverNonce,
+                            expires=now + 5
+                        }
+                        send(sender, {
+                            type="challenge",
+                            clientNonce=clientNonce,
+                            serverNonce=serverNonce
+                        })
+                    end
+                elseif message.type == "auth" then
+                    local challenge = self.pending[sender]
+                    self.pending[sender] = nil
+                    local validChallenge = challenge
+                        and now <= challenge.expires
+                        and message.clientNonce == challenge.clientNonce
+                        and message.serverNonce == challenge.serverNonce
+                    local expected
+                    if validChallenge and type(sha256) == "function" then
+                        expected = sha256(self.config.token .. "|" ..
+                            challenge.serverNonce .. "|" .. challenge.clientNonce)
+                    end
+                    if not expected or type(message.proof) ~= "string"
+                        or message.proof ~= expected then
+                        send(sender, {type="result", ok=false, error="AUTHENTICATION FAILED"})
+                        if self.logger then self.logger:warn("Rejected remote authentication from computer " .. tostring(sender)) end
+                    elseif now - (self.lastRequest[sender] or -math.huge) < 0.25 then
+                        send(sender, {type="result", ok=false, error="RATE LIMITED"})
+                    else
+                        self.lastRequest[sender] = now
+                        local command = tostring(message.command or ""):lower()
+                        local args = type(message.args) == "table" and message.args or {}
+                        local callOk, result, detail = pcall(handler, command, args, sender)
+                        if callOk then
+                            send(sender, {type="result", ok=result == true, result=detail or result})
+                        else
+                            send(sender, {type="result", ok=false, error=tostring(result)})
+                            if self.logger then self.logger:error("Remote command failed: " .. tostring(result)) end
+                        end
                     end
                 end
-                pcall(rednet.send, sender, response, self.protocol)
             end
         end
     end
