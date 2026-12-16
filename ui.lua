@@ -452,7 +452,7 @@ function ui.textInput(title, prompt, initial, options)
             elseif a == keyCodes["end"] then
                 cursor = #value + 1
             end
-        elseif event == "mouse_click" then
+        elseif event == "mouse_click" or event == "monitor_touch" then
             local action = ui.getButton(b, c)
             if action == "INPUT_SAVE" then
                 return finish(value, true)
@@ -573,7 +573,7 @@ function ui.selectList(title, prompt, options, selectedValue, allowCustom)
             elseif a > 0 then
                 moveSelection(1, visible)
             end
-        elseif event == "mouse_click" then
+        elseif event == "mouse_click" or event == "monitor_touch" then
             local x, y = b, c
             local action = ui.getButton(x, y)
             if action == "LIST_UP" then
@@ -684,7 +684,7 @@ function ui.multiSelect(title, prompt, options, selectedValues)
         elseif event == "mouse_scroll" then
             if a < 0 then moveSelection(-1, visible)
             elseif a > 0 then moveSelection(1, visible) end
-        elseif event == "mouse_click" then
+        elseif event == "mouse_click" or event == "monitor_touch" then
             local action = ui.getButton(b, c)
             if action == "MULTI_UP" then
                 moveSelection(-1, visible)
@@ -741,7 +741,7 @@ function ui.message(title, message, color)
         ui.button(math.floor((w - 10) / 2) + 1, y + boxH - 2, 10, "OK", ui.theme.green, true, "MESSAGE_OK")
         ui.status("ENTER or click OK to continue", ui.theme.blue)
         local event, key, cx, cy = os.pullEvent()
-        if event == "mouse_click" and ui.getButton(cx, cy) == "MESSAGE_OK" then return end
+        if (event == "mouse_click" or event == "monitor_touch") and ui.getButton(cx, cy) == "MESSAGE_OK" then return end
         if event == "key" and keys and (key == keys.enter or key == keys.numPadEnter or key == keys.space) then
             return
         end
