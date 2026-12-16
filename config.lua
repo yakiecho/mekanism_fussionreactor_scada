@@ -5,8 +5,6 @@ return {
   -- Enable calculated AUTO control immediately after SCADA starts.
   -- true = AUTO starts enabled, false = operator enables it from the monitor.
   autoEnabled = false,
-  -- Target reactor temperature in Celsius used by AUTO.
-  autoTargetTemperature = 650,
   -- Coolant fill fraction at which AUTO starts reducing burn rate. Range: 0..1.
   autoCoolantWarn = 0.35,
   -- Fuel fill fraction at which AUTO starts reducing burn rate. Range: 0..1.
@@ -15,7 +13,7 @@ return {
   autoWasteWarn = 0.75,
   -- Heated-coolant fill fraction at which AUTO starts reducing burn rate. Range: 0..1.
   autoHeatedCoolantWarn = 0.85,
-  -- Turbine steam fill fraction that activates the steam-bypass signal/relief threshold. Range: 0..1.
+  -- Average turbine steam fill fraction at which AUTO starts reducing reactor burn rate. At 100% steam, AUTO targets zero burn. Range: 0..1.
   autoHighSteamPercent = 0.85,
   -- Emergency coolant tank fill fraction that activates the low-reserve interlock. Range: 0..1.
   autoEmergencyCoolantWarn = 0.35,
@@ -37,10 +35,6 @@ return {
 
   -- Maximum failed PIN attempts before a temporary lockout. Range: 1..20.
   maxPinAttempts = 3,
-  -- Proportional temperature-control gain. Higher values change burn rate faster. Range: 0.0001..1.
-  autoTemperatureGain = 0.01,
-  -- Temperature difference in Celsius ignored by AUTO to prevent constant small adjustments. Range: 0..100000.
-  autoDeadband = 15,
   -- Set true after the optional system commissioning wizard has been shown.
   systemSetupPrompted = false,
 
