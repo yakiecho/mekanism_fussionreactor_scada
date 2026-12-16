@@ -168,7 +168,7 @@
     },
     {
       "path": "scada.lua",
-      "sha256": "3c41be1d0194c59436edae5e0afc95b6457d6c31a0388755cf655480fcf2b54b"
+      "sha256": "2b094e3fed812c7c05e3e313a246cc6309c307105b5b7434b36479709ec6da40"
     },
     {
       "path": "setup_scenario/monitor_setup.lua",
