@@ -84,9 +84,13 @@ end
 
 function AutoController:new(config, reactor, logger, moreRed)
     config = type(config) == "table" and config or {}
+    local initialMode = string.upper(tostring(config.powerMode or "AUTO"))
+    if initialMode ~= "AUTO" and initialMode ~= "ECONOMY" and initialMode ~= "PEAK" then
+        initialMode = "AUTO"
+    end
     return setmetatable({
         config = config, reactor = reactor, logger = logger, moreRed = moreRed,
-        enabled = config.autoEnabled == true, mode = string.upper(tostring(config.powerMode or "AUTO")),
+        enabled = config.autoEnabled == true, mode = initialMode,
         lastAction = 0,
         lastReason = "IDLE", lastDecision = "IDLE",
         lastTargetRate = nil, lastCalculation = nil,
