@@ -46,7 +46,7 @@ end
 while true do
     local version = loadVersion()
     draw(version)
-    local event, _, x, y = os.pullEvent()
+    local event, a, x, y = os.pullEvent()
     local action
     if event == "mouse_click" or event == "monitor_touch" then
         action = ui.getButton(x, y)
@@ -59,7 +59,7 @@ while true do
         print("")
         print("Press any key to return to About.")
         os.pullEvent("key")
-    elseif action == "BACK" or (event == "key" and x == (keys or {}).escape) then
+    elseif action == "BACK" or (event == "key" and a == (keys or {}).escape) then
         return
     end
 end
