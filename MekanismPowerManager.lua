@@ -93,6 +93,7 @@ function MekanismPowerManager:new(config, logger)
         turbineBaseModes = {},
         turbineLastModes = {},
         turbineDevices = {},
+        bufferHistory = {},
         steamReliefActive = false,
         snapshot = {
             updatedAt = 0,
@@ -423,6 +424,70 @@ function MekanismPowerManager:poll()
                 snapshot.devices[#snapshot.devices + 1] = record
             end
         end
+    end
+
+    -- Estimate time to full from the observed fill-rate trend. A single sample
+    -- never produces an ETA; two or more increasing samples are required.
+    local now = snapshot.updatedAt
+    snapshot.bufferEstimates = {}
+    local function estimateBuffer(device, key, percentValue, amount, capacity)
+        if not finite(percentValue) then return nil end
+        percentValue = math.max(0, math.min(1, percentValue))
+        local historyKey = tostring(device.name) .. ":" .. key
+        local previous = self.bufferHistory[historyKey]
+        local eta, rate
+        if previous and finite(previous.percent) and finite(previous.time) then
+            local elapsed = now - previous.time
+            if elapsed > 0.05 and elapsed <= 120 then
+                rate = (percentValue - previous.percent) / elapsed
+                local oldRate = previous.rate
+                if oldRate then rate = oldRate * 0.65 + rate * 0.35 end
+                if rate > 0.00001 and percentValue < 0.999 then
+                    eta = (1 - percentValue) / rate
+                end
+            end
+        end
+        self.bufferHistory[historyKey] = {
+            percent = percentValue, time = now, rate = rate
+        }
+        if eta and eta >= 0 and eta < 864000 then
+            local estimate = {
+                device = device.name, kind = key, percent = percentValue,
+                etaSeconds = eta, fillRatePerSecond = rate,
+                amount = amount, capacity = capacity
+            }
+            snapshot.bufferEstimates[#snapshot.bufferEstimates + 1] = estimate
+            return eta
+        end
+        return nil
+    end
+
+    for _, device in ipairs(snapshot.devices) do
+        local estimates = {}
+        if device.kind == "mekanism_turbine" then
+            estimates[#estimates + 1] = estimateBuffer(device, "steam",
+                device.steamPercent, device.steamAmount, device.steamCapacity)
+            estimates[#estimates + 1] = estimateBuffer(device, "energy",
+                device.energyPercent, device.energy, device.energyCapacity)
+        elseif device.kind == "induction_matrix" then
+            estimates[#estimates + 1] = estimateBuffer(device, "matrix",
+                device.chargePercent, device.energy, device.capacity)
+        elseif device.kind == "mekanism_energy_storage" then
+            estimates[#estimates + 1] = estimateBuffer(device, "energy",
+                device.chargePercent, device.energy, device.capacity)
+        elseif device.kind == "mekanism_boiler" then
+            estimates[#estimates + 1] = estimateBuffer(device, "steam", device.steamPercent)
+            estimates[#estimates + 1] = estimateBuffer(device, "heated_coolant", device.heatedCoolantPercent)
+            estimates[#estimates + 1] = estimateBuffer(device, "water", device.waterPercent)
+        elseif device.kind == "fluid_tank" then
+            estimates[#estimates + 1] = estimateBuffer(device, "fluid",
+                device.filledPercent, device.stored, device.capacity)
+        end
+        local shortest
+        for _, eta in ipairs(estimates) do
+            if finite(eta) and (not shortest or eta < shortest) then shortest = eta end
+        end
+        device.fillEtaSeconds = shortest
     end
 
     local turbineBufferTotal, turbineBufferWeight = 0, 0
