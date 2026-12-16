@@ -42,7 +42,7 @@
     },
     {
       "path": "AutoController.lua",
-      "sha256": "445acde4dc5595fdf3b5ab664c3b3b432f63f392625724f02bd31d8561835b50"
+      "sha256": "d1aab09ebf1151022eff60d5406fe86fe018ff6c919bf2233be2813b3e4876f1"
     },
     {
       "path": "Base64.lua",
