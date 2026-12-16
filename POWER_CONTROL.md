@@ -97,7 +97,7 @@ Remote control uses CC:Tweaked rednet over reachable wired or wireless modems. S
 - `scram`: emergency reactor stop.
 - `burn +N|-N`: change the burn-rate setpoint by the supplied amount.
 
-The shared token grants administrative control. Keep it private. Rednet control works only where the two modems can exchange messages. It is not an Internet-facing API.
+The shared token grants administrative control. Keep it private. Rednet control works only where the two modems can exchange messages. It is not an Internet-facing API. Restart SCADA after saving remote or notification settings so the runtime reloads the configuration.
 
 Webhook notifications use Discord-compatible webhook URLs. Enable notifications and configure the URL, event rate limit and buffer ETA warning horizon in `PWR CFG` -> `LINKS`. SCADA sends startup, safety alarm, recovery and predicted buffer-fill notifications. HTTP requests must be enabled in the CC:Tweaked server configuration, and the webhook host must be allowed. The webhook URL is stored in `config.lua`, so protect that file.
 
