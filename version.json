@@ -42,7 +42,7 @@
     },
     {
       "path": "AutoController.lua",
-      "sha256": "d24b40a7b6f44fb8ab22d568240a436247bb61ad936ed2d6f934ab6493762930"
+      "sha256": "445acde4dc5595fdf3b5ab664c3b3b432f63f392625724f02bd31d8561835b50"
     },
     {
       "path": "Base64.lua",
@@ -94,7 +94,7 @@
     },
     {
       "path": "config.lua",
-      "sha256": "a90031cf9516e86505938b176e15eeb860cfcd5ca5400678aebe42cf0d455199"
+      "sha256": "b8d3a0a799db4bbc0252a30f1ded6b9aee8ddec8ea5777b618c55376ba49630d"
     },
     {
       "path": "lib/ccryptolib/LICENSE",
