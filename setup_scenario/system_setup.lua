@@ -76,14 +76,31 @@ local pages = {
     {
         id = "AUTO",
         title = "AUTOMATIC CONTROL",
-        description = "Calculated burn-rate setpoint from temperature, resources and power demand.",
+        description = "Demand balancing, steam buffers and independent resource derating.",
         fields = {
             {label="Auto control enabled on startup", path={"autoEnabled"}, kind="toggle"},
-            {label="Target temperature (C)", path={"autoTargetTemperature"}, kind="number", min=0, max=100000, step=10},
-            {label="Temperature deadband (C)", path={"autoDeadband"}, kind="number", min=0, max=100000, step=1},
-            {label="Temperature control gain", path={"autoTemperatureGain"}, kind="number", min=0.0001, max=1, step=0.001},
-            {label="Manual burn-rate step", path={"burnStep"}, kind="number", min=0.001, max=100000, step=0.05},
-            {label="Automatic controller interval (s)", path={"autoInterval"}, kind="number", min=0.1, max=60, step=0.1},
+            {label="AUTO loop interval (s)", path={"autoInterval"}, kind="number", min=0.1, max=60, step=0.1},
+            {label="Minimum time between burn changes (s)", path={"autoActionInterval"}, kind="number", min=0.1, max=60, step=0.1},
+            {label="Input smoothing factor", path={"autoFilterAlpha"}, kind="number", min=0.05, max=1, step=0.01},
+            {label="Maximum burn change per cycle", path={"autoMaxChangePercent"}, kind="number", min=0.002, max=0.2, step=0.001},
+            {label="Burn-rate deadband", path={"autoDeadbandPercent"}, kind="number", min=0, max=0.1, step=0.001},
+            {label="Minimum normal burn rate", path={"autoMinimumBurnPercent"}, kind="number", min=0, max=0.5, step=0.01},
+            {label="Manual burn-rate adjustment step", path={"burnStep"}, kind="choice",
+                options={{label="1 mB/t",value=1},{label="2 mB/t",value=2},{label="5 mB/t",value=5},
+                    {label="10 mB/t",value=10},{label="20 mB/t",value=20},{label="50 mB/t",value=50}}},
+            {label="Steam buffer high threshold", path={"autoSteamBufferHigh"}, kind="number", min=0.01, max=0.99, step=0.01},
+            {label="Steam buffer low threshold", path={"autoSteamBufferLow"}, kind="number", min=0, max=0.98, step=0.01},
+            {label="Steam buffer target", path={"autoSteamBufferTarget"}, kind="number", min=0, max=0.99, step=0.01},
+            {label="Steam production reserve", path={"autoSteamMargin"}, kind="number", min=0, max=1, step=0.01},
+            {label="Electrical generation reserve", path={"autoEnergyMargin"}, kind="number", min=0, max=1, step=0.01},
+            {label="Target storage charge", path={"autoStorageTarget"}, kind="number", min=0.05, max=0.95, step=0.01},
+            {label="Storage influence gain", path={"autoStorageGain"}, kind="number", min=0, max=1, step=0.01},
+            {label="Coolant derating threshold", path={"autoCoolantWarn"}, kind="number", min=0.01, max=0.99, step=0.01},
+            {label="Fuel derating threshold", path={"autoFuelWarn"}, kind="number", min=0.01, max=0.99, step=0.01},
+            {label="Waste derating threshold", path={"autoWasteWarn"}, kind="number", min=0.01, max=0.99, step=0.01},
+            {label="Heated coolant derating threshold", path={"autoHeatedCoolantWarn"}, kind="number", min=0.01, max=0.99, step=0.01},
+            {label="Emergency coolant reserve threshold", path={"autoEmergencyCoolantWarn"}, kind="number", min=0.01, max=0.99, step=0.01},
+            {label="Turbine steam relief threshold", path={"autoHighSteamPercent"}, kind="number", min=0.01, max=0.99, step=0.01},
         }
     },
     {
@@ -128,13 +145,35 @@ local function normalizeConfig()
     config.pinLockoutSeconds = tonumber(config.pinLockoutSeconds) or 30
     config.maxPinAttempts = tonumber(config.maxPinAttempts) or 5
     config.maxTemperature = tonumber(config.maxTemperature) or 950
-    config.autoTargetTemperature = tonumber(config.autoTargetTemperature) or 650
     config.minFuel = tonumber(config.minFuel) or 0.1
     config.minCoolant = tonumber(config.minCoolant) or 0.2
     config.maxWaste = tonumber(config.maxWaste) or 0.9
     config.maxDamage = tonumber(config.maxDamage) or 0
-    config.burnStep = tonumber(config.burnStep) or 0.1
-    config.autoTemperatureGain = tonumber(config.autoTemperatureGain) or 0.01
+    config.burnStep = tonumber(config.burnStep) or 1
+    config.autoInterval = tonumber(config.autoInterval) or 1
+    config.autoActionInterval = tonumber(config.autoActionInterval) or 2
+    config.autoFilterAlpha = tonumber(config.autoFilterAlpha) or 0.35
+    config.autoMaxChangePercent = tonumber(config.autoMaxChangePercent) or 0.02
+    config.autoDeadbandPercent = tonumber(config.autoDeadbandPercent) or 0.02
+    config.autoMinimumBurnPercent = tonumber(config.autoMinimumBurnPercent) or 0.10
+    config.autoSteamBufferHigh = tonumber(config.autoSteamBufferHigh) or 0.85
+    config.autoSteamBufferLow = tonumber(config.autoSteamBufferLow) or 0.25
+    config.autoSteamBufferTarget = tonumber(config.autoSteamBufferTarget) or 0.55
+    config.autoSteamMargin = tonumber(config.autoSteamMargin) or 0.08
+    config.autoEnergyMargin = tonumber(config.autoEnergyMargin) or 0.12
+    config.autoStorageTarget = tonumber(config.autoStorageTarget) or 0.70
+    config.autoStorageGain = tonumber(config.autoStorageGain) or 0.35
+    config.autoCoolantWarn = tonumber(config.autoCoolantWarn) or 0.35
+    config.autoFuelWarn = tonumber(config.autoFuelWarn) or 0.25
+    config.autoWasteWarn = tonumber(config.autoWasteWarn) or 0.75
+    config.autoHeatedCoolantWarn = tonumber(config.autoHeatedCoolantWarn) or 0.85
+    config.autoEmergencyCoolantWarn = tonumber(config.autoEmergencyCoolantWarn) or 0.35
+    config.autoHighSteamPercent = tonumber(config.autoHighSteamPercent) or 0.85
+    config.autoTargetTemperature = nil
+    config.autoDeadband = nil
+    config.autoTemperatureGain = nil
+    config.autoStorageHigh = nil
+    config.autoStorageLow = nil
     config.alarmRepeats = tonumber(config.alarmRepeats) or 2
     config.alarmFile = config.alarmFile or "SCADA/alarm2.dfpwm"
     config.logFile = config.logFile or "SCADA/events.log"
@@ -146,6 +185,11 @@ local function displayValue(field)
     if field.kind == "pin" then return config.pin and "SET (HASHED)" or "NOT SET" end
     local value = getPath(field.path)
     if field.kind == "toggle" then return value and "ON" or "OFF" end
+    if field.kind == "choice" then
+        for _, option in ipairs(field.options or {}) do
+            if tostring(option.value) == tostring(value) then return option.label end
+        end
+    end
     if field.kind == "peripheral" or field.kind == "peripheral_any" then
         if value == nil or value == "" then return field.autoLabel or "AUTO DETECT" end
         return tostring(value)
@@ -169,6 +213,13 @@ local function editField(field)
             end
             config.pin = sha256(value)
         end
+        return
+    end
+
+    if field.kind == "choice" then
+        local value, accepted = ui.selectList("CHANGE SETTING", field.label,
+            field.options or {}, getPath(field.path), false)
+        if accepted then setPath(field.path, value) end
         return
     end
 
@@ -218,14 +269,12 @@ local function editField(field)
     local current = getPath(field.path)
     local numeric = field.kind == "number"
     local maximum = field.max
-    if field.path and field.path[1] == "autoTargetTemperature" then
-        maximum = math.min(maximum, tonumber(config.maxTemperature) or maximum)
-    end
 
     local value, accepted = ui.textInput(
         "EDIT SETTING",
         field.label .. "  |  allowed: " .. tostring(field.min or "any") ..
-            " .. " .. tostring(maximum or "any"),
+            " .. " .. tostring(maximum or "any") ..
+            (numeric and field.step and ("  |  step: " .. tostring(field.step)) or ""),
         tostring(current or ""),
         {
             numeric=numeric,
@@ -241,6 +290,29 @@ local function editField(field)
                 tostring(field.min) .. " and " .. tostring(maximum) .. ".", ui.theme.red)
             return
         end
+        if field.step and field.step > 0 then
+            local base = tonumber(field.min) or 0
+            number = base + math.floor((number - base) / field.step + 0.5) * field.step
+            number = math.max(field.min, math.min(maximum, tonumber(string.format("%.6f", number))))
+        end
+        local key = field.path and field.path[#field.path]
+        if key == "autoSteamBufferHigh" and number <= config.autoSteamBufferLow then
+            ui.message("INVALID THRESHOLD", "Steam high threshold must be above the low threshold.", ui.theme.red)
+            return
+        elseif key == "autoSteamBufferLow" and number >= config.autoSteamBufferHigh then
+            ui.message("INVALID THRESHOLD", "Steam low threshold must be below the high threshold.", ui.theme.red)
+            return
+        elseif key == "autoSteamBufferTarget"
+            and (number < config.autoSteamBufferLow or number > config.autoSteamBufferHigh) then
+            ui.message("INVALID THRESHOLD", "Steam target must stay between low and high thresholds.", ui.theme.red)
+            return
+        elseif key == "autoSteamBufferLow" and config.autoSteamBufferTarget < number then
+            ui.message("INVALID THRESHOLD", "Low threshold cannot exceed the current steam target.", ui.theme.red)
+            return
+        elseif key == "autoSteamBufferHigh" and config.autoSteamBufferTarget > number then
+            ui.message("INVALID THRESHOLD", "High threshold cannot be below the current steam target.", ui.theme.red)
+            return
+        end
         setPath(field.path, number)
     else
         setPath(field.path, value)
@@ -254,7 +326,7 @@ local function drawLanding()
     ui.panel(2, 3, w - 2, h - 5, "OPTIONAL COMMISSIONING")
 
     ui.label(4, 5, "Configure the entire SCADA system from this interface.", ui.theme.cyan)
-    ui.label(4, 7, "Keycards, PIN, reactor limits, target temperature,", ui.theme.text)
+    ui.label(4, 7, "Keycards, reactor safety, AUTO demand control,", ui.theme.text)
     ui.label(4, 8, "alarms, update policy, polling and logging.", ui.theme.text)
     ui.label(4, 10, "No changes are applied until you press SAVE.", ui.theme.textDark)
 
@@ -364,7 +436,7 @@ local function editSettings()
                 normalizeConfig()
                 return false
             end
-        elseif event == "mouse_click" then
+        elseif event == "mouse_click" or event == "monitor_touch" then
             local action = ui.getButton(b, d)
             if action and action:sub(1, 4) == "TAB:" then
                 pageIndex = math.max(1, math.min(#pages, tonumber(action:sub(5)) or 1))
@@ -390,9 +462,6 @@ local function editSettings()
                 normalizeConfig()
                 return false
             elseif action == "SAVE" then
-                if config.autoTargetTemperature > config.maxTemperature then
-                    config.autoTargetTemperature = config.maxTemperature
-                end
                 config.systemSetupPrompted = true
                 saveConfig()
                 ui.message("CONFIGURATION SAVED", "System settings were saved to /SCADA/config.lua.", ui.theme.green)
@@ -412,7 +481,7 @@ while true do
     drawLanding()
     local event, a, b, d = os.pullEvent()
     local action
-    if event == "mouse_click" then action = ui.getButton(b, d) end
+    if event == "mouse_click" or event == "monitor_touch" then action = ui.getButton(b, d) end
 
     if (action == "OPEN") or (event == "key" and a == (keys or {}).enter) then
         if editSettings() then return end
