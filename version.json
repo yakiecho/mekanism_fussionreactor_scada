@@ -1,9 +1,16 @@
 {
   "version": "1.5.1",
   "version_code": 151,
-  "build": 24,
-  "date": "2026-12-15",
+  "build": 25,
+  "date": "2026-12-17",
   "changelog": [
+    "Move AUTO, ECONOMY and PEAK selection to the MainSCADA operator panel",
+    "Fix PEAK demand arbitration so higher electrical demand is not capped by a lower steam target",
+    "Keep matrix charge ETA with hour/minute precision and hide turbine steam FULL IN estimates",
+    "Replace Power monitor IN/OUT labels with color-coded plus, minus and NOW values",
+    "Add selectable MainSCADA burn-rate adjustment steps",
+    "Show installed version and an interactive update check using the configured source",
+    "Keep an orange update indicator when an available release was dismissed",
     "Estimate time to fill Mekanism steam, energy, matrix and fluid buffers",
     "Add AUTO, ECONOMY and PEAK power profiles with per-device Power label colors",
     "Add authenticated CC:Tweaked rednet remote control and Discord-compatible webhook alerts",
