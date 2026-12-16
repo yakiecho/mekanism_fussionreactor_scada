@@ -24,6 +24,7 @@ local function draw()
     ui.button(w - 22, 11, 18, "SYSTEM SETTINGS", ui.theme.green, true, "SYSTEM")
     ui.button(4, 14, 18, "KEYCARD MANAGER", ui.theme.orange, true, "CARDS")
     ui.button(w - 22, 14, 18, "START SCADA", ui.theme.green, config.setupComplete == true, "START")
+    ui.button(4, 17, 18, "ABOUT / UPDATES", ui.theme.cyan, true, "ABOUT")
 
     ui.status("Touch or mouse controls  |  each setup screen saves its own changes.", ui.theme.blue)
 end
@@ -45,6 +46,8 @@ while true do
     elseif action == "CARDS" then
         shell.run("/SCADA/cardConfigurator.lua")
         refreshConfig()
+    elseif action == "ABOUT" then
+        shell.run("/SCADA/setup_scenario/about.lua")
     elseif action == "START" and config.setupComplete == true then
         if config.systemSetupPrompted ~= true then
             shell.run("/SCADA/setup_scenario/system_setup.lua")
