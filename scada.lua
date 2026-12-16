@@ -472,11 +472,11 @@ local function drawMetric(m, label, value, y, color, percent, compactWidth)
     local limit = compactWidth or w
     writeAt(m,2,y,label,colors.lightGray,nil,math.min(12,limit-3))
     if percent then
-        local barWidth = compactWidth and 3 or math.max(5,math.min(18,w-24))
+        local barWidth = compactWidth and 2 or math.max(5,math.min(18,w-24))
         local barX = compactWidth and 14 or 15
         drawBar(m,barX,y,barWidth,value,color)
         writeAt(m,barX+barWidth,y,string.format("%3.0f%%",value*100),colors.white,nil,
-            compactWidth and 4 or 5)
+            compactWidth and 3 or 5)
     else
         local valueX = compactWidth and 15 or math.max(15,math.floor(w*0.48))
         writeAt(m,valueX,y,value,colors.cyan,nil,
