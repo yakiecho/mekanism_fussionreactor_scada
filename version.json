@@ -172,7 +172,7 @@
     },
     {
       "path": "setup_scenario/monitor_setup.lua",
-      "sha256": "79e1b8265c8312c85a6c3779e226e24eb89743e33305c1ddda5c7370eded3ca1"
+      "sha256": "b71541667121882754865fc45e5c9a70d59ca3d827a548da1712b86ff9178966"
     },
     {
       "path": "setup_scenario/power_setup.lua",
