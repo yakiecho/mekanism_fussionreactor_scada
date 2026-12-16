@@ -94,7 +94,7 @@
     },
     {
       "path": "config.lua",
-      "sha256": "39aa0907866626198633989554236f9fc112162cf8715a8c6122277764d6315c"
+      "sha256": "a90031cf9516e86505938b176e15eeb860cfcd5ca5400678aebe42cf0d455199"
     },
     {
       "path": "lib/ccryptolib/LICENSE",
@@ -166,7 +166,7 @@
     },
     {
       "path": "setup_scenario/power_setup.lua",
-      "sha256": "d3b056f4ae310853dbf9d22dcd155d573d01559c2be7f584ea0ec094f6c5fe2b"
+      "sha256": "59242e04a0aef3036079bbbd6bcf05f9f601f75fa358b4626d3dc62524ffddf6"
     },
     {
       "path": "setup_scenario/system_setup.lua",
