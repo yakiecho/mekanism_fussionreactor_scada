@@ -473,7 +473,8 @@ function MekanismPowerManager:poll()
             end
         end
         if device.kind == "mekanism_turbine" then
-            addEstimate("steam", device.steamPercent, device.steamAmount, device.steamCapacity)
+            -- Turbine steam is a working buffer, not a user-facing storage
+            -- target. Do not display misleading FULL IN STEAM predictions.
             addEstimate("energy", device.energyPercent, device.energy, device.energyCapacity)
         elseif device.kind == "induction_matrix" then
             addEstimate("matrix", device.chargePercent, device.energy, device.capacity)

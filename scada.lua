@@ -117,6 +117,8 @@ local logOffsets, logPageSizes = {}, {}
 local powerPages, powerPageCounts = {}, {}
 local latestInfo, infoErrors = {}, {}
 local alarmActive = false
+local installedVersion = {version = "0.0.0", build = 0}
+local updateState = {label = "?", color = colors.gray, message = "UPDATE NOT CHECKED"}
 
 local FIELD_INFO = {
     temperature = {label="Temperature", unit="C", min=0, max="reactor"},
@@ -186,6 +188,126 @@ local function saveRuntimeConfig()
     end
     return true
 end
+
+local function readJsonFile(path)
+    if not fs.exists(path) then return nil end
+    local file = fs.open(path, "r")
+    if not file then return nil end
+    local body = file.readAll()
+    file.close()
+    local ok, value = pcall(textutils.unserializeJSON, body)
+    return ok and type(value) == "table" and value or nil
+end
+
+local function versionParts(value)
+    local a, b, c = tostring(value or "0.0.0"):match("^(%d+)%.(%d+)%.(%d+)")
+    return tonumber(a) or 0, tonumber(b) or 0, tonumber(c) or 0
+end
+
+local function isVersionNewer(remote, localValue)
+    local ra, rb, rc = versionParts(remote.version)
+    local la, lb, lc = versionParts(localValue.version)
+    if ra ~= la then return ra > la end
+    if rb ~= lb then return rb > lb end
+    if rc ~= lc then return rc > lc end
+    local remoteCode = tonumber(remote.version_code) or 0
+    local localCode = tonumber(localValue.version_code) or 0
+    if remoteCode ~= localCode then return remoteCode > localCode end
+    return (tonumber(remote.build) or 0) > (tonumber(localValue.build) or 0)
+end
+
+local function loadUpdateIndicator()
+    installedVersion = readJsonFile("/SCADA/version.json") or installedVersion
+    local cache = readJsonFile("/SCADA/.update") or {}
+    local dismissedRelease = type(cache.dismissedVersion) == "string"
+        and cache.dismissedVersion ~= ""
+        and isVersionNewer({
+            version = cache.dismissedVersion,
+            version_code = cache.dismissedVersionCode,
+            build = cache.dismissedBuild
+        }, installedVersion)
+    local dismissedManifest = tonumber(cache.dismissedManifestVersion or 0) >
+        tonumber(installedVersion.manifest_version or 0)
+    local dismissed = dismissedRelease or dismissedManifest
+    if dismissed then
+        updateState = {
+            label = "!",
+            color = colors.orange,
+            dismissed = true,
+            message = cache.dismissedVersion and ("UPDATE " .. tostring(cache.dismissedVersion) .. " WAS DISMISSED")
+                or ("MANIFEST UPDATE " .. tostring(cache.dismissedManifestVersion) .. " WAS DISMISSED")
+        }
+    end
+end
+
+local function checkForUpdate()
+    if not http or type(http.get) ~= "function" then
+        updateState = {label = "?", color = colors.orange, message = "HTTP API UNAVAILABLE"}
+        return false, updateState.message
+    end
+    local source = string.lower(tostring(config.updateSource or "jsdelivr"))
+    if source ~= "github" and source ~= "jsdelivr" then source = "jsdelivr" end
+    local url = source == "github"
+        and "https://raw.githubusercontent.com/yakiecho/mekanism_fussionreactor_scada/main/version.json"
+        or "https://cdn.jsdelivr.net/gh/yakiecho/mekanism_fussionreactor_scada@main/version.json"
+    local ok, remote, newer = pcall(function()
+        local response, reason = http.get(url)
+        if not response then error(tostring(reason or "HTTP REQUEST FAILED"), 0) end
+        local readOk, body = pcall(response.readAll)
+        pcall(response.close)
+        if not readOk then error(tostring(body), 0) end
+        local decodeOk, value = pcall(textutils.unserializeJSON, body)
+        if not decodeOk or type(value) ~= "table" or type(value.version) ~= "string" then
+            error("INVALID REMOTE VERSION MANIFEST", 0)
+        end
+        value.version_code = tonumber(value.version_code) or 0
+        value.build = tonumber(value.build) or 0
+        local available = isVersionNewer(value, installedVersion)
+        if not available and tonumber(value.manifest_version or 0) >
+            tonumber(installedVersion.manifest_version or 0) then
+            available = true
+        end
+        if not available and type(value.files) == "table" then
+            local hashes = {}
+            for _, item in ipairs(installedVersion.files or {}) do
+                if type(item) == "table" and type(item.path) == "string" then
+                    hashes[item.path] = tostring(item.sha256 or ""):lower()
+                end
+            end
+            for _, item in ipairs(value.files) do
+                if type(item) == "table" and type(item.path) == "string"
+                    and tostring(hashes[item.path] or ""):lower() ~=
+                        tostring(item.sha256 or ""):lower() then
+                    available = true
+                    break
+                end
+            end
+        end
+        return value, available
+    end)
+    if not ok then
+        updateState = {label = "?", color = colors.orange, message = "UPDATE CHECK FAILED: " .. tostring(remote)}
+        logger:warn(updateState.message)
+        return false, updateState.message
+    end
+    if newer then
+        updateState = {
+            label = updateState.dismissed and "!" or "?",
+            color = updateState.dismissed and colors.orange or colors.gray,
+            dismissed = updateState.dismissed == true,
+            available = true,
+            message = "UPDATE AVAILABLE: " .. tostring(remote.version) ..
+                " BUILD " .. tostring(remote.build)
+        }
+        logger:info(updateState.message .. " via " .. source)
+        return true, updateState.message
+    end
+    updateState = {label = "?", color = colors.gray, message = "SCADA IS UP TO DATE", available = false}
+    logger:info(updateState.message .. " via " .. source)
+    return false, updateState.message
+end
+
+loadUpdateIndicator()
 
 local function logResult(ok, value, action)
     if ok then logger:info(action .. ": " .. tostring(value or "OK"))
@@ -566,6 +688,13 @@ local function renderMain(entry,data)
     buttons[side]={}
     m.setBackgroundColor(colors.black);m.setTextColor(colors.white);m.clear()
     drawHeader(m,"FISSION REACTOR  /  CONTROL","MEKANISM SCADA  |  "..(os.date and os.date("%H:%M:%S") or "LIVE"))
+    local versionLabel = "v" .. tostring(installedVersion.version or "0.0.0") ..
+        " b" .. tostring(installedVersion.build or 0)
+    writeAt(m,2,2,versionLabel,colors.cyan,colors.gray,#versionLabel)
+    drawButton(m,side,math.max(1,w-4),2,3,updateState.label,"UPDATE_CHECK",updateState.color)
+    if updateState.dismissed or updateState.available then
+        writeAt(m,2,3,updateState.message,colors.orange,nil,math.max(1,w-4))
+    end
     local status = not data and "NO TELEMETRY" or (reactor.emergency and "SCRAM" or (data.status and "RUNNING" or "STANDBY"))
     local statusColor = (reactor.emergency or not data) and colors.red or (data.status and colors.lime or colors.orange)
     fillRow(m,4,statusColor)
@@ -622,24 +751,21 @@ local function renderMain(entry,data)
             if panelRole=="viewer" then
                 drawButton(m,side,rightX,9,17,"LOCK PANEL","LOCK",colors.gray)
             else
-                drawButton(m,side,rightX,9,8,"LOCK","LOCK",colors.gray)
+                drawButton(m,side,rightX,9,17,"LOCK","LOCK",colors.gray)
                 if panelRole=="admin" then
-                    drawButton(m,side,rightX+9,9,8,"CHANGE PIN","CHANGE_PASSWORD",colors.purple)
+                    drawButton(m,side,rightX,10,17,"CHANGE PIN","CHANGE_PASSWORD",colors.purple)
+                    drawButton(m,side,rightX,11,17,"MODE "..tostring(auto.mode or "AUTO"),
+                        "POWER_MODE",auto.mode=="PEAK" and colors.orange or
+                            (auto.mode=="ECONOMY" and colors.lime or colors.blue))
                 end
             end
 
             if panelRole~="viewer" then
-                writeAt(m,rightX,11,"BURN RATE CONTROL",colors.orange,nil,17)
-                local powerButtons={
-                    {{"-5","BURN:-5",colors.orange},{"+5","BURN:5",colors.lime}},
-                    {{"-10","BURN:-10",colors.orange},{"+10","BURN:10",colors.lime}},
-                    {{"-20","BURN:-20",colors.orange},{"+20","BURN:20",colors.lime}}
-                }
-                for row,items in ipairs(powerButtons) do
-                    local y=10+row*2
-                    drawButton(m,side,rightX,y,8,items[1][1],items[1][2],items[1][3])
-                    drawButton(m,side,rightX+9,y,8,items[2][1],items[2][2],items[2][3])
-                end
+                writeAt(m,rightX,12,"BURN RATE CONTROL",colors.orange,nil,17)
+                local step = math.max(1, math.floor(tonumber(config.burnStep) or 1))
+                drawButton(m,side,rightX,13,8,"-"..step,"BURN:-"..step,colors.orange)
+                drawButton(m,side,rightX+9,13,8,"+"..step,"BURN:"..step,colors.lime)
+                drawButton(m,side,rightX,14,17,"STEP: "..step.." mB/t","BURN_STEP",colors.gray)
                 drawButton(m,side,rightX,17,17,auto.enabled and "AUTO: ON" or "AUTO MODE",
                     "AUTO",auto.enabled and colors.lime or colors.blue)
             end
@@ -649,7 +775,10 @@ local function renderMain(entry,data)
             else
                 drawButton(m,side,rightX,8,17,"LOCK PANEL","LOCK",colors.gray)
                 if panelRole=="admin" then
-                    drawButton(m,side,rightX,10,17,"CHANGE PASSWORD","CHANGE_PASSWORD",colors.purple)
+                    drawButton(m,side,rightX,9,17,"CHANGE PASSWORD","CHANGE_PASSWORD",colors.purple)
+                    drawButton(m,side,rightX,10,17,"MODE "..tostring(auto.mode or "AUTO"),
+                        "POWER_MODE",auto.mode=="PEAK" and colors.orange or
+                            (auto.mode=="ECONOMY" and colors.lime or colors.blue))
                 end
             end
         end
@@ -1285,10 +1414,14 @@ local function renderPower(entry, data)
 
     local function formatEta(seconds)
         if type(seconds) ~= "number" or seconds < 0 then return nil end
-        if seconds < 60 then return string.format("%ds", math.ceil(seconds)) end
-        if seconds < 3600 then return string.format("%dm", math.ceil(seconds / 60)) end
-        if seconds < 86400 then return string.format("%dh", math.ceil(seconds / 3600)) end
-        return string.format("%dd", math.ceil(seconds / 86400))
+        seconds = math.floor(seconds)
+        local days = math.floor(seconds / 86400)
+        local hours = math.floor((seconds % 86400) / 3600)
+        local minutes = math.floor((seconds % 3600) / 60)
+        if days > 0 then return string.format("%dd %dh %dm", days, hours, minutes) end
+        if hours > 0 then return string.format("%dh %dm", hours, minutes) end
+        if minutes > 0 then return string.format("%dm %ds", minutes, seconds % 60) end
+        return string.format("%ds", seconds)
     end
 
     local nameColors = {
@@ -1314,11 +1447,28 @@ local function renderPower(entry, data)
         reactor.emergency and colors.red or (data and data.status and colors.lime or colors.orange))
 
     line(4, "POWER BALANCE  |  MEKANISM PERIPHERAL TELEMETRY", colors.cyan)
-    line(5, "TURBINES  " .. tostring(mek.turbineCount or 0) ..
-        "  OUT " .. compact(mek.turbineProduction, " J/t"), colors.cyan)
-    line(6, "MATRIX  " .. tostring(mek.matrixCount or 0) ..
-        "  IN " .. compact(mek.matrixInput, " J/t") ..
-        "  OUT " .. compact(mek.matrixOutput, " J/t"), colors.cyan)
+    local turbinePrefix = "TURBINES  " .. tostring(mek.turbineCount or 0) .. "  "
+    line(5, turbinePrefix .. "+ " .. compact(mek.turbineProduction, " J/t"), colors.lightGray)
+    writeAt(m, 2 + #turbinePrefix, 5, "+", colors.lime)
+
+    local matrixPrefix = "MATRIX  " .. tostring(mek.matrixCount or 0) .. "  "
+    local matrixEnergyNow, matrixEnergyCount = 0, 0
+    for _, matrix in ipairs(mek.matrices or {}) do
+        if type(matrix.energy) == "number" then
+            matrixEnergyNow = matrixEnergyNow + matrix.energy
+            matrixEnergyCount = matrixEnergyCount + 1
+        end
+    end
+    local matrixInText = "+ " .. compact(mek.matrixInput, " J/t")
+    local matrixOutText = "  - " .. compact(mek.matrixOutput, " J/t")
+    local matrixNowText = "  NOW " ..
+        (matrixEnergyCount > 0 and compact(matrixEnergyNow, " J") or "N/A")
+    line(6, matrixPrefix .. matrixInText .. matrixOutText .. matrixNowText, colors.lightGray)
+    writeAt(m, 2 + #matrixPrefix, 6, "+", colors.lime)
+    local matrixOutX = 2 + #matrixPrefix + #matrixInText + 2
+    writeAt(m, matrixOutX, 6, "-", colors.red)
+    local matrixNowX = 2 + #matrixPrefix + #matrixInText + #matrixOutText + 2
+    writeAt(m, matrixNowX, 6, "NOW", colors.cyan)
     line(7, "ENERGY STORAGE  " .. tostring(#(mek.storage or {})) ..
         "  |  RESERVE TANKS  " .. tostring(energy.reserveCoolantCount or 0), colors.lightGray)
 
@@ -1346,13 +1496,14 @@ local function renderPower(entry, data)
     if validLoadCount > 0 then
         loadText = "LOAD " .. tostring(validLoadCount) .. " DEV " .. compact(mek.consumption, " J/t")
     elseif (tonumber(mek.matrixCount) or 0) > 0 then
-        loadText = "MATRIX OUT " .. compact(mek.matrixOutput, " J/t")
+        loadText = "MATRIX - " .. compact(mek.matrixOutput, " J/t")
     else
         loadText = "LOAD N/A"
     end
-    line(9, "GEN " .. tostring(mek.generatorCount or 0) ..
-        " OUT " .. compact(mek.generatorProduction, " J/t") ..
+    local generatorPrefix = "GEN " .. tostring(mek.generatorCount or 0) .. "  "
+    line(9, generatorPrefix .. "+ " .. compact(mek.generatorProduction, " J/t") ..
         " | " .. loadText, colors.lightGray)
+    writeAt(m, 2 + #generatorPrefix, 9, "+", colors.lime)
 
     local moreRedStatus = {}
     for _, name in ipairs({"emergencyStop", "emergencyCoolant", "steamBypass"}) do
@@ -1378,9 +1529,11 @@ local function renderPower(entry, data)
 
             local kind = tostring(device.kind or "peripheral")
             local shortKind, metric, buffer = "OTHER", "", ""
+            local metricSign, metricNow, matrixInput, matrixOutput
             if kind == "mekanism_turbine" then
                 shortKind = "TURB"
-                metric = "OUT " .. compact(device.production, " J/t")
+                metric = compact(device.production, " J/t")
+                metricSign, metricSignColor = "+", colors.lime
                 buffer = "STM " .. (type(device.steamPercent) == "number" and
                     string.format("%.0f%%", device.steamPercent * 100) or "N/A")
                 if type(device.steamAmount) == "number" and type(device.steamCapacity) == "number" then
@@ -1392,19 +1545,24 @@ local function renderPower(entry, data)
                 end
             elseif kind == "induction_matrix" then
                 shortKind = "MATRIX"
-                metric = "IN " .. compact(device.lastInput) .. " OUT " .. compact(device.lastOutput)
+                metric = ""
+                matrixInput = device.lastInput
+                matrixOutput = device.lastOutput
                 buffer = ""
             elseif kind == "mekanism_generator" then
                 shortKind = "GEN"
-                metric = "OUT " .. compact(device.production, " J/t")
+                metric = compact(device.production, " J/t")
+                metricSign, metricSignColor = "+", colors.lime
                 buffer = ""
             elseif kind == "mekanism_consumer" then
                 shortKind = "LOAD"
-                metric = "USE " .. compact(device.energyUsage, " J/t")
+                metric = compact(device.energyUsage, " J/t")
+                metricSign, metricSignColor = "-", colors.red
                 buffer = ""
             elseif kind == "mekanism_energy_storage" then
                 shortKind = "STORE"
                 metric = compact(device.energy) .. "/" .. compact(device.capacity)
+                metricNow = true
                 buffer = type(device.chargePercent) == "number" and
                     string.format("%.0f%%", device.chargePercent * 100) or ""
             elseif kind == "mekanism_boiler" then
@@ -1443,10 +1601,16 @@ local function renderPower(entry, data)
                     chargePercent = kind == "induction_matrix" and device.chargePercent or nil,
                     matrixEnergy = kind == "induction_matrix" and device.energy or nil,
                     matrixCapacity = kind == "induction_matrix" and device.capacity or nil,
+                    matrixInput = kind == "induction_matrix" and device.lastInput or nil,
+                    matrixOutput = kind == "induction_matrix" and device.lastOutput or nil,
+                    metricSign = metricSign,
+                    metricSignColor = metricSignColor,
+                    metricNow = metricNow,
                     nameColor = nameColors[type(settings) == "table" and settings.nameColor or "white"]
                         or colors.white,
-                    fillEtaSeconds = device.fillEtaSeconds,
-                    fillEtaKind = device.fillEtaKind
+                    fillEtaSeconds = kind == "induction_matrix"
+                        and device.fillEtaSeconds or nil,
+                    fillEtaKind = kind == "induction_matrix" and "matrix" or nil
                 }
             end
         end
@@ -1474,20 +1638,43 @@ local function renderPower(entry, data)
             local y = firstY + index - firstIndex
             writeAt(m, 2, y, item.name, item.nameColor, nil, nameWidth)
             writeAt(m, typeX, y, item.kind, colors.cyan, nil, 7)
-            local rest = item.metric
-            if item.kind == "MATRIX" and type(item.matrixEnergy) == "number"
-                and type(item.matrixCapacity) == "number" then
-                rest = rest .. "  ENERGY " .. compact(item.matrixEnergy) ..
-                    "/" .. compact(item.matrixCapacity) .. " J"
+            if item.kind == "MATRIX" then
+                local x = metricX
+                local parts = {
+                    {"+", colors.lime},
+                    {" " .. compact(item.matrixInput, " J/t"), colors.lightGray},
+                    {"  -", colors.red},
+                    {" " .. compact(item.matrixOutput, " J/t"), colors.lightGray},
+                    {"  NOW", colors.cyan},
+                    {" " .. compact(item.matrixEnergy) .. "/" ..
+                        compact(item.matrixCapacity) .. " J", colors.lightGray}
+                }
+                local etaText = formatEta(item.fillEtaSeconds)
+                if etaText then parts[#parts + 1] = {"  ETA " .. etaText, colors.cyan} end
+                for _, part in ipairs(parts) do
+                    local available = math.max(0, w - 13 - x + 1)
+                    writeAt(m, x, y, part[1], part[2], nil, available)
+                    x = x + #part[1]
+                end
+            else
+                local rest = item.metric
+                if item.metricSign then
+                    writeAt(m, metricX, y, item.metricSign, item.metricSignColor or colors.red)
+                    writeAt(m, metricX + 2, y, rest, colors.lightGray,
+                        nil, math.max(1, w - metricX - 1))
+                elseif item.metricNow then
+                    writeAt(m, metricX, y, "NOW", colors.cyan)
+                    writeAt(m, metricX + 4, y, rest, colors.lightGray,
+                        nil, math.max(1, w - metricX - 3))
+                else
+                    writeAt(m, metricX, y, rest, colors.lightGray, nil, math.max(1, w - metricX))
+                end
             end
-            if item.buffer ~= "" then rest = rest .. "  " .. item.buffer end
-            local etaText = formatEta(item.fillEtaSeconds)
-            if etaText then
-                local etaKind = tostring(item.fillEtaKind or "buffer"):upper():gsub("_", " ")
-                rest = rest .. (item.fillEtaSeconds <= 0 and "  FULL " or
-                    "  FULL IN ") .. etaKind .. " " .. etaText
+            if item.buffer ~= "" then
+                local bufferX = math.min(w, metricX + #tostring(item.metric or "") + 3)
+                writeAt(m, bufferX, y, item.buffer, colors.lightGray, nil,
+                    math.max(1, w - bufferX + 1))
             end
-            writeAt(m, metricX, y, rest, colors.lightGray, nil, math.max(1, w - metricX))
             if item.kind == "MATRIX" and type(item.chargePercent) == "number" then
                 local pct = math.max(0, math.min(1, item.chargePercent))
                 local color = chargeColor(pct)
@@ -1504,8 +1691,6 @@ local function renderPower(entry, data)
         drawButton(m, side, 11, h - 1, 8, "NEXT", "POWER_NEXT", colors.gray)
     end
     if w >= 40 then
-        drawButton(m, side, 21, h - 1, 12, "MODE " .. tostring(auto.mode or "AUTO"),
-            "POWER_MODE", colors.blue)
         writeAt(m, math.max(35, w - 12), h - 1,
             "P" .. tostring(page) .. "/" .. tostring(pageCount),
             colors.lightGray, nil, math.max(1, w - math.max(35, w - 12) + 1))
@@ -1515,7 +1700,7 @@ local function renderPower(entry, data)
             colors.lightGray, nil, 12)
     end
     writeAt(m, 2, h, "DEVICES " .. tostring(#entries) ..
-        "  |  MODE " .. tostring(auto.mode or "AUTO") .. " / AUTO " .. (auto.enabled and "ON" or "OFF") ..
+        "  |  AUTO " .. (auto.enabled and "ON" or "OFF") ..
         "  |  " .. tostring(auto.lastReason or "IDLE"), colors.lightGray, nil, w - 2)
 end
 
@@ -1534,7 +1719,10 @@ local function touchHandler()
         for _,b in ipairs(buttons[side] or {}) do
             if x>=b.x and x<b.x+b.w and y==b.y then
                 local action=b.action
-                if action=="POWER_PREV" then
+                if action=="UPDATE_CHECK" then
+                    local found, message = checkForUpdate()
+                    if found then logger:warn(message) else logger:info(message) end
+                elseif action=="POWER_PREV" then
                     powerPages[side] = math.max(1, (powerPages[side] or 1) - 1)
                 elseif action=="POWER_NEXT" then
                     powerPages[side] = math.min(powerPageCounts[side] or 1, (powerPages[side] or 1) + 1)
@@ -1605,11 +1793,27 @@ local function touchHandler()
                         if ok then
                             config.powerMode = nextMode
                             saveRuntimeConfig()
-                            logger:info("Power mode set to " .. nextMode .. " from Power monitor")
+                            logger:info("Power mode set to " .. nextMode .. " from MainSCADA")
                             notifications:send("POWER MODE", "Operator selected " .. nextMode, true)
                         else
                             logger:warn("Power mode change failed: " .. tostring(result))
                         end
+                    elseif action=="BURN_STEP" and panelRole=="admin" then
+                        local steps = {1, 2, 5, 10, 20, 50}
+                        local currentStep = math.max(1, math.floor(tonumber(config.burnStep) or 1))
+                        local nextStep = steps[1]
+                        for index, value in ipairs(steps) do
+                            if value == currentStep then
+                                nextStep = steps[index % #steps + 1]
+                                break
+                            elseif value > currentStep then
+                                nextStep = value
+                                break
+                            end
+                        end
+                        config.burnStep = nextStep
+                        saveRuntimeConfig()
+                        logger:info("Manual burn-rate step set to " .. tostring(nextStep) .. " mB/t")
                     elseif action=="CHANGE_PASSWORD" and panelRole=="admin" then
                         pinChangeMode,pinChangeFirst,pinBuffer=true,nil,""
                     elseif action=="CANCEL_SYSTEM" then

@@ -71,13 +71,13 @@ Percent settings use the range 0.0 to 1.0. AUTO checks demand once per `autoInte
 
 ## Power profiles and buffer fill ETA
 
-The Power monitor MODE control selects one of three profiles:
+The MainSCADA MODE control selects one of three profiles:
 
 - `AUTO`: uses the configured steam margin, electrical margin and storage target.
 - `ECONOMY`: caps the steam reserve margin at 2%, electrical reserve margin at 3%, and storage target at 45%. It lowers the normal minimum burn floor to 5%.
 - `PEAK`: raises the steam reserve margin to at least 15%, electrical reserve margin to at least 25%, and storage target to at least 90%. It raises the normal minimum burn floor to 20%.
 
-The profiles affect demand calculation only. Coolant, fuel, waste, heated-coolant and emergency reserve constraints retain priority. The mode is saved in `config.lua`. The Power monitor's MODE button cycles AUTO -> ECONOMY -> PEAK -> AUTO and requires an unlocked administrator panel.
+The profiles affect demand calculation only. Coolant, fuel, waste, heated-coolant and emergency reserve constraints retain priority. The mode is saved in `config.lua`. The MainSCADA MODE button cycles AUTO -> ECONOMY -> PEAK -> AUTO and requires an unlocked administrator panel.
 
 The Power setup lets you choose a display-name color for every detected peripheral. This changes only the label color. It does not change the device's Mekanism operating state.
 

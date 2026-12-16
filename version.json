@@ -1,9 +1,16 @@
 {
   "version": "1.5.1",
   "version_code": 151,
-  "build": 24,
-  "date": "2026-12-15",
+  "build": 25,
+  "date": "2026-12-17",
   "changelog": [
+    "Move AUTO, ECONOMY and PEAK selection to the MainSCADA operator panel",
+    "Fix PEAK demand arbitration so higher electrical demand is not capped by a lower steam target",
+    "Keep matrix charge ETA with hour/minute precision and hide turbine steam FULL IN estimates",
+    "Replace Power monitor IN/OUT labels with color-coded plus, minus and NOW values",
+    "Add selectable MainSCADA burn-rate adjustment steps",
+    "Show installed version and an interactive update check using the configured source",
+    "Keep an orange update indicator when an available release was dismissed",
     "Estimate time to fill Mekanism steam, energy, matrix and fluid buffers",
     "Add AUTO, ECONOMY and PEAK power profiles with per-device Power label colors",
     "Add authenticated CC:Tweaked rednet remote control and Discord-compatible webhook alerts",
@@ -45,7 +52,7 @@
     },
     {
       "path": "AutoController.lua",
-      "sha256": "2c09199d5c04ee44c9497777b791f353091ccb604669a50ad0d79812bfd1554c"
+      "sha256": "ca25dfb3c1d35478bdd0c7f0ce55e4e6622c342bd54096d2cc58bbbb63b93002"
     },
     {
       "path": "Base64.lua",
@@ -73,7 +80,7 @@
     },
     {
       "path": "MekanismPowerManager.lua",
-      "sha256": "74d4062674b66a9cc8735e049e8afde8f77533fb4917dbc01dc1b3a532c8d3e0"
+      "sha256": "89d12e24c5d80d367de7b9c733ab11f504bed9df9c5edc25913cc247b7272433"
     },
     {
       "path": "MoreRedControl.lua",
@@ -97,7 +104,7 @@
     },
     {
       "path": "config.lua",
-      "sha256": "ccbf12af07f4f94a5b8b57bcd79bc7035baa7dbc2fcb91cee40bbc42c63b6a2d"
+      "sha256": "43b44c8339751dd0a51a05f85ee3374633d143db49f0bda5e98f1625e4f55005"
     },
     {
       "path": "lib/ccryptolib/LICENSE",
@@ -161,7 +168,7 @@
     },
     {
       "path": "scada.lua",
-      "sha256": "aab6c8d2ee9f9cae6f958cccfab53ddc8181a4c6dcb41c4d742d70bca17738f6"
+      "sha256": "227ae40f983022805be3af67052a0f187737245b268cba9a8bdd053f15a38b49"
     },
     {
       "path": "setup_scenario/monitor_setup.lua",
@@ -189,7 +196,7 @@
     },
     {
       "path": "updater.lua",
-      "sha256": "eee63fd3a10b109b11c0c4f4bf77fadc1c9f43454352b1de024d69e9f72bed8d"
+      "sha256": "f5f8056e1989e837def7beb16545f687eafd91d57d6f43d18a4f4375a0c1feca"
     },
     {
       "path": "NotificationManager.lua",

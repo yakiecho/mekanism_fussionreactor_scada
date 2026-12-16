@@ -277,8 +277,12 @@ function AutoController:step(data, energy)
 
     local targetRate, reason = current, "NO VALID DEMAND SIGNAL"
     if #candidates > 0 then
+        -- Steam and electrical demand are independent consumers. The reactor
+        -- must satisfy the larger requested setpoint, not the smaller one.
+        -- The previous minimum selected the most restrictive demand and could
+        -- leave PEAK output at roughly half of the available turbine capacity.
         targetRate = candidates[1]
-        for i = 2, #candidates do targetRate = math.min(targetRate, candidates[i]) end
+        for i = 2, #candidates do targetRate = math.max(targetRate, candidates[i]) end
         reason = table.concat(reasons, " + ")
     end
 

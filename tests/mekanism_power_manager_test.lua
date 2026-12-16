@@ -2,6 +2,7 @@ package.path = "./?.lua;" .. package.path
 
 local turbineMode = "IDLE"
 local turbineSteamFill = 0.92
+local matrixCharge = 0.50
 local testClock = 0
 local originalClock = os.clock
 os.clock = function() return testClock end
@@ -39,6 +40,9 @@ local devices = {
         getLastInput = function() return 50 end,
         getLastOutput = function() return 40 end,
         getTransferCap = function() return 200 end,
+        getEnergy = function() return matrixCharge * 1000 end,
+        getMaxEnergy = function() return 1000 end,
+        getEnergyFilledPercentage = function() return matrixCharge end,
         getMode = function() return false end,
     },
     reinforcedInductionPort_0 = { getMode = function() return true end },
@@ -198,21 +202,30 @@ assert(#(snapshot.bufferEstimates or {}) == 0,
 
 testClock = 10
 turbineSteamFill = 0.94
+matrixCharge = 0.60
 snapshot = manager:poll()
-local turbineEta
+local turbineSteamEta, matrixEta
 for _, estimate in ipairs(snapshot.bufferEstimates or {}) do
     if estimate.device == "mekanism_turbine" and estimate.kind == "steam" then
-        turbineEta = estimate.etaSeconds
+        turbineSteamEta = estimate.etaSeconds
+    elseif estimate.device == "inductionPort_0" and estimate.kind == "matrix" then
+        matrixEta = estimate.etaSeconds
     end
 end
-assert(turbineEta and math.abs(turbineEta - 30) < 0.1,
-    "turbine steam fill ETA must use the observed increase over elapsed time")
-local currentTurbine
+assert(turbineSteamEta == nil,
+    "turbine steam ETA must not be exposed as a FULL IN STEAM prediction")
+assert(matrixEta and math.abs(matrixEta - 40) < 0.1,
+    "induction matrix ETA must use the observed charge increase")
+local currentTurbine, currentMatrix
 for _, device in ipairs(snapshot.devices) do
-    if device.name == "mekanism_turbine" then currentTurbine = device break end
+    if device.name == "mekanism_turbine" then currentTurbine = device end
+    if device.name == "inductionPort_0" then currentMatrix = device end
 end
-assert(currentTurbine and currentTurbine.fillEtaSeconds and currentTurbine.fillEtaSeconds > 0,
-    "peripheral record must expose its shortest buffer fill ETA")
+assert(currentTurbine and currentTurbine.fillEtaSeconds == nil,
+    "turbine records must not expose a steam fill ETA")
+assert(currentMatrix and currentMatrix.fillEtaSeconds
+    and math.abs(currentMatrix.fillEtaSeconds - 40) < 0.1,
+    "matrix record must expose its charge ETA")
 
 local reliefOk = manager:setTurbineSteamRelief(true)
 assert(reliefOk == true and turbineMode == "DUMPING_EXCESS")
