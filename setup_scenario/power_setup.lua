@@ -79,8 +79,32 @@ local function configureDevice(device)
     )
     if not nameAccepted then return end
 
+    local colorOptions = {
+        {label="WHITE", value="white"},
+        {label="CYAN", value="cyan"},
+        {label="LIME", value="lime"},
+        {label="GREEN", value="green"},
+        {label="YELLOW", value="yellow"},
+        {label="ORANGE", value="orange"},
+        {label="RED", value="red"},
+        {label="PINK", value="pink"},
+        {label="PURPLE", value="purple"},
+        {label="BLUE", value="blue"},
+        {label="LIGHT BLUE", value="lightBlue"},
+        {label="GRAY", value="gray"}
+    }
+    local nameColor, colorAccepted = ui.selectList(
+        "POWER DEVICE NAME COLOR",
+        "Choose the color used for this device name on the Power monitor.",
+        colorOptions,
+        settings.nameColor or "white",
+        false
+    )
+    if not colorAccepted then return end
+
     settings.show = show == "yes"
     settings.displayName = displayName or ""
+    settings.nameColor = nameColor
 
     if device.kind == "mekanism_turbine" then
         local current = config.power.controlledTurbines[device.name] == true and "yes" or "no"
@@ -329,7 +353,7 @@ while true do
         end
     end
 
-    ui.label(4, h - 4, "SHOW controls monitor visibility. DISPLAY NAME changes only the label.", ui.theme.textDark)
+    ui.label(4, h - 4, "SHOW controls visibility. DISPLAY NAME and NAME COLOR customize each Power row.", ui.theme.textDark)
     ui.button(2, h - 2, 7, "SCAN", ui.theme.gray, true, "RESCAN")
     ui.button(10, h - 2, 6, "BAL", ui.theme.blue, true, "AUTO_BALANCE")
     ui.button(17, h - 2, 7, "STEAM", ui.theme.cyan, true, "AUTO_STEAM")
