@@ -241,24 +241,6 @@ local function configureNotifications()
     feedbackColor = ui.theme.green
 end
 
-local function configureIntegrations()
-    local choice, accepted = ui.selectList(
-        "POWER / EXTERNAL INTEGRATIONS",
-        "Choose which integration to configure.",
-        {
-            {label="REMOTE CONTROL  |  rednet", value="remote"},
-            {label="WEBHOOK ALERTS  |  Discord", value="notifications"},
-            {label="MORE RED  |  bundled outputs", value="more_red"}
-        },
-        "remote",
-        false
-    )
-    if not accepted then return end
-    if choice == "remote" then configureRemote()
-    elseif choice == "notifications" then configureNotifications()
-    elseif choice == "more_red" then configureMoreRed() end
-end
-
 local function configureSignal(name, title, defaultColor)
     local old = config.moreRed.outputs[name] or {}
     local sides = {
@@ -363,6 +345,24 @@ local function configureMoreRed()
         end
         if chosen then configureSignal(chosen.name, chosen.label, chosen.color) end
     end
+end
+
+local function configureIntegrations()
+    local choice, accepted = ui.selectList(
+        "POWER / EXTERNAL INTEGRATIONS",
+        "Choose which integration to configure.",
+        {
+            {label="REMOTE CONTROL  |  rednet", value="remote"},
+            {label="WEBHOOK ALERTS  |  Discord", value="notifications"},
+            {label="MORE RED  |  bundled outputs", value="more_red"}
+        },
+        "remote",
+        false
+    )
+    if not accepted then return end
+    if choice == "remote" then configureRemote()
+    elseif choice == "notifications" then configureNotifications()
+    elseif choice == "more_red" then configureMoreRed() end
 end
 
 local function toggleAutoBalance()
