@@ -34,15 +34,18 @@ if config.autoDemandControlVersion ~= 3 then
     for key, value in pairs(autoDefaults) do
         if config[key] == nil then config[key] = value end
     end
-    config.powerMode = config.powerMode == "ECONOMY" or config.powerMode == "PEAK"
-        and config.powerMode or "AUTO"
-    if config.powerMode ~= "ECONOMY" and config.powerMode ~= "PEAK" then config.powerMode = "AUTO" end
-    config.remote = type(config.remote) == "table" and config.remote or {
-        enabled=false, protocol="mekanism_scada_remote", token=""
-    }
-    config.notifications = type(config.notifications) == "table" and config.notifications or {
-        enabled=false, webhookUrl="", minInterval=10, etaWarningSeconds=300
-    }
+    if config.powerMode ~= "AUTO" and config.powerMode ~= "ECONOMY"
+        and config.powerMode ~= "PEAK" then
+        config.powerMode = "AUTO"
+    end
+    config.remote = type(config.remote) == "table" and config.remote or {}
+    if config.remote.enabled == nil then config.remote.enabled = false end
+    config.remote.protocol = tostring(config.remote.protocol or "mekanism_scada_remote")
+    config.remote.token = tostring(config.remote.token or "")
+    config.notifications = type(config.notifications) == "table" and config.notifications or {}
+    if config.notifications.enabled == nil then config.notifications.enabled = false end
+    config.notifications.webhookUrl = tostring(config.notifications.webhookUrl or "")
+    config.notifications.minInterval = tonumber(config.notifications.minInterval) or 10
     config.notifications.etaWarningSeconds = tonumber(config.notifications.etaWarningSeconds) or 300
     config.power.peripherals = type(config.power.peripherals) == "table"
         and config.power.peripherals or {}
