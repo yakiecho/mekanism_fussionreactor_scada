@@ -5,6 +5,8 @@ return {
   -- Enable calculated AUTO control immediately after SCADA starts.
   -- true = AUTO starts enabled, false = operator enables it from the monitor.
   autoEnabled = false,
+  -- After startup, a system check is performed. This loading process takes longer than usual.
+  runStartupChecks = false,
   -- Coolant fill fraction at which AUTO starts reducing burn rate. Range: 0..1.
   autoCoolantWarn = 0.35,
   -- Fuel fill fraction at which AUTO starts reducing burn rate. Range: 0..1.

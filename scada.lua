@@ -7,9 +7,9 @@ if bootConfig.setupComplete == true then
     print("MEKANISM FISSION SCADA")
     term.setTextColor(colors.white)
     print("")
-    print("Press C within 5 seconds to open configuration.")
+    print("Press C within 3 seconds to open configuration.")
     print("Starting automatically in...")
-    local remaining = 5
+    local remaining = 3
     local timer = os.startTimer(1)
     while true do
         term.setCursorPos(2, 6)
@@ -2161,8 +2161,10 @@ local function displayLoop()
     end
 end
 
-runStartupChecks()
-logger:info("SCADA startup checks finished with "..#startupResults.." result(s)")
+if config.runStartupChecks then
+    runStartupChecks()
+    logger:info("SCADA startup checks finished with "..#startupResults.." result(s)")
+end
 systemLoaded = true
 notifications:send("STARTUP", "SCADA started. Remote control " ..
     (config.remote and config.remote.enabled == true and "enabled" or "disabled"), true)
