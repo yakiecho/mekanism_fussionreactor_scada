@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "version": "1.5.1",
   "version_code": 151,
-  "build": 33,
-  "date": "2026-12-16",
+  "build": 34,
+  "date": "2026-12-17",
   "description": "",
   "changelog": [
     "test"
@@ -75,7 +75,7 @@
     },
     {
       "path": "config.lua",
-      "sha256": "6509695f0941f4ed1912acaf54a67d0f7af4297934f1743f10e75908af2ea0b2"
+      "sha256": "442287faed080207d6146dd8a9539b179c7c3e63c80d29a0e968c633fd35d77e"
     },
     {
       "path": "lib/ccryptolib/LICENSE",
@@ -143,7 +143,7 @@
     },
     {
       "path": "scada.lua",
-      "sha256": "44f121efa8a18dc24903c4ba0d9e5c0a88e7761a1deee432c4ce7c135193ba24"
+      "sha256": "b29c2aa303e1bf7be42ec967075af7ff88b3eef7163667ac0d47bab860b55f28"
     },
     {
       "path": "setup_scenario/about.lua",
