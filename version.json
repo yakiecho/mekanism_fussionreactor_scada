@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "version": "1.5.1",
   "version_code": 151,
-  "build": 35,
+  "build": 36,
   "date": "2026-12-17",
   "description": "",
   "changelog": [
@@ -15,7 +15,7 @@
     },
     {
       "path": "AutoController.lua",
-      "sha256": "ca25dfb3c1d35478bdd0c7f0ce55e4e6622c342bd54096d2cc58bbbb63b93002"
+      "sha256": "15bf7c10f56e26467252cefe3a0be8da2ad7fdcea92ad26681b08cba1b4c196a"
     },
     {
       "path": "Base64.lua",
