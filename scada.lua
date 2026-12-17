@@ -498,18 +498,24 @@ local function runStartupChecks()
     end
 end
 
-local function drawTurnOff(entry)
+local function drawTurnOff(entry, rebootMode)
     local m = entry.object
     local w, h = m.getSize()
     m.setBackgroundColor(colors.black)
     m.setTextColor(colors.white)
     m.clear()
     local title = "MEKANISM FISSION SCADA"
-    local shutdown = "SYSTEM IS OFFLINE"
+    if not rebootMode then
+        shutdown = "SYSTEM IS OFFLINE"
+        colorshutdown = colors.red
+    else
+        shutdown = "SYSTEM IS REBOOTING..."
+        colorshutdown = colors.blue
+    end
     writeAt(m, math.max(1, math.floor((w - #title) / 2) + 1),
         math.max(1, math.floor(h / 2) - 2), title, colors.cyan, nil, w)
     writeAt(m, math.max(1, math.floor((w - #shutdown) / 2) + 1),
-        math.max(1, math.floor(h / 2)), shutdown, colors.red, nil, w)
+        math.max(1, math.floor(h / 2)), shutdown, colorshutdown , nil, w)
 end
 
 local function drawMonitorOverlay(entry, data)
@@ -1807,10 +1813,14 @@ local function touchHandler()
                             reactor:scram("SCADA SYSTEM "..string.upper(requested), true)
                             moreRed:setSignal("emergencyStop", true)
                             moreRed:setSignal("emergencyCoolant", true)
-                            if requested=="reboot" then os.reboot()
+                            if requested=="reboot" then
+                                for _, entry in ipairs(monitors) do
+                                    local __, ok = pcall(drawTurnOff, entry, true)
+                                    end
+                                os.reboot()
                             else
                                 for _, entry in ipairs(monitors) do
-                                    local __, ok = pcall(drawTurnOff, entry)
+                                    local __, ok = pcall(drawTurnOff, entry, false)
                                     end
                                 os.shutdown()
                             end
