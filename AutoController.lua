@@ -338,13 +338,6 @@ function AutoController:step(data, energy)
     local ok, result = self.reactor:setBurnRate(nextRate)
     if ok then
         self.lastAction = now
-        if self.logger then
-            self.logger:info(string.format(
-                "AUTO %.3f -> %.3f, target %.3f, steam %.1f/%.1f mB/t, load %s J/t: %s",
-                current, nextRate, targetRate, number(steamProduction, 0),
-                number(steamDemand, 0),
-                type(mek) == "table" and tostring(mek.consumption or "N/A") or "N/A", reason))
-        end
         return true, reason
     end
     if self.logger then self.logger:warn("AUTO burn-rate change failed: " .. tostring(result)) end
